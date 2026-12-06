@@ -1,0 +1,177 @@
+// Decides, per question, what kind of answer is wanted and which free sources to read first.
+// A small fast model reads the question (plus the last turns, for "and its price?") and returns a
+// plan as JSON. The war-room mode stays, but it is chosen by the meaning of the question — not by
+// words like "mera" or "ranking". When the model cannot be reached, a plain rule-based plan is used.
+
+import { askModel, ChatMessage } from './llm';
+import { nowInIndia, isSmallTalk } from '../liveFacts';
+
+export type Surface = 'builder' | 'minerva';
+export type Mode =
+    | 'smalltalk' | 'general' | 'teacher' | 'advisor' | 'war_room' | 'news' | 'market'
+    | 'weather' | 'fx' | 'planner' | 'coding' | 'writing' | 'project_spec';
+export type ToolName = 'news' | 'web' | 'wiki' | 'stock' | 'fx' | 'weather' | 'youtube' | 'arxiv';
+
+export interface RoutePlan {
+    mode: Mode;
+    tools: ToolName[];
+    search_query: string;     // for web / wiki / youtube / arxiv
+    news_topic: string;       // TOP | WORLD | NATION | BUSINESS | TECHNOLOGY | SCIENCE | HEALTH | SPORTS | ENTERTAINMENT | free text
+    stock_queries: string[];  // company / index / commodity names
+    fx: { from: string; to: string } | null;
+    place: string;            // for weather
+    language: string;         // the language to answer in, e.g. "English", "Hinglish", "Hindi", "Gujarati"
+    effort: 'low' | 'medium' | 'high';
+    subject: string;          // study subject (teacher) or domain
+    topic: string;            // short topic name
+    ask_back: string;         // a clarifying question, only when the answer truly depends on it
+    followups: string[];      // 3 short next questions the user may tap
+    source: 'model' | 'rules';
+}
+
+const MODES: Mode[] = ['smalltalk', 'general', 'teacher', 'advisor', 'war_room', 'news', 'market', 'weather', 'fx', 'planner', 'coding', 'writing', 'project_spec'];
+const TOOLS: ToolName[] = ['news', 'web', 'wiki', 'stock', 'fx', 'weather', 'youtube', 'arxiv'];
+
+const ROUTER_PROMPT = (surface: Surface, now: string) => `You route questions for an AI assistant (${surface === 'minerva' ? 'Minerva, a 24/7 personal teacher' : 'FutureBuilder, a senior business / career / life mentor'}).
+Current time in India: ${now}.
+Read the LAST user message (earlier turns only give context) and return ONLY a JSON object:
+{
+ "mode": one of ${JSON.stringify(MODES)},
+ "tools": subset of ${JSON.stringify(TOOLS)} (empty when no live or looked-up data is needed),
+ "search_query": "best web/wiki/youtube search text in English, '' if none",
+ "news_topic": "TOP|WORLD|NATION|BUSINESS|TECHNOLOGY|SCIENCE|HEALTH|SPORTS|ENTERTAINMENT or a short search phrase, '' if no news",
+ "stock_queries": ["company / index / commodity / crypto names whose live price is needed"],
+ "fx": {"from":"USD","to":"INR"} or null,
+ "place": "city for weather, '' if none",
+ "language": "the language/style to answer in: English, Hinglish (Hindi in Latin letters), Hindi, Gujarati, ...",
+ "effort": "low|medium|high (high = multi-step maths/logic/code/strategy)",
+ "subject": "subject or domain, '' if none",
+ "topic": "short topic name",
+ "ask_back": "one short clarifying question ONLY if a correct answer is impossible without it, else ''",
+ "followups": ["3 short follow-up questions the user may want next, in the answer language"]
+}
+Mode guide:
+- smalltalk: greetings, thanks, how are you.
+- teacher: learning/explaining any study topic, homework, exam prep, maths, science, history, languages.
+- advisor: business, startup, career, marketing, sales, finance, management, product, hiring, strategy advice.
+- war_room: ONLY when the user wants to beat/outrank/analyse named competitors or attack a market (competitive battle plan).
+- news: current events / headlines / "aaj ki khabar" / what happened.
+- market: stock, index, commodity, crypto prices or market moves.
+- weather / fx: weather or currency rate questions.
+- planner: daily routine, timetable, schedule, habit or study plan.
+- coding: any request for code, a script, a SQL query, a regex, a formula in Excel, fixing an error message, or how to use a programming library/framework.
+- writing: emails, posts, ads copy, captions, letters, resumes.
+- project_spec: the user wants an app/software project planned or built.
+- general: anything else (facts, how-to, opinions, comparisons, products).
+Tool guide:
+- news for current events (set news_topic). stock (+stock_queries) for any live price. fx for currency. weather (+place).
+- web for facts that change or that you may not know: recent launches, prices of products, laws/rates/schemes, people in office, company facts, "latest", "2025/2026", local businesses, comparisons of current products.
+- wiki for stable encyclopedic facts about a named person/place/thing/event.
+- youtube only if the user asks for a video, or for a teacher answer on a concept where a video helps.
+- arxiv only for research papers.
+- Timeless knowledge (maths, grammar, coding, definitions, how-to, advice) needs no tool.
+Language: if the user writes Hindi words in Latin letters (e.g. "kya", "kaise", "batao", "mera"), answer language is Hinglish. Devanagari → Hindi. Gujarati script → Gujarati. Otherwise English.`;
+
+const safeParse = (s: string): any => {
+    try { return JSON.parse(s); } catch { /* fall through */ }
+    const m = s.match(/\{[\s\S]*\}/);
+    if (m) { try { return JSON.parse(m[0]); } catch { /* ignore */ } }
+    return null;
+};
+
+const str = (v: any, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+
+const HINGLISH = /\b(kya|kaise|kaisa|kese|kyu|kyun|kaun|kon|batao|bata|samjhao|samjha|mera|meri|mere|mujhe|muje|hai|hain|hu|hoon|karo|kar|karna|chahiye|chiye|aaj|aj|abhi|kitna|kitne|kab|kaha|kahan|yaar|bhai|accha|acha|nahi|nhi|ky|haan|bhi|sab|koi|kuch|kutch|wala|vala|ke|ki|ka|ko|se|mein|aur|lekin)\b/gi;
+
+export const detectLanguage = (msg: string): string => {
+    if (/[઀-૿]/.test(msg)) return 'Gujarati';
+    if (/[ऀ-ॿ]/.test(msg)) return 'Hindi';
+    const hits = (msg.match(HINGLISH) || []).length;
+    const words = msg.split(/\s+/).filter(Boolean).length || 1;
+    return hits >= 2 || (hits >= 1 && words <= 4) ? 'Hinglish' : 'English';
+};
+
+/** The plan used when the router model cannot be reached: plain rules, no guessing of facts. */
+export const rulePlan = (msg: string, surface: Surface): RoutePlan => {
+    const m = String(msg || '');
+    const low = m.toLowerCase();
+    const plan: RoutePlan = {
+        mode: surface === 'minerva' ? 'teacher' : 'general', tools: [], search_query: m.slice(0, 120), news_topic: '',
+        stock_queries: [], fx: null, place: '', language: detectLanguage(m), effort: 'medium', subject: '', topic: m.slice(0, 60),
+        ask_back: '', followups: [], source: 'rules',
+    };
+    if (isSmallTalk(m)) return { ...plan, mode: 'smalltalk', search_query: '', effort: 'low' };
+    if (/\b(news|khabar|khabre|khabrein|samachar|headlines?)\b/i.test(low)) {
+        plan.mode = 'news'; plan.tools = ['news'];
+        plan.news_topic = /\b(market|share|stock|sensex|nifty|business|economy)\b/.test(low) ? 'BUSINESS'
+            : /\b(tech|technology|ai)\b/.test(low) ? 'TECHNOLOGY' : /\b(sport|cricket|football)\b/.test(low) ? 'SPORTS'
+            : /\b(world|international|duniya)\b/.test(low) ? 'WORLD' : 'TOP';
+        return plan;
+    }
+    if (/\b(weather|mausam|temperature|baarish|barish|rain)\b/.test(low)) {
+        const place = m.match(/\b(?:in|at|of|ka|ki|me|mein)\s+([A-Z][a-zA-Z]+(?:\s[A-Z][a-zA-Z]+)?)/)?.[1] || m.match(/([A-Z][a-z]{2,})/)?.[1] || '';
+        return { ...plan, mode: 'weather', tools: place ? ['weather'] : [], place, ask_back: place ? '' : 'Which city?' };
+    }
+    const fx = m.toUpperCase().match(/\b(USD|EUR|GBP|JPY|AED|AUD|CAD|SGD|CHF|CNY|INR)\b.*\b(USD|EUR|GBP|JPY|AED|AUD|CAD|SGD|CHF|CNY|INR)\b/);
+    if (fx || /\b(dollar|euro|pound)\s*(rate|ka rate|to rupee|in rupees?)/.test(low)) {
+        return { ...plan, mode: 'fx', tools: ['fx'], fx: fx ? { from: fx[1], to: fx[2] } : { from: /euro/.test(low) ? 'EUR' : /pound/.test(low) ? 'GBP' : 'USD', to: 'INR' } };
+    }
+    if (/\b(share price|stock price|price of .* share|nifty|sensex|bitcoin|gold rate|gold price|silver rate|crude)\b/.test(low)) {
+        const name = m.replace(/\b(share|stock|price|rate|today|aaj|ka|ki|ke|kya|hai|he|what|is|the|of|current|live|now|abhi)\b/gi, ' ').replace(/[?!.]/g, ' ').replace(/\s+/g, ' ').trim();
+        return { ...plan, mode: 'market', tools: ['stock'], stock_queries: name ? [name] : [] };
+    }
+    if (/\b(latest|today|current|recent|2025|2026|abhi|aaj)\b/.test(low)) plan.tools = ['web'];
+    return plan;
+};
+
+const normalise = (j: any, msg: string, surface: Surface): RoutePlan => {
+    const base = rulePlan(msg, surface);
+    let mode: Mode = MODES.includes(j?.mode) ? j.mode : base.mode;
+    // "entertainment news aaj ki" is news even when the model said general
+    if (mode === 'general' && ['news', 'fx', 'weather', 'market'].includes(base.mode)) mode = base.mode;
+    const tools = (Array.isArray(j?.tools) ? j.tools : []).filter((t: any) => TOOLS.includes(t)) as ToolName[];
+    // a live mode always reads its source (the model sometimes names the mode but no tool)
+    const need: Partial<Record<Mode, ToolName>> = { news: 'news', fx: 'fx', market: 'stock' };
+    if (need[mode] && !tools.includes(need[mode]!)) tools.push(need[mode]!);
+    if (mode === 'weather' && !tools.includes('weather') && (str(j?.place) || base.place)) tools.push('weather');
+    if (mode === 'market' && !(Array.isArray(j?.stock_queries) && j.stock_queries.length) && base.stock_queries.length) j = { ...j, stock_queries: base.stock_queries };
+    const fx = j?.fx && typeof j.fx === 'object' && str(j.fx.from) && str(j.fx.to) ? { from: str(j.fx.from, 3).toUpperCase(), to: str(j.fx.to, 3).toUpperCase() } : null;
+    const lang = str(j?.language, 30) || base.language;
+    return {
+        mode,
+        tools: [...new Set(tools)].slice(0, 4),
+        search_query: str(j?.search_query, 160) || (tools.some(t => ['web', 'wiki', 'youtube', 'arxiv'].includes(t)) ? msg.slice(0, 120) : ''),
+        news_topic: str(j?.news_topic, 80) || (tools.includes('news') ? 'TOP' : ''),
+        stock_queries: (Array.isArray(j?.stock_queries) ? j.stock_queries : []).map((s: any) => str(s, 60)).filter(Boolean).slice(0, 3),
+        fx: tools.includes('fx') ? (fx || base.fx || { from: 'USD', to: 'INR' }) : fx,
+        place: str(j?.place, 60) || base.place,
+        // the script of the message is a fact; the model only decides between English and Hinglish
+        // (a message in Latin letters gets a script language only when the user asked for it by name)
+        language: base.language === 'Hindi' || base.language === 'Gujarati' ? base.language
+            : /^(hindi|gujarati)$/i.test(lang) && !new RegExp(`\\b${lang}\\b`, 'i').test(msg) ? (/gujarati/i.test(lang) ? 'Gujarati written in Latin letters' : 'Hinglish')
+            : lang,
+        effort: ['low', 'medium', 'high'].includes(j?.effort) ? j.effort : 'medium',
+        subject: str(j?.subject, 60),
+        topic: str(j?.topic, 80) || msg.slice(0, 60),
+        ask_back: str(j?.ask_back, 200) || (mode === 'weather' && !(str(j?.place) || base.place) ? 'Which city or town should I check?' : ''),
+        followups: (Array.isArray(j?.followups) ? j.followups : []).map((s: any) => str(s, 70)).filter(Boolean).slice(0, 3),
+        source: 'model',
+    };
+};
+
+export const routeQuestion = async (msg: string, history: { role: string; content: string }[], surface: Surface): Promise<RoutePlan> => {
+    if (isSmallTalk(msg)) return rulePlan(msg, surface);
+    const recent = history.slice(-4).map(h => `${h.role === 'user' ? 'User' : 'Assistant'}: ${String(h.content || '').slice(0, 300)}`).join('\n');
+    const messages: ChatMessage[] = [
+        { role: 'system', content: ROUTER_PROMPT(surface, nowInIndia()) },
+        { role: 'user', content: `${recent ? `Earlier turns:\n${recent}\n\n` : ''}LAST user message:\n${String(msg).slice(0, 1500)}` },
+    ];
+    try {
+        const r = await askModel(messages, { tier: 'router', json: true, maxTokens: 600, temperature: 0, effort: 'low' });
+        const j = safeParse(r.text);
+        if (!j) return rulePlan(msg, surface);
+        return normalise(j, msg, surface);
+    } catch {
+        return rulePlan(msg, surface);
+    }
+};

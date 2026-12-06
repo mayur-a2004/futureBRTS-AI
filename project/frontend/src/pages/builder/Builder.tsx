@@ -508,6 +508,12 @@ export default function Builder() {
                                     }
                                     return m;
                                 }));
+                            } else if (parsed.type === 'error') {
+                                // the server could not answer (e.g. no AI connected): say so, show nothing invented
+                                const why = String(parsed.message || 'The AI could not answer right now. Please try again.');
+                                setMessages(prev => prev.map(m => m.id === assistantMsgId
+                                    ? { ...m, isThinking: false, content: `⚠️ ${why}` }
+                                    : m));
                             } else if (parsed.type === 'metadata') {
                                 const meta = parsed.data;
                                 if (meta.messages && Array.isArray(meta.messages)) {

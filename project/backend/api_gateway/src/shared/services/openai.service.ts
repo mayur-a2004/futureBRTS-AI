@@ -6,9 +6,9 @@ import { mediaEnrichmentService } from './mediaEnrichment.service';
 import { businessHackerService } from './businessHacker.service';
 import { financialTickerService } from './financialTicker.service';
 import { omniGroundingService } from './omniGrounding.service';
-import { liveWebSearchService } from './liveWebSearch.service';
 import { liveIntelligenceService } from './liveIntelligence.service';
 import { liveFactsBlock, isSmallTalk } from './liveFacts';
+import { answerChat, isChatUnavailable, RoutePlan } from './chat';
 import {
   PERSONA_REGISTRY,
   getPersona,
@@ -1434,294 +1434,27 @@ You MUST deliver a vibrant, charismatic, emotionally intelligent, and meticulous
 `;
 };
 
+/** What a chat turn was about, for the admin analytics (from the router plan: no extra AI call). */
+const logChatTurnFromPlan = (userId: any, sessionId: any, plan: RoutePlan) => {
+    if (!userId || String(userId).startsWith('guest')) return;
+    import('../../modules/analytics/analytics.service')
+        .then(({ analyticsService }) => analyticsService.logChatTurn({
+            userId, sessionId,
+            keywords: [plan.subject, plan.topic, ...(plan.search_query ? [plan.search_query] : [])].filter(Boolean).slice(0, 5),
+            intent: `${plan.mode}: ${plan.topic}`.slice(0, 200),
+        }))
+        .catch(() => { /* analytics never blocks a chat */ });
+};
+
 export const openaiService = {
     // ... logic to use GLOBAL_INTELLIGENCE in prompts if needed
     // For now, I will just inject it into the final prompt builder
 
-    // ... existing generateResponse ...
+    // Builder chat: one chat core (shared/services/chat) — the model picks the mode and the free
+    // sources, the answer is checked against them, and the old contract stays: the text ends with
+    // the ||SUGGESTIONS_JSON|| line.
     async generateResponse(context: { title: string; lastMsg: string }, userMessage: string, systemContext?: { mode: string, sessionState: any, userContext: any }, chatHistory: any[] = []) {
-        if (!(await isAiSwitchedOn())) throw new AiUnavailableError('AI is switched off in the admin panel.');
-        try {
-            const sessionContextContract = JSON.stringify({
-                user_profile: systemContext?.userContext || {},
-                session_state: systemContext?.sessionState || {}
-            }, null, 2);
-
-            const activeMode = systemContext?.mode || "execution";
-
-            const attachmentAnalysis = systemContext?.userContext?.attachmentAnalysis;
-
-            let contextInjection = `
-[SYSTEM CONTEXT CONTRACT(NON - NEGOTIABLE)]
-${sessionContextContract}
-
-[LEARNED INTELLIGENCE & EVOLUTION STATUS]
-${JSON.stringify(GLOBAL_INTELLIGENCE, null, 2)}
-
-CURRENT MODE: ${activeMode.toUpperCase()}
-`;
-
-            // Formatting instruction dynamically routed by query intent & subject
-            contextInjection += getResponseFormattingInstruction(userMessage, systemContext?.userContext?.name);
-            // the real date/time + never invent live facts
-            contextInjection += liveFactsBlock();
-            const smallTalk = isSmallTalk(userMessage);
-
-            // 🖼️ REAL-TIME MEDIA & ENCYCLOPEDIC ENRICHMENT (Wikipedia / Verified Images) — not for "hello" / small talk
-            if (!smallTalk) try {
-                const mediaEnrichment = await mediaEnrichmentService.enrichQuery(userMessage);
-                if (mediaEnrichment?.injectionPrompt) {
-                    contextInjection += mediaEnrichment.injectionPrompt;
-                    console.log(`🖼️ [MediaEnrichment] Injected ${mediaEnrichment.images.length} verified images & ${mediaEnrichment.resources.length} resources for "${mediaEnrichment.topic}"`);
-                }
-            } catch (mediaErr: any) {
-                console.warn('[MediaEnrichment] Non-fatal error:', mediaErr.message);
-            }
-
-            // 🔴 LIVE REAL-TIME NEWS ENGINE (Real RSS Feed - No Fake Wikipedia Logos)
-            // 📈 REAL-TIME FINANCIAL TICKER ENGINE (NSE/BSE Exact Live Prices)
-            if (financialTickerService.isTickerQuery(userMessage)) {
-                try {
-                    const ticker = await financialTickerService.fetchLiveTicker(userMessage);
-                    if (ticker) {
-                        contextInjection += financialTickerService.buildTickerPrompt(ticker);
-                        console.log(`📈 [Ticker] Injected Live Quote for ${ticker.symbol}: ₹${ticker.price} (${ticker.changePercent}%)`);
-                    }
-                } catch (tickErr: any) {
-                    console.warn('[Ticker] Non-fatal error:', tickErr.message);
-                }
-            }
-
-            // 🌐 OMNI-GROUNDING ENGINE (Wikipedia, Govt PIB, Live TV, E-Commerce Products)
-            if (!smallTalk) try {
-                const omniPrompt = await omniGroundingService.buildOmniGroundingPrompt(userMessage);
-                if (omniPrompt) {
-                    contextInjection += omniPrompt;
-                    console.log(`🌐 [OmniGrounding] Injected multi-modal visual artifacts for "${userMessage.substring(0, 30)}"`);
-                }
-            } catch (omniErr: any) {
-                console.warn('[OmniGrounding] Non-fatal error:', omniErr.message);
-            }
-
-            // 🌐 LIVE REAL-TIME WEB SEARCH & MEDIA RETRIEVAL ENGINE (Zero Cutoff - Live Web, News, Images & Verified YouTube)
-            if (!smallTalk) try {
-                const liveWebResult = await liveWebSearchService.searchAndEnrich(userMessage);
-                if (liveWebResult?.injectionPrompt) {
-                    contextInjection += liveWebResult.injectionPrompt;
-                    console.log(`🌐 [LiveWebSearch] Injected real-time live web grounding for "${userMessage.substring(0, 30)}"`);
-                }
-            } catch (webErr: any) {
-                console.warn('[LiveWebSearch] Non-fatal error:', webErr.message);
-            }
-
-            // 🧠 LIVE INTELLIGENCE LAYER — Multi-source Search, Fact-check, Live Feeds
-            try {
-                // Detect query type for appropriate live data
-                const isBusinessQuery = businessHackerService.isBusinessHackerQuery(userMessage);
-                const isNewsQuery = businessHackerService.isNewsQuery(userMessage);
-                const isTickerQuery = financialTickerService.isTickerQuery(userMessage);
-                const isAcademicQuery = /\b(research|paper|study|journal|academic|phd|peer.review|citation|doi|arxiv|pubmed)\b/i.test(userMessage);
-                const isGovtQuery = /\b(govt|government|policy|regulation|act|bill|parliament|lok.sabha|rajya.sabha|pib|rbi|sebi|ministry)\b/i.test(userMessage);
-                const isStockQuery = isTickerQuery || /\b(stock|share|nse|bse|sensex|nifty|portfolio|mutual.fund|ipo)\b/i.test(userMessage);
-
-                // Extract stock symbols if present
-                const stockSymbols = userMessage.match(/\b([A-Z]{2,5}\.NS|[A-Z]{2,5}\.BO|RELIANCE|TCS|INFY|HDFC|ICICI|SBI|BAJAJ|MARUTI|TATA|WIPRO|HCL|LT|AXIS|KOTAK)\b/gi) || [];
-
-                const intelligenceContext = await liveIntelligenceService.buildContextInjection(userMessage, {
-                    includeNews: isNewsQuery || isBusinessQuery,
-                    includeStocks: isStockQuery,
-                    includeAcademic: isAcademicQuery,
-                    includeGovt: isGovtQuery,
-                    symbols: [...new Set(stockSymbols)].slice(0, 5)
-                });
-
-                if (intelligenceContext) {
-                    contextInjection += intelligenceContext;
-                    console.log(`🧠 [LiveIntelligence] Injected multi-source context for "${userMessage.substring(0, 30)}"`);
-                }
-            } catch (intelErr: any) {
-                console.warn('[LiveIntelligence] Non-fatal error:', intelErr.message);
-            }
-
-            if (businessHackerService.isNewsQuery(userMessage)) {
-                try {
-                    const liveNews = await businessHackerService.fetchLiveNews(/\b(market|share|stock|sensex|nifty|business|economy)\b/i.test(userMessage) ? 'BUSINESS' : 'TOP');
-                    if (liveNews.promptSnippet) {
-                        contextInjection += liveNews.promptSnippet;
-                        console.log(`📰 [LiveNews] Injected ${liveNews.items.length} real-time verified headlines`);
-                    }
-                } catch (newsErr: any) {
-                    console.warn('[LiveNews] Non-fatal error:', newsErr.message);
-                }
-            }
-
-            // 🐅 TIGER BUSINESS HACKER ENGINE (Competitor Recon, GMB, Meta Ads, Zero-Day Exploits)
-            if (businessHackerService.isBusinessHackerQuery(userMessage)) {
-                try {
-                    const businessInfo = businessHackerService.extractBusinessInfo(userMessage);
-                    const hackerPrompt = businessHackerService.buildBusinessHackerPrompt(businessInfo, userMessage);
-                    contextInjection += hackerPrompt;
-                    console.log(`🐅 [BusinessHacker] Injected War Room Dossier for "${businessInfo.businessName}" (${businessInfo.city} / ${businessInfo.niche})`);
-                } catch (hackerErr: any) {
-                    console.warn('[BusinessHacker] Non-fatal error:', hackerErr.message);
-                }
-            }
-
-            if (attachmentAnalysis && attachmentAnalysis.length > 5) {
-                // FORCE OVERRIDE
-                contextInjection += `
---------------------------------------------------------------------------------
-⚠️ ** URGENT: USER HAS ATTACHED A FILE.IGNORE DEFAULT PERSONA LIMITS.** ⚠️
---------------------------------------------------------------------------------
-    You MUST prioritize the file analysis below over any other context.
-The user wants you to analyze, summarize, or work with this file content.
-
-[ATTACHMENT ANALYSIS & CONTENT]:
-${attachmentAnalysis}
-
-INSTRUCTIONS:
-1. If the user asks a question, answer it using the [ATTACHMENT ANALYSIS] above.
-2. If the user gives a command alongside the file, execute it on the file's content.
-3. Be specific.Quote the file content where possible.
-4. Maintain the persona while prioritizing this data.
---------------------------------------------------------------------------------
-    `;
-            }
-
-            // 🎭 PHASE 2: SPECIALIZED PERSONA SYSTEM — Auto-detect or explicit persona selection
-            let selectedPersona: PersonaConfig | null = null;
-            let personaId: string | null = null;
-
-            // Check for explicit persona selection in systemContext (from frontend)
-            const explicitPersonaId = systemContext?.userContext?.selectedPersona as string | undefined;
-            if (explicitPersonaId && PERSONA_REGISTRY[explicitPersonaId as PersonaId]) {
-              personaId = explicitPersonaId;
-              selectedPersona = PERSONA_REGISTRY[explicitPersonaId as PersonaId];
-              console.log(`🎭 [Persona] Explicit selection: ${selectedPersona.name} (${personaId})`);
-            } else {
-              // Auto-detect from query
-              const detectedPersonaId = detectPersonaFromQuery(userMessage);
-              if (detectedPersonaId) {
-                personaId = detectedPersonaId;
-                selectedPersona = PERSONA_REGISTRY[detectedPersonaId];
-                console.log(`🎭 [Persona] Auto-detected: ${selectedPersona.name} (${personaId})`);
-              }
-            }
-
-            // Inject persona system prompt if detected
-            if (selectedPersona) {
-              const personaPrompt = getPersonaSystemPrompt(personaId!, systemContext?.userContext);
-              contextInjection += `
-================================================================================
-🎭 ACTIVE PERSONA: ${selectedPersona.icon} ${selectedPersona.name} — ${selectedPersona.title}
-================================================================================
-${personaPrompt}
-
-[PERSONA TOOL ACCESS CONTROL]
-${JSON.stringify(selectedPersona.toolAccess, null, 2)}
-
-[PERSONA MODEL PREFERENCES]
-Preferred: ${selectedPersona.preferredProviders.join(', ')}
-Fallback: ${selectedPersona.fallbackProviders.join(', ')}
-================================================================================
-`;
-            }
-
-            // 1. Build Historical Context: Focus on the last 20 turns to maintain sharp context.
-            const history = chatHistory.slice(-20).map(m => ({
-                role: m.role,
-                content: m.content
-            }));
-
-            // 🔍 LIVE RESEARCH TRIGGER (The "Google" Layer)
-            // If user asks for specific external info, we wake up the Python Scraper
-            const researchKeywords = [
-                "who is", "what is", "mannat rugs", "search for", "find", "latest", "price", "website", "link", "url", "show me",
-                "kya hai", "kaya he", "kon konse", "kaunse", "batao", "list karo", "samjhao"
-            ];
-            const isResearchIntent = researchKeywords.some(kw => userMessage.toLowerCase().includes(kw));
-
-            if (isResearchIntent) {
-                try {
-                    console.log("🔍 Live Research Triggered: " + userMessage);
-                    // notify UI potentially via socket if we had one, but here we just block-wait for speed
-                    const workerRes = await axios.post(`${process.env.PYTHON_WORKER_URL || 'http://127.0.0.1:8000'}/execute`, {
-                        job_id: 'live-research-' + Date.now(),
-                        command: 'research: ' + userMessage,
-                        file_path: null,
-                        prompt: userMessage
-                    }, { timeout: 1200 });
-
-                    if (workerRes.data?.status === 'completed' && workerRes.data?.extracted_text) {
-                        const realData = workerRes.data.extracted_text;
-                        contextInjection += `
-================================================================================
-🌐 LIVE WEB ACQUISITION COMPLETE
-================================================================================
-The Python Worker has successfully scraped the live internet for this query.
-Here is the RAW TRUTH DATA (Citational Source):
-
-${realData}
-
-INSTRUCTIONS:
-1. You MUST use this data to answer.
-2. You MUST cite specific parts using [[Citation: Source | URL | Snippet]].
-3. Ignore your internal cut-off knowledge if it contradicts this live data.
-================================================================================
-`;
-                    }
-                } catch (e) {
-                    console.error("Research Worker Failed (Non-Fatal):", e.message);
-                }
-            }
-
-            // 2. Construct Messages Array
-            // ⚠️ DYNAMIC KEY INJECTION ⚠️
-            let provider = await getActiveAiProvider();
-            let dynamicKey = await getAiKey('GROQ');
-
-            // 🔍 DEBUG: Confirm Dynamic Switch in Terminal
-            if (dynamicKey) {
-                const maskedKey = 'set';
-                console.log(`[AI CORE] PROVISIONING: ${provider.toUpperCase()} | KEY: ${maskedKey}`);
-            }
-
-            let finalUserMessage = userMessage;
-            if (attachmentAnalysis && attachmentAnalysis.length > 5) {
-                finalUserMessage = `[ATTACHED DOCUMENT PRESENT]\n\nStudent Query/Command: ${userMessage}\n\nIMPORTANT: Focus strictly on answering this query or executing this command on the attached document content. Prioritize this command above everything else.`;
-            }
-
-            const messages = [
-                { role: 'system', content: MASTER_PROMPT(systemContext) + contextInjection },
-                ...history,
-                { role: 'user', content: finalUserMessage }
-            ];
-
-            // Pass key to getProviderResponse
-            const data = await getProviderResponse(messages, { apiKey: dynamicKey }, provider);
-            const content = data?.choices?.[0]?.message?.content || data?.message || data?.output;
-
-            // 🔍 BACKGROUND INTELLIGENCE & SEO ANALYSIS (Non-blocking)
-            if (typeof content === 'string') {
-                this.analyzeAndLogConversation({
-                    userId: systemContext?.userContext?.id,
-                    sessionId: systemContext?.sessionState?._id,
-                    userMessage,
-                    aiResponse: content,
-                    location: null // Could be injected from req context if passed
-                }).catch((e: any) => console.error("Analytic Background Error:", e.message));
-            }
-
-            if (typeof content === 'string') return content;
-            return JSON.stringify(content) || "I'm here to help. What's next?";
-
-        } catch (error: any) {
-            console.error("AI Service Error Details:", error?.message);
-            // the person sees that the AI did not answer; no text is returned as if it were an answer
-            if (error instanceof AiUnavailableError) throw error;
-            const isRateLimit = String(error?.message || '').includes('429') || /rate.?limit/i.test(String(error?.message || '')) || error?.response?.status === 429;
-            throw new AiUnavailableError(isRateLimit ? 'AI capacity reached right now. Please try again in a moment.' : undefined);
-        }
+        return this.generateResponseStream(context, userMessage, () => { /* no screen */ }, systemContext, chatHistory);
     },
 
     async generateResponseStream(
@@ -1732,336 +1465,43 @@ INSTRUCTIONS:
         chatHistory: any[] = []
     ): Promise<string> {
         if (!(await isAiSwitchedOn())) throw new AiUnavailableError('AI is switched off in the admin panel.');
+        const uc = systemContext?.userContext || {};
+        let message = String(userMessage || '');
+        let imageDataUrl: string | undefined;
+        const img = message.match(/\[IMAGE_BASE64_URL:(data:image\/[^\]]+)\]/);
+        if (img) { imageDataUrl = img[1]; message = message.replace(/\[IMAGE_BASE64_URL:data:image\/[^\]]+\]/g, '').trim(); }
+        let attachmentText = typeof uc.attachmentAnalysis === 'string' ? uc.attachmentAnalysis : '';
+        const attImg = attachmentText.match(/\[IMAGE_BASE64_URL:(data:image\/[^\]]+)\]/);
+        if (attImg) { imageDataUrl = imageDataUrl || attImg[1]; attachmentText = attachmentText.replace(/\[IMAGE_BASE64_URL:data:image\/[^\]]+\]/g, '').trim(); }
+
+        const projectFlow = systemContext?.mode === 'collage_project';
         try {
-            const sessionContextContract = JSON.stringify({
-                user_profile: systemContext?.userContext || {},
-                session_state: systemContext?.sessionState || {}
-            }, null, 2);
-
-            const activeMode = systemContext?.mode || "execution";
-            const attachmentAnalysis = systemContext?.userContext?.attachmentAnalysis;
-
-            let contextInjection = `
-[SYSTEM CONTEXT CONTRACT(NON - NEGOTIABLE)]
-${sessionContextContract}
-
-[LEARNED INTELLIGENCE & EVOLUTION STATUS]
-${JSON.stringify(GLOBAL_INTELLIGENCE, null, 2)}
-
-CURRENT MODE: ${activeMode.toUpperCase()}
-`;
-
-            // Formatting instruction dynamically routed by query intent & subject
-            contextInjection += getResponseFormattingInstruction(userMessage, systemContext?.userContext?.name);
-            // the real date/time + never invent live facts
-            contextInjection += liveFactsBlock();
-            const smallTalk = isSmallTalk(userMessage);
-
-            // 🖼️ REAL-TIME MEDIA & ENCYCLOPEDIC ENRICHMENT (Wikipedia / Verified Images) — not for "hello" / small talk
-            if (!smallTalk) try {
-                const mediaEnrichment = await mediaEnrichmentService.enrichQuery(userMessage);
-                if (mediaEnrichment?.injectionPrompt) {
-                    contextInjection += mediaEnrichment.injectionPrompt;
-                    console.log(`🖼️ [MediaEnrichment] Injected ${mediaEnrichment.images.length} verified images & ${mediaEnrichment.resources.length} resources for "${mediaEnrichment.topic}"`);
-                }
-            } catch (mediaErr: any) {
-                console.warn('[MediaEnrichment] Non-fatal error:', mediaErr.message);
-            }
-
-            // 🔴 LIVE REAL-TIME NEWS ENGINE (Real RSS Feed - No Fake Wikipedia Logos)
-            // 📈 REAL-TIME FINANCIAL TICKER ENGINE (NSE/BSE Exact Live Prices)
-            if (financialTickerService.isTickerQuery(userMessage)) {
-                try {
-                    const ticker = await financialTickerService.fetchLiveTicker(userMessage);
-                    if (ticker) {
-                        contextInjection += financialTickerService.buildTickerPrompt(ticker);
-                        console.log(`📈 [Ticker] Injected Live Quote for ${ticker.symbol}: ₹${ticker.price} (${ticker.changePercent}%)`);
-                    }
-                } catch (tickErr: any) {
-                    console.warn('[Ticker] Non-fatal error:', tickErr.message);
-                }
-            }
-
-            // 🌐 OMNI-GROUNDING ENGINE (Wikipedia, Govt PIB, Live TV, E-Commerce Products)
-            if (!smallTalk) try {
-                const omniPrompt = await omniGroundingService.buildOmniGroundingPrompt(userMessage);
-                if (omniPrompt) {
-                    contextInjection += omniPrompt;
-                    console.log(`🌐 [OmniGrounding] Injected multi-modal visual artifacts for "${userMessage.substring(0, 30)}"`);
-                }
-            } catch (omniErr: any) {
-                console.warn('[OmniGrounding] Non-fatal error:', omniErr.message);
-            }
-
-            // 🌐 LIVE REAL-TIME WEB SEARCH & MEDIA RETRIEVAL ENGINE (Zero Cutoff - Live Web, News, Images & Verified YouTube)
-            if (!smallTalk) try {
-                const liveWebResult = await liveWebSearchService.searchAndEnrich(userMessage);
-                if (liveWebResult?.injectionPrompt) {
-                    contextInjection += liveWebResult.injectionPrompt;
-                    console.log(`🌐 [LiveWebSearch] Injected real-time live web grounding for "${userMessage.substring(0, 30)}"`);
-                }
-            } catch (webErr: any) {
-                console.warn('[LiveWebSearch] Non-fatal error:', webErr.message);
-            }
-
-            // 🧠 LIVE INTELLIGENCE LAYER — Multi-source Search, Fact-check, Live Feeds
-            try {
-                // Detect query type for appropriate live data
-                const isBusinessQuery = businessHackerService.isBusinessHackerQuery(userMessage);
-                const isNewsQuery = businessHackerService.isNewsQuery(userMessage);
-                const isTickerQuery = financialTickerService.isTickerQuery(userMessage);
-                const isAcademicQuery = /\b(research|paper|study|journal|academic|phd|peer.review|citation|doi|arxiv|pubmed)\b/i.test(userMessage);
-                const isGovtQuery = /\b(govt|government|policy|regulation|act|bill|parliament|lok.sabha|rajya.sabha|pib|rbi|sebi|ministry)\b/i.test(userMessage);
-                const isStockQuery = isTickerQuery || /\b(stock|share|nse|bse|sensex|nifty|portfolio|mutual.fund|ipo)\b/i.test(userMessage);
-
-                // Extract stock symbols if present
-                const stockSymbols = userMessage.match(/\b([A-Z]{2,5}\.NS|[A-Z]{2,5}\.BO|RELIANCE|TCS|INFY|HDFC|ICICI|SBI|BAJAJ|MARUTI|TATA|WIPRO|HCL|LT|AXIS|KOTAK)\b/gi) || [];
-
-                const intelligenceContext = await liveIntelligenceService.buildContextInjection(userMessage, {
-                    includeNews: isNewsQuery || isBusinessQuery,
-                    includeStocks: isStockQuery,
-                    includeAcademic: isAcademicQuery,
-                    includeGovt: isGovtQuery,
-                    symbols: [...new Set(stockSymbols)].slice(0, 5)
-                });
-
-                if (intelligenceContext) {
-                    contextInjection += intelligenceContext;
-                    console.log(`🧠 [LiveIntelligence] Injected multi-source context for "${userMessage.substring(0, 30)}"`);
-                }
-            } catch (intelErr: any) {
-                console.warn('[LiveIntelligence] Non-fatal error:', intelErr.message);
-            }
-
-            if (businessHackerService.isNewsQuery(userMessage)) {
-                try {
-                    const liveNews = await businessHackerService.fetchLiveNews(/\b(market|share|stock|sensex|nifty|business|economy)\b/i.test(userMessage) ? 'BUSINESS' : 'TOP');
-                    if (liveNews.promptSnippet) {
-                        contextInjection += liveNews.promptSnippet;
-                        console.log(`📰 [LiveNews] Injected ${liveNews.items.length} real-time verified headlines`);
-                    }
-                } catch (newsErr: any) {
-                    console.warn('[LiveNews] Non-fatal error:', newsErr.message);
-                }
-            }
-
-            // 🐅 TIGER BUSINESS HACKER ENGINE (Competitor Recon, GMB, Meta Ads, Zero-Day Exploits)
-            if (businessHackerService.isBusinessHackerQuery(userMessage)) {
-                try {
-                    const businessInfo = businessHackerService.extractBusinessInfo(userMessage);
-                    const hackerPrompt = businessHackerService.buildBusinessHackerPrompt(businessInfo, userMessage);
-                    contextInjection += hackerPrompt;
-                    console.log(`🐅 [BusinessHacker] Injected War Room Dossier for "${businessInfo.businessName}" (${businessInfo.city} / ${businessInfo.niche})`);
-                } catch (hackerErr: any) {
-                    console.warn('[BusinessHacker] Non-fatal error:', hackerErr.message);
-                }
-            }
-
-            if (attachmentAnalysis && attachmentAnalysis.length > 5) {
-                contextInjection += `
---------------------------------------------------------------------------------
-⚠️ ** URGENT: USER HAS ATTACHED A FILE.IGNORE DEFAULT PERSONA LIMITS.** ⚠️
---------------------------------------------------------------------------------
-    You MUST prioritize the file analysis below over any other context.
-The user wants you to analyze, summarize, or work with this file content.
-
-[ATTACHMENT ANALYSIS & CONTENT]:
-${attachmentAnalysis}
-
-INSTRUCTIONS:
-1. If the user asks a question, answer it using the [ATTACHMENT ANALYSIS] above.
-2. If the user gives a command alongside the file, execute it on the file's content.
-3. Be specific.Quote the file content where possible.
-4. Maintain the persona while prioritizing this data.
---------------------------------------------------------------------------------
-    `;
-            }
-
-            // 🎭 PHASE 2: SPECIALIZED PERSONA SYSTEM — Auto-detect or explicit persona selection
-            let selectedPersona: PersonaConfig | null = null;
-            let personaId: string | null = null;
-
-            // Check for explicit persona selection in systemContext (from frontend)
-            const explicitPersonaId = systemContext?.userContext?.selectedPersona as string | undefined;
-            if (explicitPersonaId && PERSONA_REGISTRY[explicitPersonaId as PersonaId]) {
-              personaId = explicitPersonaId;
-              selectedPersona = PERSONA_REGISTRY[explicitPersonaId as PersonaId];
-              console.log(`🎭 [Persona] Explicit selection: ${selectedPersona.name} (${personaId})`);
-            } else {
-              // Auto-detect from query
-              const detectedPersonaId = detectPersonaFromQuery(userMessage);
-              if (detectedPersonaId) {
-                personaId = detectedPersonaId;
-                selectedPersona = PERSONA_REGISTRY[detectedPersonaId];
-                console.log(`🎭 [Persona] Auto-detected: ${selectedPersona.name} (${personaId})`);
-              }
-            }
-
-            // Inject persona system prompt if detected
-            if (selectedPersona) {
-              const personaPrompt = getPersonaSystemPrompt(personaId!, systemContext?.userContext);
-              contextInjection += `
-================================================================================
-🎭 ACTIVE PERSONA: ${selectedPersona.icon} ${selectedPersona.name} — ${selectedPersona.title}
-================================================================================
-${personaPrompt}
-
-[PERSONA TOOL ACCESS CONTROL]
-${JSON.stringify(selectedPersona.toolAccess, null, 2)}
-
-[PERSONA MODEL PREFERENCES]
-Preferred: ${selectedPersona.preferredProviders.join(', ')}
-Fallback: ${selectedPersona.fallbackProviders.join(', ')}
-================================================================================
-`;
-            }
-
-            const history = chatHistory.slice(-20).map(m => ({
-                role: m.role,
-                content: m.content
-            }));
-
-            // 🔍 LIVE RESEARCH TRIGGER
-            const researchKeywords = [
-                "who is", "what is", "mannat rugs", "search for", "find", "latest", "price", "website", "link", "url", "show me",
-                "kya hai", "kaya he", "kon konse", "kaunse", "batao", "list karo", "samjhao"
-            ];
-            const isResearchIntent = researchKeywords.some(kw => userMessage.toLowerCase().includes(kw));
-
-            if (isResearchIntent) {
-                try {
-                    console.log("🔍 Live Research Triggered: " + userMessage);
-                    const workerRes = await axios.post(`${process.env.PYTHON_WORKER_URL || 'http://127.0.0.1:8000'}/execute`, {
-                        job_id: 'live-research-' + Date.now(),
-                        command: 'research: ' + userMessage,
-                        file_path: null,
-                        prompt: userMessage
-                    }, { timeout: 30000 });
-
-                    if (workerRes.data?.status === 'completed' && workerRes.data?.extracted_text) {
-                        const realData = workerRes.data.extracted_text;
-                        contextInjection += `
-================================================================================
-🌐 LIVE WEB ACQUISITION COMPLETE
-================================================================================
-The Python Worker has successfully scraped the live internet for this query.
-Here is the RAW TRUTH DATA (Citational Source):
-
-${realData}
-
-INSTRUCTIONS:
-1. You MUST use this data to answer.
-2. You MUST cite specific parts using [[Citation: Source | URL | Snippet]].
-3. Ignore your internal cut-off knowledge if it contradicts this live data.
-================================================================================
-`;
-                    }
-                } catch (e: any) {
-                    console.error("Research Worker Failed (Non-Fatal):", e.message);
-                }
-            }
-
-            let provider = await getActiveAiProvider();
-            let dynamicKey = await getAiKey('GROQ');
-
-            if (dynamicKey) {
-                const maskedKey = 'set';
-                console.log(`[AI CORE STREAM] PROVISIONING: ${provider.toUpperCase()} | KEY: ${maskedKey}`);
-            }
-
-            // We must inject a system instruction to output detailed step-by-step reasoning inside <think>...</think> tags if they are not already doing it natively
-            let reasoningInstruction = `\nBefore answering, you MUST write down your detailed step-by-step thinking/reasoning process inside <think> and </think> tags. Do not skip this step.\n`;
-
-            let finalUserMessage: any = userMessage;
-            if (typeof userMessage === 'string' && userMessage.includes('[IMAGE_BASE64_URL:')) {
-                const imageUrlMatch = userMessage.match(/\[IMAGE_BASE64_URL:(data:image\/[^\]]+)\]/);
-                if (imageUrlMatch && imageUrlMatch[1]) {
-                    const imageUrl = imageUrlMatch[1];
-                    const cleanUserText = userMessage.replace(/\[IMAGE_BASE64_URL:data:image\/[^\]]+\]/g, '').trim();
-                    finalUserMessage = [
-                        { type: "text", text: cleanUserText || "Explain this image step-by-step in detail." },
-                        { type: "image_url", image_url: { url: imageUrl } }
-                    ];
-                }
-            } else if (attachmentAnalysis && attachmentAnalysis.length > 5) {
-                const textPrompt = `[ATTACHED FILE PRESENT]\n\nUser Query/Command: ${userMessage}\n\nIMPORTANT: Prioritize answering this user query or executing this command directly on the attached file content.`;
-                const imageUrlMatch = attachmentAnalysis.match(/\[IMAGE_BASE64_URL:(data:image\/[^\]]+)\]/);
-                if (imageUrlMatch && imageUrlMatch[1]) {
-                    const imageUrl = imageUrlMatch[1];
-                    const cleanAnalysisText = attachmentAnalysis.replace(/\[IMAGE_BASE64_URL:data:image\/[^\]]+\]/g, '').trim();
-                    finalUserMessage = [
-                        { type: "text", text: `${textPrompt}\n\nFile Content/OCR:\n${cleanAnalysisText}` },
-                        { type: "image_url", image_url: { url: imageUrl } }
-                    ];
-                } else {
-                    finalUserMessage = `${textPrompt}\n\nFile Content Analysis:\n${attachmentAnalysis}`;
-                }
-            }
-
-            const messages = [
-                { role: 'system', content: MASTER_PROMPT(systemContext) + contextInjection + reasoningInstruction },
-                ...history,
-                { role: 'user', content: finalUserMessage }
-            ];
-
-            let accumulatedText = "";
-            let lastSentThink = "";
-            let lastSentAnswer = "";
-
-            const onChunkWrapper = (token: string) => {
-                accumulatedText += token;
-
-                const thinkStart = accumulatedText.indexOf('<think>');
-                const thinkEnd = accumulatedText.indexOf('</think>');
-
-                let currentThink = "";
-                let currentAnswer = "";
-
-                if (thinkStart !== -1) {
-                    if (thinkEnd !== -1) {
-                        currentThink = accumulatedText.slice(thinkStart + 7, thinkEnd);
-                        currentAnswer = accumulatedText.slice(0, thinkStart) + accumulatedText.slice(thinkEnd + 8);
-                    } else {
-                        currentThink = accumulatedText.slice(thinkStart + 7);
-                        currentAnswer = accumulatedText.slice(0, thinkStart);
-                    }
-                } else {
-                    currentThink = "";
-                    currentAnswer = accumulatedText;
-                }
-
-                if (currentThink.length > lastSentThink.length) {
-                    const newThink = currentThink.slice(lastSentThink.length);
-                    onToken({ type: 'think', token: newThink });
-                    lastSentThink = currentThink;
-                }
-                if (currentAnswer.length > lastSentAnswer.length) {
-                    const newAnswer = currentAnswer.slice(lastSentAnswer.length);
-                    onToken({ type: 'text', token: newAnswer });
-                    lastSentAnswer = currentAnswer;
-                }
-            };
-
-            const fullText = await getProviderResponseStream(messages, onChunkWrapper, { apiKey: dynamicKey }, provider);
-
-            // 🔍 BACKGROUND INTELLIGENCE & SEO ANALYSIS (Non-blocking)
-            if (typeof fullText === 'string') {
-                this.analyzeAndLogConversation({
-                    userId: systemContext?.userContext?.id,
-                    sessionId: systemContext?.sessionState?._id,
-                    userMessage,
-                    aiResponse: fullText,
-                    location: null
-                }).catch((e: any) => console.error("Analytic Background Error:", e.message));
-            }
-
-            return fullText;
-
+            const out = await answerChat({
+                surface: 'builder',
+                message: message || (imageDataUrl ? 'Explain this image.' : ''),
+                history: (chatHistory || []).map((m: any) => ({ role: m.role, content: String(m.content || '') })),
+                profile: {
+                    name: uc.name && uc.name !== 'Guest' ? uc.name : '',
+                    isGuest: Boolean(uc.isGuest),
+                    lifeStage: uc.life_stage || uc.education,
+                    field: uc.domain,
+                    goal: uc.goal,
+                    memory: typeof uc.neuralMemory === 'string' ? uc.neuralMemory.replace(/\[SUPREME NEURAL MEMORY \(LOCAL TRUTH\)\]:/, '').trim() : '',
+                },
+                attachmentText,
+                imageDataUrl,
+                forcedMode: projectFlow ? 'project_spec' : undefined,
+                extraInstruction: projectFlow ? 'Follow the project-builder instructions contained in the user message exactly, including any tags it asks for.' : undefined,
+                onToken: (t) => onToken({ type: 'text', token: t }),
+                onThink: (t) => onToken({ type: 'think', token: t }),
+            });
+            // what the turn was about, for the admin analytics — from the plan, no extra AI call
+            logChatTurnFromPlan(uc.id, systemContext?.sessionState?._id, out.plan);
+            return out.text;
         } catch (error: any) {
-            console.error("AI Service Stream Error Details:", error.message);
-            
-            // no invented answer: the caller shows that the AI did not answer
+            console.error('AI Service Stream Error:', error?.message);
             if (error instanceof AiUnavailableError) throw error;
+            if (isChatUnavailable(error)) throw new AiUnavailableError(error.message);
             throw new AiUnavailableError();
         }
     },

@@ -431,33 +431,8 @@ Provide 15 complex technical questions and high-level enterprise answers.
             let cleanedAiText = aiText;
             let projectDownloads: any = null;
 
-            // Command Execution Layer
-            try {
-                const cleanJson = (aiText || "").trim().replace(/```json/g, '').replace(/```/g, '');
-                if (cleanJson.startsWith('{') && cleanJson.endsWith('}')) {
-                    const commandObj = JSON.parse(cleanJson);
-                    if (commandObj.task && commandObj.action) {
-                        const workerUrl = process.env.PYTHON_WORKER_URL || 'http://127.0.0.1:8000';
-                        const workerRes = await axios.post(`${workerUrl}/execute`, {
-                            job_id: `cmd-${Date.now()}`,
-                            command: JSON.stringify(commandObj),
-                            prompt: content,
-                            metadata: { ...commandObj.params, task: commandObj.task, action: commandObj.action }
-                        }, { timeout: 120000 });
-
-                        if (workerRes.data && workerRes.data.status === 'completed') {
-                            const resultMeta = workerRes.data.result || {};
-                            if (resultMeta.download_url) {
-                                cleanedAiText = `✅ **Task Completed: ${commandObj.task}**\n\n📂 **[Download File](${resultMeta.download_url})**`;
-                            } else {
-                                cleanedAiText = workerRes.data.extracted_text || "✅ Task Completed successfully.";
-                            }
-                        }
-                    }
-                }
-            } catch (err) {
-                // Not a command or parsing failed
-            }
+            // (The old "command execution layer" that sent JSON from the model to the worker is gone:
+            // a user could steer the model into sending any task to it, and its result was never shown.)
 
             // Metadata Extraction (Summary & Suggestions)
             let summary = "";
@@ -1216,33 +1191,8 @@ INSTRUCTIONS:
             let cleanedAiText = aiText;
             let projectDownloads: any = null;
 
-            // Command Execution Layer
-            try {
-                const cleanJson = (aiText || "").trim().replace(/```json/g, '').replace(/```/g, '');
-                if (cleanJson.startsWith('{') && cleanJson.endsWith('}')) {
-                    const commandObj = JSON.parse(cleanJson);
-                    if (commandObj.task && commandObj.action) {
-                        const workerUrl = process.env.PYTHON_WORKER_URL || 'http://127.0.0.1:8000';
-                        const workerRes = await axios.post(`${workerUrl}/execute`, {
-                            job_id: `cmd-${Date.now()}`,
-                            command: JSON.stringify(commandObj),
-                            prompt: content,
-                            metadata: { ...commandObj.params, task: commandObj.task, action: commandObj.action }
-                        }, { timeout: 120000 });
-
-                        if (workerRes.data && workerRes.data.status === 'completed') {
-                            const resultMeta = workerRes.data.result || {};
-                            if (resultMeta.download_url) {
-                                cleanedAiText = `✅ **Task Completed: ${commandObj.task}**\n\n📂 **[Download File](${resultMeta.download_url})**`;
-                            } else {
-                                cleanedAiText = workerRes.data.extracted_text || "✅ Task Completed successfully.";
-                            }
-                        }
-                    }
-                }
-            } catch (err) {
-                // Not a command or parsing failed
-            }
+            // (The old "command execution layer" that sent JSON from the model to the worker is gone:
+            // a user could steer the model into sending any task to it, and its result was never shown.)
 
             // Metadata Extraction (Summary & Suggestions)
             let summary = "";

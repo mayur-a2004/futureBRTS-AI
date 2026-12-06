@@ -58,6 +58,8 @@ export const serverEnv = () => ({
   AI_MODE: 'off',
   // the providers are never real in a test
   GROQ_API_KEY: '', OPENROUTER_API_KEY: '', NVIDIA_API_KEY: '', GOOGLE_API_KEY: '',
+  GEMINI_API_KEY: '', OPENAI_API_KEY: '', ANTHROPIC_API_KEY: '', BLUESMINDS_API_KEY: '',
+  BRAVE_SEARCH_API_KEY: '', SEARXNG_URL: '',
   RAZORPAY_KEY: '', RAZORPAY_SECRET: '',
   ERP_BASE_URL: '', ERP_SSO_CLIENT_ID: '', ERP_SSO_CLIENT_SECRET: '',
 });
