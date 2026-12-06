@@ -115,7 +115,7 @@ echo "  Terminal 2 → cd admin && npm run dev   (Admin: http://localhost:3001)"
 echo "  Terminal 3 → cd frontend && npm run dev (App: http://localhost:3000)"
 echo "=========================================="
 echo ""
-echo "✅ ${safeTitle} is ready to use!"
+echo "✅ Setup steps finished for ${safeTitle}. Start the servers with the commands above."
 `;
 };
 
@@ -148,7 +148,7 @@ DB_PASS=your_db_password` : ''}
 
 # Admin Credentials (for seeding)
 ADMIN_EMAIL=admin@${safeTitle}.com
-ADMIN_PASSWORD=Admin@123
+ADMIN_PASSWORD=   # set a strong password (10+ characters) before the first run
 
 # Frontend URLs (for CORS)
 FRONTEND_URL=http://localhost:3000

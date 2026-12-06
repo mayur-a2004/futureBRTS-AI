@@ -224,7 +224,9 @@ NEVER wrap JSON in markdown.`;
             const userId = (req as any).user.id;
             const project = await CollageProject.findOne({ _id: req.params.id, userId }).lean();
             if (!project) return error(res, "Project not found or unauthorized access", "NOT_FOUND");
-            success(res, "Project retrieved", { project });
+            // GENERATING but no build running in this server: it stopped (e.g. a restart) and can be started again
+            const buildInterrupted = project.status === 'GENERATING' && !multiAgentService.isBuildRunning(String(project._id));
+            success(res, "Project retrieved", { project: { ...project, buildInterrupted } });
         } catch (err: any) { error(res, err.message); }
     },
     listProjects: async (req: Request, res: Response) => {
@@ -278,23 +280,13 @@ NEVER wrap JSON in markdown.`;
             const project = await CollageProject.findOne({ _id: req.params.id, userId });
             if (!project) return error(res, "Project not found or unauthorized.", "NOT_FOUND");
 
-            if (project.status === 'GENERATING') return error(res, "Build already running for this project.", "DUPLICATE_BLOCK");
+            // a build that stopped with a server restart can be started again
+            if (project.status === 'GENERATING' && multiAgentService.isBuildRunning(String(project._id))) return error(res, "Build already running for this project.", "DUPLICATE_BLOCK");
 
             project.status = 'GENERATING';
             await project.save();
 
-            // Integrate Version Bump for Pipeline Re-Runs
-            const ProjectVersion = (await import('./project_version.model')).default;
-            const lastVersion = await ProjectVersion.findOne({ projectId: project._id }).sort({ createdAt: -1 });
-            const prevVer = lastVersion ? lastVersion.version : 1.0;
-            const newVersionNum = parseFloat((prevVer + 0.1).toFixed(1));
-
-            await new ProjectVersion({
-                projectId: project._id,
-                version: newVersionNum,
-                zipPath: `/api/collage-project/${project._id}/download`,
-                changes: ['Autonomous Build Pipeline Re-Activated']
-            }).save();
+            // the version is recorded when the build finishes (multi_agent.service)
 
             const ProjectBuildStatus = (await import('./project_build_status.model')).default;
             await ProjectBuildStatus.findOneAndUpdate(
@@ -304,7 +296,7 @@ NEVER wrap JSON in markdown.`;
             );
 
             multiAgentService.startProjectBuild(project).catch(console.error);
-            success(res, "Autonomous build pipeline started", { project_id: project._id, version: newVersionNum });
+            success(res, "Autonomous build pipeline started", { project_id: project._id });
         } catch (err: any) { error(res, err.message); }
     },
     approveManifest: async (req: Request, res: Response) => {
@@ -318,7 +310,9 @@ NEVER wrap JSON in markdown.`;
             if (!project) return error(res, "Unauthorized", "NOT_FOUND");
 
             const status = await ProjectBuildStatus.findOne({ projectId: req.params.id });
-            success(res, "Current build status", { status: status?.status || 'PENDING' });
+            // GENERATING but not running in this server = the build stopped (e.g. a server restart)
+            const interrupted = project.status === 'GENERATING' && !multiAgentService.isBuildRunning(String(project._id));
+            success(res, "Current build status", { status: interrupted ? 'INTERRUPTED' : (status?.status || 'PENDING'), canRestart: interrupted });
         } catch (err: any) { error(res, err.message); }
     },
 
@@ -639,6 +633,21 @@ NEVER wrap JSON in markdown.`;
         } catch (err: any) { error(res, err.message); }
     },
 
+    downloadTestReport: async (req: Request, res: Response) => {
+        try {
+            const userId = (req as any).user.id;
+            const project = await CollageProject.findOne({ _id: req.params.id, userId });
+            if (!project) return res.status(404).json({ success: false, message: "Project not found or unauthorized" });
+            const path = await import('path');
+            const fs = await import('fs');
+            const file = path.resolve(__dirname, '../../../../projects', String(project._id), 'test-report.pdf');
+            if (!fs.existsSync(file)) return res.status(404).json({ success: false, message: "No test plan for this project yet. Build the project first." });
+            res.setHeader('Content-Type', 'application/pdf');
+            res.setHeader('Content-Disposition', `attachment; filename="test-plan_${project._id}.pdf"`);
+            fs.createReadStream(file).pipe(res);
+        } catch (err: any) { error(res, err.message); }
+    },
+
     downloadWord: async (req: Request, res: Response) => {
         try {
             const userId = (req as any).user.id;
@@ -654,7 +663,7 @@ NEVER wrap JSON in markdown.`;
                         new Paragraph({ text: (project.title || "UNTITLED PROJECT").toUpperCase(), heading: HeadingLevel.HEADING_1, spacing: { after: 200 } }),
 
                         new Paragraph({ text: "1. PROJECT OVERVIEW", heading: HeadingLevel.HEADING_2, spacing: { before: 400, after: 200 } }),
-                        new Paragraph({ children: [new TextRun({ text: project.requirements || "Standard industrial requirements applied.", size: 24 })] }),
+                        new Paragraph({ children: [new TextRun({ text: project.requirements || "Not given.", size: 24 })] }),
 
                         new Paragraph({ text: "2. TECHNICAL SPECIFICATIONS", heading: HeadingLevel.HEADING_2, spacing: { before: 400, after: 200 } }),
                         new Table({
@@ -669,19 +678,19 @@ NEVER wrap JSON in markdown.`;
                                 new TableRow({
                                     children: [
                                         new TableCell({ children: [new Paragraph("Frontend")] }),
-                                        new TableCell({ children: [new Paragraph(project.technologyStack?.frontend || "React")] }),
+                                        new TableCell({ children: [new Paragraph(project.technologyStack?.frontend || "Not chosen")] }),
                                     ],
                                 }),
                                 new TableRow({
                                     children: [
                                         new TableCell({ children: [new Paragraph("Backend")] }),
-                                        new TableCell({ children: [new Paragraph(project.technologyStack?.backend || "Node.js")] }),
+                                        new TableCell({ children: [new Paragraph(project.technologyStack?.backend || "Not chosen")] }),
                                     ],
                                 }),
                                 new TableRow({
                                     children: [
                                         new TableCell({ children: [new Paragraph("Database")] }),
-                                        new TableCell({ children: [new Paragraph(project.technologyStack?.database || "MongoDB")] }),
+                                        new TableCell({ children: [new Paragraph(project.technologyStack?.database || "Not chosen")] }),
                                     ],
                                 }),
                             ],

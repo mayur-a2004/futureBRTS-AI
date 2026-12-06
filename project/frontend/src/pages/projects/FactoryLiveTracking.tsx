@@ -390,10 +390,17 @@ export default function ProjectStudio() {
                     <div className="hidden md:flex items-center gap-2 text-[8px] font-bold uppercase tracking-[0.2em] text-[#ffffff]/30">
                         <span className="text-[#6366f1] bg-[#6366f1]/10 px-1.5 py-0.5 rounded border border-[#6366f1]/20">ID: {id?.slice(-10)}</span>
                         <span>•</span>
-                        <span>{project.category?.replace(/_/g, ' ') || 'GRADUATION'}</span>
+                        <span>{project.category?.replace(/_/g, ' ') || ''}</span>
                     </div>
 
                     <div className="w-[1px] h-4 bg-[#ffffff]/10 hidden md:block" />
+
+                    {project.buildInterrupted && (
+                        <Button disabled={loading} onClick={handleApprove} title="The build stopped (the server restarted). Start it again." className="h-7 px-3 rounded bg-[#f59e0b] text-[#030304] font-[900] uppercase tracking-widest text-[8px] hover:bg-[#ffffff] transition-all">
+                            <Play size={8} className="fill-current" />
+                            BUILD STOPPED — RESTART
+                        </Button>
+                    )}
 
                     {isAwaiting && (
                         <Button disabled={loading || project.status === 'GENERATING'} onClick={handleApprove} className="h-7 px-3 rounded bg-[#ffffff] text-[#030304] font-[900] uppercase tracking-widest text-[8px] hover:bg-[#6366f1] hover:text-[#ffffff] transition-all flex items-center gap-1.5 disabled:opacity-50 disabled:pointer-events-none">

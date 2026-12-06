@@ -7,6 +7,7 @@
  *  ✅ Files based on actual project title + requirements
  * ============================================================
  */
+import { askModel } from '../../shared/services/chat/llm';
 import mongoose from 'mongoose';
 import axios from 'axios';
 import * as fs from 'fs';
@@ -24,7 +25,6 @@ import { createProjectZip, generateSetupScript, generateEnvExample } from './pac
 import { generateTestCasesPdf } from './test_engine';
 import { runSanityCheck } from './sanity_scanner';
 import { getDynamicConfig, getAiKey } from '../../shared/utils/dynamicConfig';
-import { getProviderResponse } from '../../shared/services/openai.service';
 
 
 // 🌐 KROKI.IO — Advanced SVG Diagram Generator (RFC 1951 compliant)
@@ -131,14 +131,13 @@ const ANTIGRAVITY_GOD_MODE = (title: string, tech: string, filePath?: string, pr
     const isReact = isFrontend && (lowerPath.endsWith('.tsx') || lowerPath.endsWith('.jsx') || lowerPath.endsWith('.ts') || lowerPath.endsWith('.js'));
     
     if (filePath) {
-        if (lowerPath.includes('config') || lowerPath.includes('context') || lowerPath.includes('hook') || lowerPath.includes('helper') || lowerPath.includes('mockdata') || lowerPath.includes('util') || lowerPath.includes('theme') || lowerPath.endsWith('main.jsx') || lowerPath.endsWith('main.tsx')) {
+        if (lowerPath.includes('config') || lowerPath.includes('context') || lowerPath.includes('hook') || lowerPath.includes('helper') || lowerPath.includes('util') || lowerPath.includes('theme') || lowerPath.endsWith('main.jsx') || lowerPath.endsWith('main.tsx')) {
             linesLimit = "50+ lines per file";
         }
     }
 
     const isComponent = isReact && 
         !(lowerPath.includes('context') || 
-          lowerPath.includes('mockdata') || 
           lowerPath.includes('uicomponents') || 
           lowerPath.includes('main.jsx') || 
           lowerPath.includes('main.tsx') ||
@@ -146,7 +145,7 @@ const ANTIGRAVITY_GOD_MODE = (title: string, tech: string, filePath?: string, pr
 
     const reactConstraint = isReact 
         ? `\nCRITICAL REACT CONSTRAINT:
-${isComponent ? `- Output clean ESM React component code ONLY.` : `- Output clean, complete ESM code. If this is a data module (e.g. mockData), export the raw data arrays/objects directly. If this is a context provider, export the Context and AppProvider properly. If this is UIComponents, export multiple independent reusable component functions (like StatCard, DataTable, RecentActivity, ProductCard, Modal, Button).`}
+${isComponent ? `- Output clean ESM React component code ONLY.` : `- Output clean, complete ESM code. If this is a data/config module, export typed constants only (no invented records). If this is a context provider, export the Context and AppProvider properly. If this is UIComponents, export multiple independent reusable component functions (like StatCard, DataTable, RecentActivity, ProductCard, Modal, Button).`}
 - DO NOT include HTML wrapper tags (e.g. <!DOCTYPE html>, <html>, <head>, <body>) or <style> blocks.
 - Use Tailwind CSS classes for styles and animations. DO NOT link or import external Google font files inside React components.
 - MODERN NATIVE WEB APIs: Use modern native browser APIs for maximum performance:
@@ -183,7 +182,7 @@ ${isComponent ? `- Output clean ESM React component code ONLY.` : `- Output clea
 4. TYPOGRAPHY: Google Fonts Inter/Poppins. Min 3 font-size scales. Font-weight 400/600/800.
 5. DATA STRATEGY: ${dataRule}
 6. LAYOUT: CSS Grid + Flexbox. Sticky glassmorphic Navbar.
-7. MINIMUM: ${linesLimit}. All sections with real data and working interactions.
+7. COMPLETENESS: ${linesLimit} is a guide, not padding. Every screen works. Lists start EMPTY with a clear empty state and an "Add" flow; never invent users, orders, prices, statistics, reviews or names. Dashboards compute their numbers from the records the user has added (0 when there are none).
 8. COMPLETE LOGIC & NO FAKE CODE: Under no circumstances may any file have missing code blocks, placeholders, "// TODO" comments, or truncated event handlers. Everything must be fully and functionally coded.${reactConstraint}${backendConstraint}
 OUTPUT: Raw ${tech} code ONLY. Zero markdown. Zero explanations.`;
 };
@@ -220,7 +219,7 @@ const pickOpenRouterModel = (filePath?: string): string => {
 };
 
 // ============================================================
-// 🔗 UNIFIED SWARM AI — Routes via 15-model getProviderResponse
+// 🔗 UNIFIED SWARM AI — one call through askModel() (shared chat core)
 //    (Groq 70B → Groq 8B → Groq Gemma → NVIDIA → Gemini → OpenAI → Anthropic → OpenRouter)
 //    All rate-limit + key-missing cases automatically skipped.
 // ============================================================
@@ -255,14 +254,15 @@ const getSwarmResponse = async (
         { role: 'user', content: prompt }
     ];
 
-    const res = await getProviderResponse(messages, {
-        jsonMode: isJsonTask,
+    // the shared model client: picks a model with free room, no 2,048-token cap, continues a cut file
+    const res = await askModel(messages as any, {
+        tier: 'answer',
+        json: isJsonTask,
         maxTokens: opts?.maxTokens ?? 8192,
         temperature: opts?.temperature ?? 0.3,
-        taskType: 'chat'
+        effort: 'low',
     });
-
-    const content = res?.choices?.[0]?.message?.content;
+    const content = res?.text;
     if (!content) {
         throw new Error('SWARM_EXHAUSTED: All AI providers failed to return content.');
     }
@@ -299,23 +299,12 @@ const callSwarmAI = async (prompt: string, projectId: string, filePath?: string)
 };
 
 // ============================================================
-// ⏱️ TIME-BASED TOKEN THROTTLE (12s gap = safe under 6000 TPM)
+// ⏱️ TOKEN BUDGET (askModel waits for a model with room)
 // ============================================================
-const projectLastRequest = new Map<string, number>();
 
-const awaitTokenBudget = async (promptText: string, pId: string) => {
-    // Each request ≈ 1500 input + 4000 output = ~5500 tokens
-    // Groq 6000 TPM limit → must wait ≥ 12 seconds between requests
-    const MIN_INTERVAL_MS = 13000; // 13s = safe buffer
-    const lastTime = projectLastRequest.get(pId) || 0;
-    const elapsed = Date.now() - lastTime;
-
-    if (lastTime > 0 && elapsed < MIN_INTERVAL_MS) {
-        const waitMs = MIN_INTERVAL_MS - elapsed;
-        await SystemLogger.log(pId, 'RATE_GUARD', `⏳ Sequential buffer: ${Math.ceil(waitMs / 1000)}s before next file...`);
-        await new Promise(r => setTimeout(r, waitMs));
-    }
-    projectLastRequest.set(pId, Date.now());
+const awaitTokenBudget = async (_promptText: string, _pId: string) => {
+    // No fixed pause any more: askModel() reads each model's live token budget and waits only
+    // when no model has room (the old 13-second gap made a 20-file project take 5+ minutes).
 };
 
 const extractSymbols = (code: string, filePath: string) => {
@@ -653,7 +642,7 @@ const buildFrontendOnlyPlan = (title: string, fe: string, feExt: string, entity:
         },
         {
             path: 'frontend/README.md',
-            content: `# ${title}\n\n## Project Setup\nThis is a fully functional React frontend application generated by Antigravity Engine.\n\n### Prerequisites\n- Node.js (v18+ recommended)\n- npm or yarn\n\n### Installation\n1. Open a terminal in the \`frontend\` directory.\n2. Run \`npm install\` to install all dependencies.\n3. Run \`npm run dev\` to start the development server.\n\n### Features Included\n- Complete Routing (\`react-router-dom\`)\n- Global State Context (\`src/context\`)\n- Premium UI Components (\`src/components\`)\n- Animations (\`framer-motion\`)\n- Charts (\`recharts\`)\n- Mock Data Engine (\`src/data\`)\n- Tailwind CSS Styling\n`
+            content: `# ${title}\n\n## Project Setup\nReact frontend generated by the FutureBuilder project builder.\n\n### Prerequisites\n- Node.js (v18+ recommended)\n- npm or yarn\n\n### Installation\n1. Open a terminal in the \`frontend\` directory.\n2. Run \`npm install\` to install all dependencies.\n3. Run \`npm run dev\` to start the development server.\n\n### Features Included\n- Complete Routing (\`react-router-dom\`)\n- Global State Context (\`src/context\`)\n- Premium UI Components (\`src/components\`)\n- Animations (\`framer-motion\`)\n- Charts (\`recharts\`)\n- Tailwind CSS Styling\n`
         },
         {
             path: 'frontend/src/index.css',
@@ -662,8 +651,7 @@ const buildFrontendOnlyPlan = (title: string, fe: string, feExt: string, entity:
     ];
 
     const coreUiFiles = [
-        // Foundation & Mock Data
-        { path: `frontend/src/data/mockData.ts`, prompt: `${C}\nCreate comprehensive, realistic mock data module for "${title}" (${domain} domain).\nMUST EXPORT: multiple realistic arrays/objects (e.g. users, main entities, activities, statistics) to populate the entire UI.\n${D}` },
+        // Foundation (no mock data: screens start empty and fill with what the user adds)
         { path: `frontend/src/context/AppContext.${feExt}`, prompt: `${C}\nCreate React App Context + Provider (combining Auth, Toast notifications, and global state for CRUD operations).\nImplement session persistence in localStorage for auth and database items.\n${D}` },
         
         // Layouts & UI Components
@@ -671,11 +659,11 @@ const buildFrontendOnlyPlan = (title: string, fe: string, feExt: string, entity:
         { path: `frontend/src/components/UIComponents.${feExt}`, prompt: `${C}\nCreate a premium UI Kit file exporting reusable components: StatCard (with trends), DataTable (with sorting, filtering, and functional pagination), Modal (with backdrop blur), Button (with variants), and Toast notifications.\n${D}` },
         
         // Base Pages
-        { path: `frontend/src/pages/LandingPage.${feExt}`, prompt: `${C}\nCreate stunning landing page for ${domain} application. Include Hero, Features, Stats, Testimonials, and Call to Action. Use framer-motion for scroll animations.\n${D}` },
+        { path: `frontend/src/pages/LandingPage.${feExt}`, prompt: `${C}\nCreate a landing page for ${domain} application: Hero, Features (what the app really does), How it works, and Call to Action. No invented statistics, customer counts, ratings, testimonials, logos or quotes. Use framer-motion for scroll animations.\n${D}` },
         { path: `frontend/src/pages/LoginPage.${feExt}`, prompt: `${C}\nCreate premium login page with glassmorphic form. Include validation and loading state.\n${D}` },
         { path: `frontend/src/pages/RegisterPage.${feExt}`, prompt: `${C}\nCreate premium register page with glassmorphic form.\n${D}` },
         { path: `frontend/src/pages/DashboardPage.${feExt}`, prompt: `${C}\nCreate main dashboard overview page for ${domain} application. Use StatCards, Recharts area/bar charts, and recent activity feed.\n${D}` },
-        { path: `frontend/src/pages/SettingsPage.${feExt}`, prompt: `${C}\nCreate settings page with tabs (Profile, Security, Preferences, Notifications). Allow mock toggling of settings.\n${D}` },
+        { path: `frontend/src/pages/SettingsPage.${feExt}`, prompt: `${C}\nCreate settings page with tabs (Profile, Security, Preferences, Notifications). Settings are saved for real (localStorage in prototype mode, the API otherwise) and loaded back on refresh.\n${D}` },
         { path: `frontend/src/pages/ProfilePage.${feExt}`, prompt: `${C}\nCreate a detailed user profile page showing avatar, bio, recent activity, and account statistics.\n${D}` },
         { path: `frontend/src/pages/NotFoundPage.${feExt}`, prompt: `${C}\nCreate a creative 404 Not Found page with a "Go Back Home" button.\n${D}` }
     ];
@@ -1086,116 +1074,118 @@ const CommandExecutor = {
 // ============================================================
 // COMPILATION GATE & AUTO-REPAIR AGENT
 // ============================================================
+// Runs a command without blocking the server (the old execSync froze every chat while a project
+// compiled). Output is captured; the process is killed after the time limit.
+const runCommand = (cmd: string, args: string[], cwd: string, timeoutMs: number): Promise<{ code: number; output: string; timedOut: boolean }> =>
+  new Promise((resolve) => {
+    const { spawn } = require('child_process');
+    const child = spawn(cmd, args, { cwd, shell: process.platform === 'win32', env: { ...process.env, CI: '1', NODE_ENV: 'production' } });
+    let output = '';
+    let timedOut = false;
+    const keep = (d: Buffer) => { output += d.toString(); if (output.length > 200000) output = output.slice(-200000); };
+    child.stdout?.on('data', keep);
+    child.stderr?.on('data', keep);
+    const timer = setTimeout(() => { timedOut = true; try { child.kill('SIGKILL'); } catch { /* gone */ } }, timeoutMs);
+    child.on('close', (code: number | null) => { clearTimeout(timer); resolve({ code: code ?? 1, output, timedOut }); });
+    child.on('error', (e: any) => { clearTimeout(timer); resolve({ code: 1, output: output + '\n' + String(e?.message || e), timedOut }); });
+  });
+
+export type BuildCheck = 'passed' | 'failed' | 'skipped';
+
 const verifyAndRepairBuild = async (
-    pId: string, 
-    fsPath: string, 
-    techStack: any, 
+    pId: string,
+    fsPath: string,
+    techStack: any,
     updateTaskStatus?: (taskType: string, status: string) => Promise<void>
-): Promise<boolean> => {
+): Promise<BuildCheck> => {
     const frontendPath = path.join(fsPath, 'frontend');
     const hasFrontend = fs.existsSync(path.join(frontendPath, 'package.json'));
     if (!hasFrontend) {
-        await SystemLogger.log(pId, 'COMPILER', `ℹ️ No frontend package.json found. Skipping compile check.`);
-        if (updateTaskStatus) await updateTaskStatus('compilation', 'completed');
-        return true;
+        await SystemLogger.log(pId, 'COMPILER', `ℹ️ No frontend package.json found: compile check skipped.`);
+        if (updateTaskStatus) await updateTaskStatus('compilation', 'skipped');
+        return 'skipped';
+    }
+
+    // The generated app is compiled with a shared toolchain (BUILD_TOOLCHAIN_DIR, or this platform's
+    // own frontend node_modules). A server without it says so — the build is never reported as passed.
+    const targetNodeModules = path.join(frontendPath, 'node_modules');
+    const sourceNodeModules = process.env.BUILD_TOOLCHAIN_DIR || path.resolve(__dirname, '../../../../frontend/node_modules');
+    if (!fs.existsSync(path.join(sourceNodeModules, 'vite'))) {
+        await SystemLogger.log(pId, 'COMPILER', `ℹ️ No build toolchain on this server (vite not found): compile check skipped. Run "npm install && npm run build" after download.`);
+        if (updateTaskStatus) await updateTaskStatus('compilation', 'skipped');
+        return 'skipped';
     }
 
     if (updateTaskStatus) await updateTaskStatus('compilation', 'running');
-    await SystemLogger.log(pId, 'COMPILER', `⚙️ Initializing Sandboxed Compilation Gate...`);
-
-    // Step 1: Link node_modules
-    const targetNodeModules = path.join(frontendPath, 'node_modules');
-    const sourceNodeModules = path.resolve(__dirname, '../../../../frontend/node_modules');
-    
     if (!fs.existsSync(targetNodeModules)) {
         try {
-            await SystemLogger.log(pId, 'COMPILER', `🔗 Linking shared node_modules to sandbox...`);
-            const { execSync } = require('child_process');
-            execSync(`cmd /c mklink /j "${targetNodeModules}" "${sourceNodeModules}"`, { stdio: 'ignore' });
+            // 'junction' on Windows; a directory link elsewhere
+            fs.symlinkSync(sourceNodeModules, targetNodeModules, 'junction');
+            await SystemLogger.log(pId, 'COMPILER', `🔗 Linked the shared build toolchain.`);
         } catch (linkErr: any) {
-            console.error("Failed to link node_modules:", linkErr.message);
-            await SystemLogger.log(pId, 'COMPILER', `⚠️ Junction link failed: ${linkErr.message}. Running fallback...`);
+            await SystemLogger.log(pId, 'COMPILER', `⚠️ Could not link the build toolchain (${linkErr.message}): compile check skipped.`);
+            if (updateTaskStatus) await updateTaskStatus('compilation', 'skipped');
+            return 'skipped';
         }
     }
 
-    // Step 2: Build & Auto-Repair loop
-    let compileSuccess = false;
-    let repairAttempts = 0;
-    const { execSync } = require('child_process');
-
-    while (!compileSuccess && repairAttempts < 3) {
-        try {
-            await SystemLogger.log(pId, 'COMPILER', `🔨 Running TypeScript/Vite compiler check (Attempt ${repairAttempts + 1})...`);
-            // Run build command
-            execSync('npm run build', { cwd: frontendPath, stdio: 'pipe' });
-            compileSuccess = true;
-            await SystemLogger.log(pId, 'COMPILER', `✅ Sandboxed build passed with 0 errors!`);
+    for (let attempt = 1; attempt <= 3; attempt++) {
+        await SystemLogger.log(pId, 'COMPILER', `🔨 Compiling (attempt ${attempt}/3)...`);
+        const r = await runCommand('npm', ['run', 'build'], frontendPath, 180000);
+        if (r.code === 0 && !r.timedOut) {
+            await SystemLogger.log(pId, 'COMPILER', `✅ Build passed (npm run build exited 0).`);
             if (updateTaskStatus) await updateTaskStatus('compilation', 'completed');
-        } catch (buildErr: any) {
-            repairAttempts++;
-            const stdout = buildErr.stdout ? buildErr.stdout.toString() : '';
-            const stderr = buildErr.stderr ? buildErr.stderr.toString() : '';
-            const logs = stdout + '\n' + stderr;
-            
-            console.error("SANDBOX BUILD FAILED:\n", logs);
-            await SystemLogger.log(pId, 'COMPILER', `❌ Compilation failed (Attempt ${repairAttempts}/3)`);
+            return 'passed';
+        }
+        const logs = r.timedOut ? `Build timed out after 180 s.\n${r.output.slice(-1500)}` : r.output;
+        await SystemLogger.log(pId, 'COMPILER', `❌ Build failed (attempt ${attempt}/3): ${logs.replace(/\s+/g, ' ').slice(-300)}`);
+        if (attempt === 3 || r.timedOut) break;
 
-            // Parse logs to find offending file
-            const fileMatch = logs.match(/(?:src\/[a-zA-Z0-9_\-\/]+\.(?:tsx|jsx|ts|js))/);
-            if (fileMatch) {
-                const matchedFile = fileMatch[0];
-                const relativePath = 'frontend/' + matchedFile;
-                const fullFilePath = path.join(fsPath, relativePath);
+        // every file named in the errors is repaired (not only the first one)
+        const files = [...new Set((logs.match(/src\/[a-zA-Z0-9_\-\/]+\.(?:tsx|jsx|ts|js)/g) || []))].slice(0, 4);
+        if (!files.length) {
+            await SystemLogger.log(pId, 'COMPILER', `⚠️ The build errors name no source file: stopping repairs.`);
+            break;
+        }
+        for (const matchedFile of files) {
+            const relativePath = 'frontend/' + matchedFile;
+            const fullFilePath = path.join(fsPath, relativePath);
+            if (!fs.existsSync(fullFilePath)) continue;
+            const fileContent = fs.readFileSync(fullFilePath, 'utf8');
+            const fileErrors = logs.split('\n').filter(l => l.includes(matchedFile) || /error/i.test(l)).join('\n').slice(0, 2500);
+            const repairPrompt = `You repair one file of a React + Vite project so that "npm run build" passes.
+Build errors:
+${fileErrors}
 
-                if (fs.existsSync(fullFilePath)) {
-                    await SystemLogger.log(pId, 'COMPILER', `🔍 Identified failing file: ${matchedFile}. Deploying repair agent...`);
-                    
-                    const fileContent = fs.readFileSync(fullFilePath, 'utf8');
-                    const repairPrompt = `You are a Senior TypeScript compiler repair agent. The generated file "${relativePath}" failed compilation.
-Build Output Error Logs:
-${logs.substring(0, 1000)}
-
-Here is the current code of "${relativePath}":
-\`\`\`
+File "${relativePath}":
 ${fileContent}
-\`\`\`
 
-Analyze the build errors (e.g., missing imports, name collisions, or invalid types) and return the fully corrected, compile-safe code. 
-CRITICAL: Output ONLY raw code, do NOT include markdown block wrappers, explanations, or comments. Write 100% complete logic.`;
-
-                    await awaitTokenBudget(repairPrompt, pId);
-                    let repairedCode = await callSwarmAI(repairPrompt, pId, relativePath);
-                    
-                    // Strip markdown formatting if any
-                    repairedCode = repairedCode.replace(/```[a-z]*\n?/g, '').replace(/```/g, '').trim();
-
-                    if (repairedCode && repairedCode.length > 50) {
-                        fs.writeFileSync(fullFilePath, repairedCode, 'utf8');
-                        await updateSymbolTable(pId, relativePath, repairedCode);
-                        await SystemLogger.log(pId, 'COMPILER', `🩹 Applied repair patch to ${matchedFile}. Re-verifying...`);
-                    }
-                } else {
-                    await SystemLogger.log(pId, 'COMPILER', `⚠️ Could not locate matching file ${matchedFile} on disk.`);
-                }
-            } else {
-                await SystemLogger.log(pId, 'COMPILER', `⚠️ Could not parse file path from error logs. Here is the log snippet: ${logs.substring(0, 300)}`);
-                break; // Escape if we can't find the file
+Return the complete corrected file. Keep all features. Output ONLY the raw code — no markdown fences, no explanations.`;
+            let repairedCode = await callSwarmAI(repairPrompt, pId, relativePath);
+            repairedCode = repairedCode.replace(/```[a-z]*\n?/g, '').replace(/```/g, '').trim();
+            if (repairedCode && repairedCode.length > 50) {
+                // saved like every other file: database (the master copy) + disk
+                await CommandExecutor.writeFile(pId, relativePath, repairedCode);
+                await updateSymbolTable(pId, relativePath, repairedCode);
+                await SystemLogger.log(pId, 'COMPILER', `🩹 Repaired ${matchedFile}.`);
             }
         }
     }
 
-    if (!compileSuccess) {
-        await SystemLogger.log(pId, 'COMPILER', `❌ Sandboxed compilation failed after 3 repair attempts. Packaging with warnings.`);
-        if (updateTaskStatus) await updateTaskStatus('compilation', 'failed');
-        return false;
-    }
-    return true;
+    await SystemLogger.log(pId, 'COMPILER', `❌ The build still fails after the repairs. The project is packaged with this warning.`);
+    if (updateTaskStatus) await updateTaskStatus('compilation', 'failed');
+    return 'failed';
 };
 
 // ============================================================
 // MULTI-AGENT SERVICE — Main build orchestrator
 // ============================================================
+// Builds running in this server process. A project left in GENERATING after a restart is not in
+// this set, so the user can start it again (nothing is written at start-up).
+const runningBuilds = new Set<string>();
+
 export const multiAgentService = {
+  isBuildRunning: (projectId: string) => runningBuilds.has(String(projectId)),
   callAI: async (prompt: string, id: string = "system") => callSwarmAI(prompt, id),
 
   handleChatUpdate: async (project: any, message: string) => {
@@ -1405,32 +1395,20 @@ JSON ONLY. Use "\\n" for newlines. NO markdown bounds.`;
     }
 
     // Run Worker in detached state
+    runningBuilds.add(pId);
     setImmediate(() => {
       const timeoutPromise = new Promise<void>((_, reject) => {
         setTimeout(() => reject(new Error('AI Build Timeout - Operations took too long (60 mins max)')), 3600000);
       });
       
       const buildPromise = async () => {
-         // TRIGGERS OMEGA PIPELINE (DANGER ALGORITHM) in Python
-         try {
-             await axios.post('http://127.0.0.1:8000/omega-build', {
-                 project_id: pId,
-                 title: title,
-                 requirements: requirements,
-                 tech_stack: techStack
-             });
-             console.log("Omega Pipeline execution complete on Python side.");
-         } catch (e: any) {
-             console.error("Omega Pipeline connection failed:", e.message);
-         }
-         // Continue with existing flow for fallback / full ZIP packaging
          await multiAgentService.runWorker(pId, title, requirements, category, techStack, project.type || 'Full Stack App', project.prototypeMode);
       };
 
       Promise.race([
         buildPromise(),
         timeoutPromise
-      ]).catch(async (err) => {
+      ]).finally(() => runningBuilds.delete(pId)).catch(async (err) => {
         console.error('BUILD_WORKER_CRASH:', err);
         await SystemLogger.log(pId, 'CRITICAL', `Execution Halted: ${err.message}`);
         await CollageProject.findByIdAndUpdate(pId, { status: 'FAILED' });
@@ -1576,7 +1554,7 @@ CRITICAL MERMAID RULES FOR PREMIUM DESIGN:
 2. "system_flow" MUST be a \`flowchart TD\` showing the NAVIGATION & STATE FLOW (e.g., Auth State -> Hero -> Dashboard).
 3. "dfd_level_1" MUST be a \`flowchart TD\` showing the USER INTERACTION LOGIC (e.g., Click 'Analyze' -> Trigger Animation -> Show Modal).
 4. "dfd_level_2" MUST be a \`flowchart LR\` representing the UI LAYOUT WIREFRAME.
-5. "activity_flow" MUST be a \`stateDiagram-v2\` showing the COMPONENT LIFECYCLE (Mount -> Fetch Mock Data -> Render UI).
+5. "activity_flow" MUST be a \`stateDiagram-v2\` showing the COMPONENT LIFECYCLE (Mount -> Load saved data -> Render UI / empty state).
 6. "sequence_flow" MUST be a \`sequenceDiagram\` between User, React Context, and UI Components.
 
 SYNTAX & STYLING MANDATES:
@@ -1684,7 +1662,8 @@ Output strictly JSON only with keys: "database", "api_endpoints", "frontend_stru
             if (prototypeMode) {
                 await SystemLogger.log(pId, 'BLUEPRINT_ENGINE', `✅ Deep Analysis Complete: Component Hierarchies & UX Flows mapped.`);
             } else {
-                await SystemLogger.log(pId, 'BLUEPRINT_ENGINE', `✅ Deep Analysis Complete: 10+ Tables, 20+ API Endpoints defined.`);
+                const countOf = (v: any) => Array.isArray(v) ? v.length : (v && typeof v === 'object' ? Object.keys(v).length : 0);
+                await SystemLogger.log(pId, 'BLUEPRINT_ENGINE', `✅ Deep Analysis Complete: ${countOf(blueprintObj.database)} tables, ${countOf(blueprintObj.api_endpoints)} API endpoint groups defined.`);
             }
         } else {
             throw new Error("Invalid AI Blueprint Response Format");
@@ -1973,32 +1952,21 @@ JSON array ONLY. No markdown, no explanations.`;
     }
     
     // Phase 4.2: Sandboxed Compilation & Auto-Repair Gate
-    await verifyAndRepairBuild(pId, fsPath, techStack, updateTask);
+    const buildCheck = await verifyAndRepairBuild(pId, fsPath, techStack, updateTask);
 
     // Conclude all modules status dynamically
     await updateTask('api', phaseTrack.api.f > 0 && phaseTrack.api.s === 0 ? 'failed' : 'completed');
     await updateTask('backend_module', phaseTrack.backend_module.f > 0 && phaseTrack.backend_module.s === 0 ? 'failed' : 'completed');
     await updateTask('frontend_module', phaseTrack.frontend_module.f > 0 && phaseTrack.frontend_module.s === 0 ? 'failed' : 'completed');
     
-    // Phase 4.5: FINAL REQUIREMENT AUDIT AGENT
-    await SystemLogger.log(pId, 'AUDIT_AGENT', `🔍 Running Final System Verification Audit against original PSD...`);
-    try {
-        const fileListMap = aiSuccess > 0 ? filePlan.aiFiles.map(f => f.path).join(", ") : "No AI files recorded";
-        const psdFeats = psd.features?.join(", ") || requirements;
-        const auditPrompt = `You are a SYSTEM AUDITOR. Compare the original requested features against the files actually built.
-Requested Features: ${psdFeats}
-Files Built: ${fileListMap}
-Calculate an audit score percentage (0-100%). Return strictly a JSON object matching: { "score": 95, "missing": ["any missing architectural piece conceptually"] }`;
-        const rawAudit = await callSwarmAI(auditPrompt, pId);
-        const aJsonStr = rawAudit.substring(rawAudit.indexOf('{'), rawAudit.lastIndexOf('}') + 1);
-        if (aJsonStr) {
-            const auditObj = JSON.parse(aJsonStr);
-            const scoreMsg = `✅ Final System Audit Score: ${auditObj.score}%. Missing Sub-Systems: ${auditObj.missing?.length > 0 ? auditObj.missing.join(', ') : 'None'}`;
-            await SystemLogger.log(pId, 'AUDIT_AGENT', scoreMsg);
-            await CollageProject.findByIdAndUpdate(pId, { 'agentTracking.compiler.message': `Audit Score: ${auditObj.score}%` });
-        }
-    } catch(err: any) {
-        await SystemLogger.log(pId, 'AUDIT_AGENT', `⚠️ Audit Agent bypassed due to format strictness.`);
+    // Phase 4.5: what was really built (no model-guessed "audit score")
+    {
+        const planned = filePlan.staticFiles.length + filePlan.aiFiles.length;
+        const ProjectFileModel = (await import('./project_file.model')).default;
+        const saved = await ProjectFileModel.countDocuments({ projectId: new mongoose.Types.ObjectId(pId) });
+        const msg = `Files saved: ${saved} of ${planned} planned. Build check: ${buildCheck}.`;
+        await SystemLogger.log(pId, 'AUDIT_AGENT', `📋 ${msg}`);
+        await CollageProject.findByIdAndUpdate(pId, { 'agentTracking.compiler.message': msg });
     }
 
     // ─── Phase 5: EXPORT FACTORY (Phase D) ─────────────────────────────────
@@ -2019,7 +1987,7 @@ Calculate an audit score percentage (0-100%). Return strictly a JSON object matc
 - **Project Vision:** ${requirements}
 - **High-Fidelity Stack:** ${techStack.frontend || 'React'}
 - **Tier:** ${category}
-- **Status:** Frontend Fully Operational | Backend/DB Preserved as Comments
+- **Build check:** ${buildCheck === 'passed' ? 'passed (npm run build)' : buildCheck === 'failed' ? 'FAILED — see the build log; fix before use' : 'not run on the server — run npm install && npm run build'}
 
 ## 🚀 Deployment Strategy (Frontend Only)
 1. **Frontend:**
@@ -2067,7 +2035,7 @@ ${safeDiagrams.architecture}
 
     // ─── 5D: PPTX Presentation ───────────────────────────────────────────────
     try {
-        await SystemLogger.log(pId, 'EXPORT_FACTORY', `📊 Generating PowerPoint presentation (12 slides)...`);
+        await SystemLogger.log(pId, 'EXPORT_FACTORY', `📊 Generating PowerPoint presentation...`);
         pptPath = await generateProjectPptx(pId, title, category, techStack, psd, liveSymbolTable, fsPath, prototypeMode);
         if (pptPath) await SystemLogger.log(pId, 'EXPORT_FACTORY', `✅ presentation.pptx generated (${Math.round(fs.statSync(pptPath).size / 1024)}KB)`);
     } catch(err) { console.error("PPTX Gen failed:", err); }
@@ -2119,8 +2087,19 @@ ${safeDiagrams.architecture}
       'agentTracking.agent6_SecurityCodeScanner.status': 'COMPLETED',
       'agentTracking.agent7_FrontendDev.status': 'COMPLETED',
       'agentTracking.agent8_IntegrationDevOps.status': 'COMPLETED',
-      'agentTracking.compiler.status': 'COMPLETED'
+      'agentTracking.compiler.status': buildCheck === 'passed' ? 'COMPLETED' : buildCheck === 'failed' ? 'FAILED' : 'SKIPPED'
     });
+    // a version is recorded only for a finished build
+    try {
+      const ProjectVersion = (await import('./project_version.model')).default;
+      const last = await ProjectVersion.findOne({ projectId: new mongoose.Types.ObjectId(pId) }).sort({ createdAt: -1 });
+      await new ProjectVersion({
+        projectId: new mongoose.Types.ObjectId(pId),
+        version: parseFloat(((last ? last.version : 0.9) + 0.1).toFixed(1)),
+        zipPath: zipUrl,
+        changes: [`Build finished — build check: ${buildCheck}`],
+      }).save();
+    } catch (e: any) { console.error('Version record failed:', e?.message); }
     SocketService.emitToSession(pId, 'project_update', { 
       status: 'COMPLETED', 
       totalFiles: filePlan.staticFiles.length + filePlan.aiFiles.length,

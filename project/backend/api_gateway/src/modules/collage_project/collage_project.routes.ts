@@ -26,6 +26,7 @@ router.get('/:id/download', collageProjectController.downloadProject);
 router.get('/:id/download-pdf', collageProjectController.downloadPdf);
 router.get('/:id/download-ppt', collageProjectController.downloadPpt);
 router.get('/:id/download-word', collageProjectController.downloadWord);
+router.get('/:id/download-test-report', collageProjectController.downloadTestReport);
 router.get('/:id/files', collageProjectController.getProjectFiles);
 router.get('/:id/file-content', collageProjectController.getFileContent);
 router.get('/:id/tasks', collageProjectController.getProjectTasks);
