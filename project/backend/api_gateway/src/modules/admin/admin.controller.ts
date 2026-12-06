@@ -1,4 +1,6 @@
 import { Request, Response } from 'express';
+import crypto from 'crypto';
+import { mailService } from '../../shared/services/mail.service';
 import User from '../auth/user.model';
 import SystemSettings from './settings.model';
 import { AI_PROVIDERS } from '../../shared/utils/aiKeys';
@@ -33,6 +35,9 @@ import MinervaTask from '../minerva/models/minerva_task.model';
 import ArenaRoom from '../minerva/models/quiz_battle.model';
 import MinervaExam from '../minerva/models/minerva_exam.model';
 import ExamPaper from '../../models/exam_paper.model';
+
+
+const hashOtp = (otp: string) => crypto.createHash('sha256').update(`admin-otp:${otp}`).digest('hex');
 
 export const adminController = {
     // 🧠 Intelligence & SEO Analytics
@@ -1336,98 +1341,80 @@ export const adminController = {
         }
     },
 
-    // 🔐 Admin Security 2FA OTP Credential Change
+    // 🔐 Change the signed-in admin's own email / password, confirmed by a code sent to that admin's email.
+    // The code is sent only by email (never in the answer, never in the log) and saved only as a hash.
     requestAdminCredentialOtp: async (req: Request, res: Response) => {
         try {
-            const { targetEmail } = req.body;
-            // P0-13: Admin OTP allow-list from env (comma-separated), not hardcoded
-            const allowedEmailsEnv = process.env.ADMIN_OTP_ALLOWED_EMAILS || '';
-            const authorizedEmails = allowedEmailsEnv.split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
-            if (!targetEmail || !authorizedEmails.includes(targetEmail.toLowerCase().trim())) {
-                return res.status(403).json({
-                    success: false,
-                    error: 'Unauthorized security email. OTP can only be sent to authorized master admin emails.'
-                });
+            const me: any = (req as any).user;
+            const to = String(me?.email || '').toLowerCase().trim();
+            if (!me?._id || !to) return res.status(401).json({ success: false, error: 'Sign in again.' });
+            if (!mailService.isConfigured()) {
+                return res.status(501).json({ success: false, code: 'NOT_CONFIGURED', error: 'Email is not connected (SMTP_USER / SMTP_PASS in the .env), so the code cannot be sent.' });
             }
-
-            // Cryptographically secure OTP generation
-            const crypto = require('crypto');
-            const otp = crypto.randomInt(100000, 999999).toString();
-            const expiry = Date.now() + 10 * 60 * 1000; // 10 minutes valid
-
+            const otp = crypto.randomInt(100000, 1000000).toString();
+            const record = { userId: String(me._id), hash: hashOtp(otp), expiry: Date.now() + 10 * 60 * 1000, attempts: 0 };
+            await mailService.sendEmailOrThrow(to, 'Your admin security code',
+                `<p>Your code to change the admin email or password: <b style="font-size:20px">${otp}</b></p><p>It is valid for 10 minutes. If you did not ask for it, change your password.</p>`);
             await SystemSettings.findOneAndUpdate(
                 { key: 'ADMIN_CREDENTIAL_OTP' },
-                { value: JSON.stringify({ otp, targetEmail: targetEmail.toLowerCase().trim(), expiry }), description: 'Admin Credential 2FA OTP' },
+                { value: JSON.stringify(record), description: 'Admin credential change code (hash)' },
                 { upsert: true }
             );
-
-            console.log(`\n=================================================`);
-            console.log(`🔐 [ADMIN 2FA SECURITY OTP GENERATED]`);
-            console.log(`Dispatched to: ${targetEmail}`);
-            console.log(`VERIFICATION OTP CODE: ${otp}`);
-            console.log(`=================================================\n`);
-
-            res.json({
-                success: true,
-                message: `6-Digit Security OTP code generated and sent to ${targetEmail}.`,
-                targetEmail,
-                devOtpPreview: otp
-            });
+            res.json({ success: true, message: `Code sent to ${to}.` });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            console.error('[admin] credential code:', err?.message);
+            res.status(502).json({ success: false, error: 'The email could not be sent. Check the SMTP settings.' });
         }
     },
 
     updateAdminCredentialsWithOtp: async (req: Request, res: Response) => {
         try {
-            const { otp, newEmail, newPassword } = req.body;
-            if (!otp) {
-                return res.status(400).json({ success: false, error: '6-Digit Security OTP code is required.' });
+            const me: any = (req as any).user;
+            const otp = String(req.body?.otp || '').trim();
+            const newEmail = req.body?.newEmail ? String(req.body.newEmail).toLowerCase().trim() : '';
+            const newPassword = req.body?.newPassword ? String(req.body.newPassword) : '';
+            if (!/^\d{6}$/.test(otp)) return res.status(400).json({ success: false, error: 'Enter the 6-digit code.' });
+            if (!newEmail && !newPassword) return res.status(400).json({ success: false, error: 'Enter a new email or a new password.' });
+            if (newEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) return res.status(400).json({ success: false, error: 'The new email is not valid.' });
+            if (newPassword && (newPassword.length < 10 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword))) {
+                return res.status(400).json({ success: false, error: 'The new password needs 10 or more characters with letters and digits.' });
             }
 
-            const otpSetting = await SystemSettings.findOne({ key: 'ADMIN_CREDENTIAL_OTP' });
-
-            if (!otpSetting || !otpSetting.value) {
-                return res.status(400).json({ success: false, error: 'No active OTP request found. Please request an OTP first.' });
+            const saved = await SystemSettings.findOne({ key: 'ADMIN_CREDENTIAL_OTP' });
+            let rec: any = null;
+            try { rec = saved?.value ? JSON.parse(saved.value) : null; } catch { rec = null; }
+            if (!rec || !rec.hash || rec.userId !== String(me?._id)) {
+                return res.status(400).json({ success: false, error: 'No code was asked for. Ask for a code first.' });
+            }
+            if (Date.now() > rec.expiry || rec.attempts >= 5) {
+                await SystemSettings.deleteOne({ key: 'ADMIN_CREDENTIAL_OTP' });
+                return res.status(400).json({ success: false, error: 'The code has expired. Ask for a new code.' });
+            }
+            const given = Buffer.from(hashOtp(otp), 'hex');
+            const want = Buffer.from(String(rec.hash), 'hex');
+            if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) {
+                rec.attempts = (rec.attempts || 0) + 1;
+                await SystemSettings.updateOne({ key: 'ADMIN_CREDENTIAL_OTP' }, { $set: { value: JSON.stringify(rec) } });
+                return res.status(403).json({ success: false, error: 'Wrong code.' });
             }
 
-            let parsed: any = {};
-            try {
-                parsed = JSON.parse(otpSetting.value);
-            } catch (e) {}
-
-            if (parsed.otp !== otp.trim()) {
-                return res.status(403).json({ success: false, error: 'Invalid 6-Digit OTP code. Security verification failed.' });
+            const adminUser = await User.findById(me._id);
+            if (!adminUser || adminUser.role !== 'admin') return res.status(404).json({ success: false, error: 'Admin account not found.' });
+            if (newEmail && newEmail !== adminUser.email) {
+                const taken = await User.findOne({ email: newEmail, _id: { $ne: adminUser._id } }).select('_id').lean();
+                if (taken) return res.status(409).json({ success: false, error: 'This email is already used by another account.' });
+                adminUser.email = newEmail;
             }
-
-            if (Date.now() > parsed.expiry) {
-                return res.status(400).json({ success: false, error: 'Security OTP code has expired. Please request a new OTP.' });
-            }
-
-            const adminUser = await User.findOne({ role: 'admin' });
-            if (!adminUser) {
-                return res.status(404).json({ success: false, error: 'Admin user account not found.' });
-            }
-
-            if (newEmail) {
-                adminUser.email = newEmail.toLowerCase().trim();
-            }
-
             if (newPassword) {
                 const bcrypt = require('bcryptjs');
                 adminUser.passwordHash = await bcrypt.hash(newPassword, 10);
             }
-
             await adminUser.save();
             await SystemSettings.deleteOne({ key: 'ADMIN_CREDENTIAL_OTP' });
-
-            res.json({
-                success: true,
-                message: '✅ Admin credentials updated successfully! Log in with your new email and password.',
-                adminEmail: adminUser.email
-            });
+            res.json({ success: true, message: 'Admin details changed. Sign in with the new details.', adminEmail: adminUser.email });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            console.error('[admin] credential change:', err?.message);
+            res.status(500).json({ success: false, error: 'Something went wrong.' });
         }
     },
 

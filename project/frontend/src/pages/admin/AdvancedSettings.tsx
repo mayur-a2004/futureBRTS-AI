@@ -33,45 +33,30 @@ export default function AdvancedSettings() {
     const [activeCategory, setActiveCategory] = useState<'ai' | 'security' | 'perf' | 'storage'>('ai');
 
     // 🔐 Admin 2FA OTP Credential Change State
-    const [otpTargetEmail, setOtpTargetEmail] = useState('mayursavaliya2004@gmail.com');
     const [otpCode, setOtpCode] = useState('');
     const [newAdminEmail, setNewAdminEmail] = useState('');
     const [newAdminPassword, setNewAdminPassword] = useState('');
     const [isOtpSent, setIsOtpSent] = useState(false);
     const [otpLoading, setOtpLoading] = useState(false);
-    const [latestGeneratedOtp, setLatestGeneratedOtp] = useState<string>('');
 
     const handleRequestOtp = async () => {
         setOtpLoading(true);
         try {
             const token = localStorage.getItem('fbrts_token');
-            let res = await fetch('/api/admin/request-credential-otp', {
+            const res = await fetch('/api/admin/request-credential-otp', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                body: JSON.stringify({ targetEmail: otpTargetEmail })
+                body: '{}'
             });
-
-            if (!res.ok) {
-                res = await fetch('/api/auth/admin/request-credential-otp', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                    body: JSON.stringify({ targetEmail: otpTargetEmail })
-                });
-            }
-
-            const data = await res.json();
-            if (data.success) {
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.success) {
                 setIsOtpSent(true);
-                if (data.devOtpPreview) {
-                    setLatestGeneratedOtp(data.devOtpPreview);
-                    setOtpCode(data.devOtpPreview);
-                }
-                toast.success(data.message || `Security OTP dispatched to ${otpTargetEmail}`);
+                toast.success(data.message);
             } else {
-                toast.error(data.error || 'Failed to request OTP');
+                toast.error(data.error || `The code could not be sent (${res.status}).`);
             }
         } catch (err: any) {
-            toast.error('Error sending OTP: ' + err.message);
+            toast.error('The code could not be sent: ' + err.message);
         } finally {
             setOtpLoading(false);
         }
@@ -85,22 +70,14 @@ export default function AdvancedSettings() {
         setOtpLoading(true);
         try {
             const token = localStorage.getItem('fbrts_token');
-            let res = await fetch('/api/admin/update-credentials-otp', {
+            const res = await fetch('/api/admin/update-credentials-otp', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
                 body: JSON.stringify({ otp: otpCode, newEmail: newAdminEmail, newPassword: newAdminPassword })
             });
 
-            if (!res.ok) {
-                res = await fetch('/api/auth/admin/update-credentials-otp', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                    body: JSON.stringify({ otp: otpCode, newEmail: newAdminEmail, newPassword: newAdminPassword })
-                });
-            }
-
-            const data = await res.json();
-            if (data.success) {
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.success) {
                 toast.success(data.message);
                 setIsOtpSent(false);
                 setOtpCode('');
@@ -311,28 +288,6 @@ export default function AdvancedSettings() {
                             {/* 🛡️ CATEGORY 2: SECURITY PROTOCOL */}
                             {activeCategory === 'security' && (
                                 <div className="space-y-6 animate-in fade-in duration-300">
-                                    {/* Live OTP Banner */}
-                                    {latestGeneratedOtp && (
-                                        <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between">
-                                            <div className="flex items-center gap-3">
-                                                <Sparkles className="text-emerald-400" size={20} />
-                                                <div>
-                                                    <p className="text-xs font-black text-emerald-300 uppercase tracking-widest">Active Security OTP Generated</p>
-                                                    <p className="text-xl font-mono font-black text-white">{latestGeneratedOtp}</p>
-                                                </div>
-                                            </div>
-                                            <button
-                                                onClick={() => {
-                                                    navigator.clipboard.writeText(latestGeneratedOtp);
-                                                    toast.success("OTP Copied to Clipboard!");
-                                                }}
-                                                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs uppercase tracking-widest rounded-xl transition-all shadow-lg"
-                                            >
-                                                📋 Copy OTP
-                                            </button>
-                                        </div>
-                                    )}
-
                                     {/* Master Admin Credentials 2FA Card */}
                                     <div className="p-6 rounded-3xl bg-gradient-to-br from-rose-500/10 via-black to-indigo-500/10 border border-rose-500/30 space-y-6 shadow-2xl">
                                         <div className="flex items-center justify-between">
@@ -350,15 +305,7 @@ export default function AdvancedSettings() {
 
                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                             <div className="space-y-2">
-                                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('adm.select.master.email.for.otp')}</label>
-                                                <select
-                                                    value={otpTargetEmail}
-                                                    onChange={(e) => setOtpTargetEmail(e.target.value)}
-                                                    className="w-full bg-black/60 border border-white/10 rounded-2xl px-4 py-3 text-xs font-bold text-white outline-none focus:border-rose-500/50"
-                                                >
-                                                    <option value="mayursavaliya2004@gmail.com">mayursavaliya2004@gmail.com (Master Admin 1)</option>
-                                                    <option value="visup409@gmail.com">visup409@gmail.com (Master Admin 2)</option>
-                                                </select>
+                                                <p className="text-xs text-gray-400">The code is sent to the email of the admin who is signed in. It is shown only in that email.</p>
                                             </div>
 
                                             <div className="flex items-end">
@@ -376,7 +323,7 @@ export default function AdvancedSettings() {
                                         {isOtpSent && (
                                             <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 space-y-4 animate-in fade-in duration-300">
                                                 <div className="text-xs font-bold text-emerald-400 flex items-center gap-2">
-                                                    <Sparkles size={16} /> Security OTP code generated: <span className="font-mono text-white font-black">{latestGeneratedOtp || otpCode}</span>
+                                                    <Sparkles size={16} /> Code sent. Type the code from your email.
                                                 </div>
 
                                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -396,7 +343,7 @@ export default function AdvancedSettings() {
                                                     />
                                                     <input
                                                         type="password"
-                                                        placeholder="New Admin Password (Optional)"
+                                                        placeholder="New password (10+ letters and digits, optional)"
                                                         value={newAdminPassword}
                                                         onChange={(e) => setNewAdminPassword(e.target.value)}
                                                         className="bg-black/60 border border-white/10 rounded-xl px-4 py-3 text-xs text-white outline-none focus:border-indigo-500"

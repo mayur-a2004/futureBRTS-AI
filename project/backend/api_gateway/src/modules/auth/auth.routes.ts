@@ -42,8 +42,5 @@ router.get('/google/callback', authCtrl.socialCallback);
 router.get('/github', authCtrl.githubRedirect);
 router.get('/github/callback', authCtrl.socialCallback);
 
-// 🔐 Admin Account Security 2FA OTP Routes
-router.post('/admin/request-credential-otp', authCtrl.requestAdminCredentialOtp);
-router.post('/admin/update-credentials-otp', authCtrl.updateAdminCredentialsWithOtp);
 
 export default router;

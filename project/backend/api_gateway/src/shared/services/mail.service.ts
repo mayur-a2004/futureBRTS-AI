@@ -22,6 +22,18 @@ class MailService {
         }
     }
 
+    /** True when SMTP_USER and SMTP_PASS are set. */
+    isConfigured(): boolean {
+        return this.transporter !== null;
+    }
+
+    /** Sends or throws: for mails the caller must know were handed to the mail server. */
+    async sendEmailOrThrow(to: string, subject: string, html: string) {
+        if (!this.transporter) throw new Error('SMTP not configured');
+        const from = process.env.SMTP_FROM || '"Future Education OS" <noreply@futureeducation.os>';
+        await this.transporter.sendMail({ from, to, subject, html });
+    }
+
     async sendEmail(to: string, subject: string, html: string) {
         const from = process.env.SMTP_FROM || '"Future Education OS" <noreply@futureeducation.os>';
         if (this.transporter) {
