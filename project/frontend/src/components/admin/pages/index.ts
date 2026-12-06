@@ -1,5 +1,4 @@
-// AI Pages
-export { default as AIProviders } from '../../../pages/admin/ai/AIProviders';
+// AI Pages (the providers are on the AI engine page, pages/admin/AIConfigPanel)
 export type { default as FeatureModelMapping } from '../../../pages/admin/ai/FeatureModelMapping';
 export type { default as AIHealth } from '../../../pages/admin/ai/AIHealth';
 
@@ -31,7 +30,6 @@ export { default as FeatureFlags } from '../../../pages/admin/features/FeatureFl
 export { default as ChatIntegration } from '../../../pages/admin/chat/ChatIntegration';
 
 // Ensure isolatedModules compatibility
-export type {} from '../../../pages/admin/ai/AIProviders';
 export type {} from '../../../pages/admin/ai/FeatureModelMapping';
 export type {} from '../../../pages/admin/ai/AIHealth';
 export type {} from '../../../pages/admin/ads/AdsDashboard';

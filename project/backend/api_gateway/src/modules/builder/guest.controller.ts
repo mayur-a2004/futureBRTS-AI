@@ -24,7 +24,7 @@ export const guestController = {
             res.json({ success: true, response });
         } catch (err: any) {
             console.error("Guest Chat Error:", err);
-            res.status(500).json({ success: false, error: err.message });
+            res.status(err?.status || 500).json({ success: false, code: err?.code, error: err.message });
         }
     }
 };

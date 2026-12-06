@@ -127,8 +127,10 @@ export default function AdvancedSettings() {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             const data = await res.json();
-            if (data.success) {
+            if (res.ok && data.success) {
                 setSettings(data.settings);
+            } else {
+                toast.error(data?.message || 'The settings could not be read.');
             }
         } catch (err) {
             console.error(err);
@@ -150,11 +152,15 @@ export default function AdvancedSettings() {
                 },
                 body: JSON.stringify({ key, value })
             });
-            const data = await res.json();
-            if (data.success) {
-                toast.success(`${key} modified in global registry.`);
-                fetchSettings();
+            let data: any = null;
+            try { data = await res.json(); } catch { data = null; }
+            if (!res.ok || !data?.success) {
+                // the server's own reason (wrong value, key cannot be sealed, …); nothing is shown as saved
+                toast.error(data?.message || data?.error || `Not saved (server answered ${res.status}).`);
+                return;
             }
+            toast.success(data?.setting?.secret ? `${key} saved (sealed${data.setting.last4 ? `, …${data.setting.last4}` : ''}).` : `${key} saved.`);
+            fetchSettings();
         } catch (err) {
             toast.error("Registry update failed.");
         } finally {
@@ -287,7 +293,10 @@ export default function AdvancedSettings() {
                                                     onClick={() => {
                                                         const k = (document.getElementById('new-key-name') as HTMLInputElement).value;
                                                         const v = (document.getElementById('new-key-value') as HTMLInputElement).value;
-                                                        if (k && v) handleUpdate(k, v);
+                                                        if (k && v) {
+                                                            handleUpdate(k.trim().toUpperCase(), v);
+                                                            (document.getElementById('new-key-value') as HTMLInputElement).value = '';
+                                                        }
                                                     }}
                                                     className="px-4 py-3 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black rounded-xl uppercase tracking-wider transition-all"
                                                 >
@@ -464,7 +473,7 @@ export default function AdvancedSettings() {
                                             </div>
                                             <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5 space-y-1">
                                                 <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{t('adm.backups.status')}</span>
-                                                <p className="text-lg font-black text-emerald-400 font-mono">{t('adm.synced.daily')}</p>
+                                                <p className="text-lg font-black text-gray-400 font-mono">—</p>
                                             </div>
                                         </div>
                                     </div>
@@ -493,11 +502,17 @@ export default function AdvancedSettings() {
                                             </div>
                                             <div className="flex gap-3">
                                                 <input
-                                                    type={s.key.includes('KEY') ? 'password' : 'text'}
-                                                    defaultValue={s.value}
+                                                    data-testid={`setting-${s.key}`}
+                                                    type={s.secret ? 'password' : 'text'}
+                                                    autoComplete="off"
+                                                    defaultValue={s.secret ? '' : s.value}
+                                                    placeholder={s.secret ? (s.readable ? `Saved …${s.last4 || ''} (type a new value to replace)` : 'Saved but cannot be opened: type it again') : ''}
                                                     onBlur={(e) => {
-                                                        if (e.target.value !== String(s.value)) {
-                                                            handleUpdate(s.key, e.target.value);
+                                                        const v = e.target.value;
+                                                        // a secret is never shown back: an empty box keeps the saved one
+                                                        if (s.secret ? v.trim() !== '' : v !== String(s.value)) {
+                                                            handleUpdate(s.key, v);
+                                                            if (s.secret) e.target.value = '';
                                                         }
                                                     }}
                                                     className="flex-1 px-5 py-4 bg-white/[0.02] border border-white/10 rounded-2xl outline-none focus:border-indigo-500/50 transition-all text-sm font-black text-white font-mono"

@@ -188,9 +188,11 @@ app.get('/sdk/future-ai.js', (req, res) => {
 (function() {
   console.log('🚀 [Future AI OS SDK] Initialized for School ERP');
   const scriptTag = document.currentScript;
-  const tenantId = scriptTag?.getAttribute('data-tenant') || 'mount_carmel_school';
-  const apiKey = scriptTag?.getAttribute('data-api-key') || 'fbrts_master_live_key_99x8273645';
-  const gatewayUrl = scriptTag?.getAttribute('data-gateway') || 'http://localhost:7001';
+  // the school's own tenant id and key come from the script tag; nothing is assumed
+  const tenantId = scriptTag?.getAttribute('data-tenant') || '';
+  const apiKey = scriptTag?.getAttribute('data-api-key') || '';
+  const gatewayUrl = scriptTag?.getAttribute('data-gateway') || (scriptTag && scriptTag.src ? new URL(scriptTag.src).origin : '');
+  if (!tenantId || !apiKey || !gatewayUrl) { console.warn('[Future AI SDK] data-tenant, data-api-key (and data-gateway) are required on the script tag.'); return; }
 
   // Inject CSS Styles
   const style = document.createElement('style');
@@ -604,13 +606,13 @@ app.post('/api/visitor/track', visitorTrackerLimiter, async (req, res) => {
 });
 
 // P0-19: GET /api/status endpoint for health checks
-app.get('/api/status', (req, res) => {
+app.get('/api/status', async (req, res) => {
     res.json({
         success: true,
         status: 'ok',
         timestamp: new Date().toISOString(),
         version: process.env.APP_VERSION || 'dev',
-        aiMode: process.env.AI_MODE || 'off',
+        aiMode: (await (await import('./shared/utils/dynamicConfig')).isAiSwitchedOn()) ? 'on' : 'off',
         db: {
             main: isConnected ? 'connected' : 'disconnected',
         },
@@ -693,6 +695,14 @@ const startServer = async () => {
             await seedService.seedInitialData();
         } catch (seedErr: any) {
             console.warn('⚠️ [Seed] Skipping seed data — DB not ready yet:', seedErr.message);
+        }
+
+        // no AI key stays in the database as plain text (sealed, or removed when it was only a copy of the .env)
+        try {
+            const { migrateAiKeysAtStart } = await import('./shared/utils/dynamicConfig');
+            await migrateAiKeysAtStart();
+        } catch (keyErr: any) {
+            console.warn('⚠️ [AI keys] migration skipped:', keyErr?.message);
         }
 
         // P0-19: Seed test users if in test mode

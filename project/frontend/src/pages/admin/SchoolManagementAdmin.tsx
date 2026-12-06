@@ -74,10 +74,6 @@ export const SchoolManagementAdmin: React.FC = () => {
   const [dispatchingWebhook, setDispatchingWebhook] = useState(false);
   const [webhookResult, setWebhookResult] = useState<any | null>(null);
 
-  // Master System Credentials
-  const MASTER_API_KEY = "fbrts_master_live_key_99x8273645";
-  const MASTER_HMAC_SECRET = "fbrts_hmac_sec_778129384729384";
-  const MASTER_GATEWAY_URL = "http://localhost:7001";
 
   useEffect(() => {
     fetchTenants();
@@ -352,38 +348,6 @@ export const SchoolManagementAdmin: React.FC = () => {
           </div>
         </div>
 
-        {/* Master API Gateway Credentials Sub-Banner */}
-        <div className="mt-6 pt-5 border-t border-white/10 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-          <div className="p-3.5 rounded-xl bg-black/40 border border-white/5 flex items-center justify-between">
-            <div>
-              <span className="text-[10px] text-gray-400 font-black uppercase tracking-wider block">{t('adm.master.gateway.api.key')}</span>
-              <span className="text-indigo-300 font-mono font-bold">{MASTER_API_KEY}</span>
-            </div>
-            <button onClick={() => copyToClipboard(MASTER_API_KEY, 'master_key')} className="p-1.5 hover:bg-white/10 rounded text-gray-400 hover:text-white">
-              {copiedKey === 'master_key' ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
-            </button>
-          </div>
-
-          <div className="p-3.5 rounded-xl bg-black/40 border border-white/5 flex items-center justify-between">
-            <div>
-              <span className="text-[10px] text-gray-400 font-black uppercase tracking-wider block">{t('adm.master.hmac.secret')}</span>
-              <span className="text-purple-300 font-mono font-bold">{MASTER_HMAC_SECRET.substring(0, 18)}...</span>
-            </div>
-            <button onClick={() => copyToClipboard(MASTER_HMAC_SECRET, 'master_sec')} className="p-1.5 hover:bg-white/10 rounded text-gray-400 hover:text-white">
-              {copiedKey === 'master_sec' ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
-            </button>
-          </div>
-
-          <div className="p-3.5 rounded-xl bg-black/40 border border-white/5 flex items-center justify-between">
-            <div>
-              <span className="text-[10px] text-gray-400 font-black uppercase tracking-wider block">{t('adm.base.api.gateway.url')}</span>
-              <span className="text-emerald-300 font-mono font-bold">{MASTER_GATEWAY_URL}</span>
-            </div>
-            <button onClick={() => copyToClipboard(MASTER_GATEWAY_URL, 'master_url')} className="p-1.5 hover:bg-white/10 rounded text-gray-400 hover:text-white">
-              {copiedKey === 'master_url' ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
-            </button>
-          </div>
-        </div>
       </div>
 
       {/* 📊 SUMMARY KPI CARDS */}

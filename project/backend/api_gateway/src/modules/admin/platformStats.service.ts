@@ -4,6 +4,8 @@ import mongoose from 'mongoose';
 import User from '../auth/user.model';
 import Session from '../builder/session.model';
 import SystemSettings from './settings.model';
+import { getAiProvidersStatus, getActiveAiProvider, isAiSwitchedOn, getNvidiaModels, getGroqModels } from '../../shared/utils/dynamicConfig';
+import { aiProviderOrder } from '../../shared/utils/aiKeys';
 import { mongoPoolSettings } from '../../config/db';
 import { ramCacheSettings } from '../../shared/middleware/fast_cache.middleware';
 
@@ -101,20 +103,13 @@ export const lastChatFacts = async () => {
     };
 };
 
-/** The AI engine that is really switched on, and the models it has. */
+/** The AI engine that is really in use (from the same status as the AI calls), and its models. */
 export const enginePool = async () => {
-    const providers = ['NVIDIA', 'GROQ', 'OPENROUTER', 'GOOGLE'];
-    const settings = await SystemSettings.find({ key: { $in: providers.flatMap((p) => [`AI_${p}_KEY`, `AI_${p}_MODEL`, `AI_${p}_ACTIVE`]) } });
-    const valueOf = (key: string): any => settings.find((s) => s.key === key)?.value;
+    const status = await getAiProvidersStatus();
+    const usable = new Set(status.filter((s) => s.usable).map((s) => s.provider));
+    const order = (await isAiSwitchedOn()) ? aiProviderOrder(String(await getActiveAiProvider() || '')).filter((p) => usable.has(p)) : [];
     const models: string[] = [];
-    let active = '';
-    for (const p of providers) {
-        const model = valueOf(`${p}_MODEL`);
-        const hasKey = Boolean(valueOf(`AI_${p}_KEY`) || process.env[`AI_${p}_KEY`]);
-        const isActive = valueOf(`AI_${p}_ACTIVE`);
-        const on = isActive === undefined ? hasKey : (isActive === true || isActive === 'true');
-        if (model && hasKey) models.push(String(model));
-        if (on && !active) active = p;
-    }
-    return { models, active, modelCount: models.length };
+    if (order.includes('NVIDIA')) models.push(...(await getNvidiaModels('chat')));
+    if (order.includes('GROQ')) models.push(...(await getGroqModels()));
+    return { models, active: order[0] || '', modelCount: models.length };
 };

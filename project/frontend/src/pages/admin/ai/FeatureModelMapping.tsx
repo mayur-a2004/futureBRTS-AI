@@ -159,22 +159,22 @@ export const FeatureModelMapping: React.FC = () => {
   const [providers, setProviders] = useState<any[]>([]);
   useEffect(() => {
     let alive = true;
-    fetch('/api/admin/ai/settings', { headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` } })
+    fetch('/api/admin/ai/settings', { headers: { Authorization: `Bearer ${localStorage.getItem('fbrts_token') || ''}` } })
       .then((r) => r.json())
       .then((res: any) => {
         if (!alive) return;
-        const rows: any[] = [];
-        for (const setting of res?.settings || []) {
-          const key = String(setting.key || '');
-          const m2 = key.match(/^AI_([A-Z]+)_KEY$/);
-          if (!m2) continue;
-          const provider = m2[1].toLowerCase();
-          const modelKey = (res?.settings || []).find((s2: any) => String(s2.key) === `${provider.toUpperCase()}_MODEL`)?.value;
-          rows.push({
-            id: provider, name: provider, displayName: provider,
-            models: modelKey ? [String(modelKey)] : [],
-          });
-        }
+        // only the providers the AI can use now (switched on and with a key), with the models the server uses
+        const modelsOf = (id: string): string[] => {
+          if (id === 'NVIDIA') return Array.from(new Set(Object.values(res?.nvidiaModels || {}).flatMap((t: any) => t?.pool || [])));
+          if (id === 'GROQ') return res?.groqModels || [];
+          return [];
+        };
+        const rows = (res?.providers || []).filter((p: any) => p.usable).map((p: any) => ({
+          id: String(p.provider).toLowerCase(),
+          name: p.label,
+          displayName: p.label,
+          models: modelsOf(p.provider).map((m: string) => ({ id: m, displayName: m })),
+        }));
         setProviders(rows);
       })
       .catch(() => { if (alive) setProviders([]); });
@@ -268,6 +268,9 @@ export const FeatureModelMapping: React.FC = () => {
           <div>
             <h1 className="text-2xl font-bold">{t('admin.featureModel.title')}</h1>
             <p className="text-gray-500 mt-1">{t('adm.configure.primary.secondary.and.fallback.models.for.each.ai.featur')}</p>
+            <p data-testid="feature-mapping-note" className="text-amber-500 text-xs mt-2">
+              The mapping is saved for each feature. The AI calls follow the provider order and the NVIDIA task models of the AI engine page.
+            </p>
           </div>
         </div>
 
@@ -343,14 +346,14 @@ export const FeatureModelMapping: React.FC = () => {
                 <h4 className="font-medium mb-3">{t('adm.layer.1.intent.classification')}</h4>
                 <AdminSelect
                   placeholder="Select classifier model"
-                  options={providers.flatMap(p => p.models.map((m: any) => ({ value: `${p.id}:${m}`, label: `${p.name} - ${m}` })))}
+                  options={providers.flatMap(p => p.models.map((m: any) => ({ value: `${p.id}:${m.id}`, label: `${p.name} - ${m.id}` })))}
                 />
               </div>
               <div>
                 <h4 className="font-medium mb-3">{t('adm.layer.2.parameter.validation')}</h4>
                 <AdminSelect
                   placeholder="Select validator model"
-                  options={providers.flatMap(p => p.models.map((m: any) => ({ value: `${p.id}:${m}`, label: `${p.name} - ${m}` })))}
+                  options={providers.flatMap(p => p.models.map((m: any) => ({ value: `${p.id}:${m.id}`, label: `${p.name} - ${m.id}` })))}
                 />
               </div>
               <div>

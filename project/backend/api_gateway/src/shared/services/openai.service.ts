@@ -1,6 +1,7 @@
 import axios from 'axios';
 import SystemSettings from '../../modules/admin/settings.model';
-import { getDynamicConfig, getAiKey, getActiveAiProvider, getNvidiaModels, getGroqModels } from '../../shared/utils/dynamicConfig';
+import { getDynamicConfig, getAiKey, getActiveAiProvider, getNvidiaModels, getGroqModels, isAiSwitchedOn, getAiTimeoutMs } from '../../shared/utils/dynamicConfig';
+import { aiProviderOrder } from '../../shared/utils/aiKeys';
 import { mediaEnrichmentService } from './mediaEnrichment.service';
 import { businessHackerService } from './businessHacker.service';
 import { financialTickerService } from './financialTicker.service';
@@ -391,6 +392,11 @@ export const getProviderResponse = async (
     options: { jsonMode?: boolean, maxTokens?: number, temperature?: number, apiKey?: string, taskType?: string } = {},
     forcedProvider?: string
 ) => {
+    // the master switch of the admin panel: OFF stops every AI call
+    if (!(await isAiSwitchedOn())) throw new AiUnavailableError('AI is switched off in the admin panel.');
+    // no provider call waits longer than the admin panel allows
+    const aiTimeoutMs = await getAiTimeoutMs();
+    const capTimeout = (ms: number) => Math.min(ms, aiTimeoutMs);
     let lastError: any = null;
     const hasImagePayload = containsImagePayload(messages);
     const textOnlyMessages = hasImagePayload ? sanitizeMessagesForTextOnly(messages) : messages;
@@ -428,7 +434,7 @@ export const getProviderResponse = async (
                             'Authorization': `Bearer ${activeNvidiaKey}`,
                             'Content-Type': 'application/json'
                         },
-                        timeout: 30000
+                        timeout: capTimeout(30000)
                     }
                 );
                 console.log(`✅ [NVIDIA] ${model} responded successfully.`);
@@ -463,7 +469,7 @@ export const getProviderResponse = async (
                         'Authorization': `Bearer ${keyToUse}`,
                         'Content-Type': 'application/json'
                     },
-                    timeout: 120000
+                    timeout: capTimeout(120000)
                 }
             );
             console.log(`✅ [GROQ-PRIMARY] Responded successfully.`);
@@ -492,7 +498,7 @@ export const getProviderResponse = async (
                 },
                 {
                     headers: { 'Authorization': `Bearer ${keyToUse}`, 'Content-Type': 'application/json' },
-                    timeout: 30000
+                    timeout: capTimeout(30000)
                 }
             );
             return response.data;
@@ -519,7 +525,7 @@ export const getProviderResponse = async (
                 },
                 {
                     headers: { 'Authorization': `Bearer ${keyToUse}`, 'Content-Type': 'application/json' },
-                    timeout: 20000
+                    timeout: capTimeout(20000)
                 }
             );
             return response.data;
@@ -544,7 +550,7 @@ export const getProviderResponse = async (
                 },
                 {
                     headers: { 'Authorization': `Bearer ${activeOpenRouterKey}`, 'Content-Type': 'application/json' },
-                    timeout: 45000
+                    timeout: capTimeout(45000)
                 }
             );
             return response.data;
@@ -569,7 +575,7 @@ export const getProviderResponse = async (
                 },
                 {
                     headers: { 'Authorization': `Bearer ${activeOpenRouterKey}`, 'Content-Type': 'application/json' },
-                    timeout: 45000
+                    timeout: capTimeout(45000)
                 }
             );
             return response.data;
@@ -579,7 +585,7 @@ export const getProviderResponse = async (
     };
 
     const runBluesMinds = async () => {
-        const activeBluesMindsKey = await getAiKey('BLUESMINDS') || process.env.BLUESMINDS_API_KEY;
+        const activeBluesMindsKey = await getAiKey('BLUESMINDS');
         if (!activeBluesMindsKey) return null;
         const model = 'meta-llama/Meta-Llama-3-8B-Instruct';
         try {
@@ -595,7 +601,7 @@ export const getProviderResponse = async (
                 },
                 {
                     headers: { 'Authorization': `Bearer ${activeBluesMindsKey}`, 'Content-Type': 'application/json' },
-                    timeout: 45000
+                    timeout: capTimeout(45000)
                 }
             );
             console.log(`✅ [BLUESMINDS] Responded successfully.`);
@@ -615,7 +621,7 @@ export const getProviderResponse = async (
                     },
                     {
                         headers: { 'Authorization': `Bearer ${activeBluesMindsKey}`, 'Content-Type': 'application/json' },
-                        timeout: 45000
+                        timeout: capTimeout(45000)
                     }
                 );
                 return fallbackResponse.data;
@@ -683,7 +689,7 @@ export const getProviderResponse = async (
             const response = await axios.post(
                 `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${activeGeminiKey}`,
                 requestBody,
-                { timeout: 90000 }
+                { timeout: capTimeout(90000) }
             );
             const geminiContent = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
             if (!geminiContent) throw new Error("Gemini returned empty response.");
@@ -725,7 +731,7 @@ export const getProviderResponse = async (
             const response = await axios.post(
                 `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${activeGeminiKey}`,
                 requestBody,
-                { timeout: 60000 }
+                { timeout: capTimeout(60000) }
             );
             const geminiContent = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
             if (!geminiContent) throw new Error("Gemini returned empty response.");
@@ -767,7 +773,7 @@ export const getProviderResponse = async (
             const response = await axios.post(
                 `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-pro:generateContent?key=${activeGeminiKey}`,
                 requestBody,
-                { timeout: 80000 }
+                { timeout: capTimeout(80000) }
             );
             const geminiContent = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
             if (!geminiContent) throw new Error("Gemini returned empty response.");
@@ -803,7 +809,7 @@ export const getProviderResponse = async (
                         'Authorization': `Bearer ${keyToUse}`,
                         'Content-Type': 'application/json'
                     },
-                    timeout: 40000
+                    timeout: capTimeout(40000)
                 }
             );
             console.log(`✅ [GROQ-GPT-OSS-120B] Responded successfully.`);
@@ -834,7 +840,7 @@ export const getProviderResponse = async (
                         'Authorization': `Bearer ${keyToUse}`,
                         'Content-Type': 'application/json'
                     },
-                    timeout: 40000
+                    timeout: capTimeout(40000)
                 }
             );
             console.log(`✅ [GROQ-GPT-OSS-20B] Responded successfully.`);
@@ -862,7 +868,7 @@ export const getProviderResponse = async (
                     },
                     {
                         headers: { 'Authorization': `Bearer ${activeOpenAiKey}`, 'Content-Type': 'application/json' },
-                        timeout: 50000
+                        timeout: capTimeout(50000)
                     }
                 );
                 console.log(`✅ [OPENAI] ${model} responded successfully.`);
@@ -899,7 +905,7 @@ export const getProviderResponse = async (
                             'anthropic-version': '2023-06-01',
                             'content-type': 'application/json'
                         },
-                        timeout: 60000
+                        timeout: capTimeout(60000)
                     }
                 );
                 const content = response.data?.content?.[0]?.text;
@@ -929,25 +935,13 @@ export const getProviderResponse = async (
     const openrouterGroup = [runOpenRouter, runOpenRouterLlama70B];
     const bluesmindsGroup = [runBluesMinds];
 
-    if (hasImagePayload) {
-        console.log("📸 Image payload detected — prioritizing Gemini & OpenAI Vision models!");
-        queue = [...geminiGroup, ...openaiGroup, ...nvidiaGroup, ...openrouterGroup, ...bluesmindsGroup, ...groqGroup, ...anthropicGroup];
-    } else if (activeProvider === 'nvidia') {
-        queue = [...nvidiaGroup, ...bluesmindsGroup, ...groqGroup, ...openaiGroup, ...anthropicGroup, ...geminiGroup, ...openrouterGroup];
-    } else if (activeProvider === 'gemini') {
-        queue = [...geminiGroup, ...bluesmindsGroup, ...groqGroup, ...openaiGroup, ...anthropicGroup, ...nvidiaGroup, ...openrouterGroup];
-    } else if (activeProvider === 'openrouter') {
-        queue = [...openrouterGroup, ...bluesmindsGroup, ...groqGroup, ...openaiGroup, ...anthropicGroup, ...geminiGroup, ...nvidiaGroup];
-    } else if (activeProvider === 'openai') {
-        queue = [...openaiGroup, ...bluesmindsGroup, ...anthropicGroup, ...groqGroup, ...geminiGroup, ...nvidiaGroup, ...openrouterGroup];
-    } else if (activeProvider === 'anthropic') {
-        queue = [...anthropicGroup, ...bluesmindsGroup, ...openaiGroup, ...groqGroup, ...geminiGroup, ...nvidiaGroup, ...openrouterGroup];
-    } else if (activeProvider === 'bluesminds') {
-        queue = [...bluesmindsGroup, ...groqGroup, ...openaiGroup, ...anthropicGroup, ...geminiGroup, ...nvidiaGroup, ...openrouterGroup];
-    } else {
-        // Default is groq
-        queue = [...groqGroup, ...bluesmindsGroup, ...openaiGroup, ...anthropicGroup, ...nvidiaGroup, ...geminiGroup, ...openrouterGroup];
-    }
+    if (hasImagePayload) console.log("📸 Image payload detected — prioritizing Gemini & OpenAI Vision models!");
+    // the same order the admin panel shows (aiProviderOrder): the live provider first
+    const groups: Record<string, (() => Promise<any>)[]> = {
+        GROQ: groqGroup, OPENAI: openaiGroup, ANTHROPIC: anthropicGroup, NVIDIA: nvidiaGroup,
+        GEMINI: geminiGroup, OPENROUTER: openrouterGroup, BLUESMINDS: bluesmindsGroup,
+    };
+    queue = aiProviderOrder(activeProvider, hasImagePayload).flatMap((p) => groups[p] || []);
 
     // Execute queue sequentially until one succeeds
     for (const runProvider of queue) {
@@ -969,8 +963,8 @@ export class AiUnavailableError extends Error {
     status = 503;
     statusCode = 503;
     code = 'AI_UNAVAILABLE';
-    constructor() {
-        super('AI is not connected right now: no AI provider answered. Please try again later.');
+    constructor(message = 'AI is not connected right now: no AI provider answered. Please try again later.') {
+        super(message);
         this.name = 'AiUnavailableError';
     }
 }
@@ -1059,6 +1053,7 @@ export const getProviderResponseStream = async (
     options: { jsonMode?: boolean, maxTokens?: number, temperature?: number, apiKey?: string } = {},
     forcedProvider?: string
 ) => {
+    if (!(await isAiSwitchedOn())) throw new AiUnavailableError('AI is switched off in the admin panel.');
     let lastError: any = null;
     const activeGroqKey = await getAiKey('GROQ');
     const activeGeminiKey = await getAiKey('GEMINI');
@@ -1444,6 +1439,7 @@ export const openaiService = {
 
     // ... existing generateResponse ...
     async generateResponse(context: { title: string; lastMsg: string }, userMessage: string, systemContext?: { mode: string, sessionState: any, userContext: any }, chatHistory: any[] = []) {
+        if (!(await isAiSwitchedOn())) throw new AiUnavailableError('AI is switched off in the admin panel.');
         try {
             const sessionContextContract = JSON.stringify({
                 user_profile: systemContext?.userContext || {},
@@ -1682,7 +1678,7 @@ INSTRUCTIONS:
 
             // 🔍 DEBUG: Confirm Dynamic Switch in Terminal
             if (dynamicKey) {
-                const maskedKey = dynamicKey.substring(0, 5) + '...';
+                const maskedKey = 'set';
                 console.log(`[AI CORE] PROVISIONING: ${provider.toUpperCase()} | KEY: ${maskedKey}`);
             }
 
@@ -1716,19 +1712,11 @@ INSTRUCTIONS:
             return JSON.stringify(content) || "I'm here to help. What's next?";
 
         } catch (error: any) {
-            console.error("AI Service Error Details:", error.message);
-
-            // 🧠 SUPREME FALLBACK: Use Neural Memory if primary fails
-            if (systemContext?.userContext?.neuralMemory) {
-                return `⚠️ **[Offline Intelligence Mode]**\n\nThe primary AI engine is temporarily unavailable, but here's what I have from your previous context:\n\n${systemContext.userContext.neuralMemory}\n\nPlease try again shortly — the system will resume automatically.`;
-            }
-
-            // Determine if it's a rate limit or server error
-            const isRateLimit = error.message?.includes('429') || error.message?.includes('rate') || error.message?.includes('RATE_LIMIT') || error.response?.status === 429;
-            if (isRateLimit) {
-                return "⏳ **AI capacity reached.** Our systems are handling high demand right now. Please wait a moment and try again — your request will go through shortly.";
-            }
-            return "⚠️ **AI service is temporarily unavailable.** We're working to restore it. Please try again in a few seconds.";
+            console.error("AI Service Error Details:", error?.message);
+            // the person sees that the AI did not answer; no text is returned as if it were an answer
+            if (error instanceof AiUnavailableError) throw error;
+            const isRateLimit = String(error?.message || '').includes('429') || /rate.?limit/i.test(String(error?.message || '')) || error?.response?.status === 429;
+            throw new AiUnavailableError(isRateLimit ? 'AI capacity reached right now. Please try again in a moment.' : undefined);
         }
     },
 
@@ -1739,6 +1727,7 @@ INSTRUCTIONS:
         systemContext?: { mode: string, sessionState: any, userContext: any },
         chatHistory: any[] = []
     ): Promise<string> {
+        if (!(await isAiSwitchedOn())) throw new AiUnavailableError('AI is switched off in the admin panel.');
         try {
             const sessionContextContract = JSON.stringify({
                 user_profile: systemContext?.userContext || {},
@@ -1969,7 +1958,7 @@ INSTRUCTIONS:
             let dynamicKey = await getAiKey('GROQ');
 
             if (dynamicKey) {
-                const maskedKey = dynamicKey.substring(0, 5) + '...';
+                const maskedKey = 'set';
                 console.log(`[AI CORE STREAM] PROVISIONING: ${provider.toUpperCase()} | KEY: ${maskedKey}`);
             }
 

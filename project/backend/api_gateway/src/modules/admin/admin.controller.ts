@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
 import User from '../auth/user.model';
 import SystemSettings from './settings.model';
+import { AI_PROVIDERS } from '../../shared/utils/aiKeys';
+import { getAiKeyState, isAiSwitchedOn } from '../../shared/utils/dynamicConfig';
 import Roadmap from '../roadmap/roadmap.model';
 import Session from '../builder/session.model';
 import PricingPlan from '../economy/pricing-plan.model';
@@ -76,28 +78,7 @@ export const adminController = {
     },
 
     // ⚙️ System Settings (AI, Tokens, API, Ads)
-    getSettings: async (req: Request, res: Response) => {
-        try {
-            const settings = await SystemSettings.find();
-            res.json({ success: true, settings });
-        } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
-        }
-    },
 
-    updateSetting: async (req: Request, res: Response) => {
-        try {
-            const { key, value, description } = req.body;
-            const setting = await SystemSettings.findOneAndUpdate(
-                { key },
-                { value, description, updatedAt: new Date() },
-                { upsert: true, new: true }
-            );
-            res.json({ success: true, setting });
-        } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
-        }
-    },
 
     // 💳 Pricing Plans Management
     getPlans: async (req: Request, res: Response) => {
@@ -464,21 +445,6 @@ export const adminController = {
     },
 
     // ⚙️ Batch Settings (SEO / Google)
-    updateSettingBatch: async (req: Request, res: Response) => {
-        try {
-            const { settings } = req.body;
-            for (const s of settings) {
-                await SystemSettings.findOneAndUpdate(
-                    { key: s.key },
-                    { value: s.value, description: s.description || '', updatedAt: new Date() },
-                    { upsert: true }
-                );
-            }
-            res.json({ success: true });
-        } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
-        }
-    },
 
     // 📊 Tracking & Logs
     getTrackingLogs: async (req: Request, res: Response) => {
@@ -687,30 +653,6 @@ export const adminController = {
         }
     },
 
-    // 🛡️ Advanced AI & API Security Management
-    updateAISettings: async (req: Request, res: Response) => {
-        try {
-            const { provider, key, isActive, isLive } = req.body;
-            // Key mapping: AI_GROQ_KEY, AI_GEMINI_KEY, AI_CUSTOM_KEY
-            const keyName = `AI_${provider.toUpperCase()}_KEY`;
-            const activeName = `AI_${provider.toUpperCase()}_ACTIVE`;
-            const liveName = `AI_LIVE_PROVIDER`;
-
-            if (key) {
-                await SystemSettings.findOneAndUpdate({ key: keyName }, { value: key }, { upsert: true });
-            }
-            if (isActive !== undefined) {
-                await SystemSettings.findOneAndUpdate({ key: activeName }, { value: isActive }, { upsert: true });
-            }
-            if (isLive) {
-                await SystemSettings.findOneAndUpdate({ key: liveName }, { value: provider }, { upsert: true });
-            }
-
-            res.json({ success: true, message: `${provider} configuration updated.` });
-        } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
-        }
-    },
 
     // 💰 Enhanced Payment Gateway Control
     updatePaymentGatewayConfig: async (req: Request, res: Response) => {
@@ -1699,39 +1641,7 @@ export const adminController = {
     // ============================================
     // SECTION 5: AI & KEYS
     // ============================================
-    getAISettings: async (req: Request, res: Response) => {
-        try {
-            const keys = [
-                'AI_MODE', 'PRIMARY_AI_PROVIDER', 'AI_TIMEOUT_MS',
-                'AI_GROQ_KEY', 'AI_OPENROUTER_KEY', 'AI_NVIDIA_KEY',
-                'GROQ_MODEL', 'OPENROUTER_MODEL', 'NVIDIA_MODEL'
-            ];
-            const settings = await SystemSettings.find({ key: { $in: keys } });
-            res.json({ success: true, settings });
-        } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
-        }
-    },
 
-    getAIKeysStatus: async (req: Request, res: Response) => {
-        try {
-            const keyNames = ['GROQ_API_KEY', 'OPENROUTER_API_KEY', 'NVIDIA_API_KEY', 'GOOGLE_API_KEY'];
-            const settings = await SystemSettings.find({ key: { $in: keyNames.map(k => `AI_${k}`) } });
-
-            const masked = settings.map(s => {
-                const obj: any = s.toObject();
-                if (obj.value && typeof obj.value === 'string' && obj.value.length > 8) {
-                    obj.value = '••••••••' + obj.value.slice(-4);
-                }
-                obj.source = process.env[obj.key] ? 'env' : 'database';
-                return obj;
-            });
-
-            res.json({ success: true, keys: masked });
-        } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
-        }
-    },
 
     getAIUsageStats: async (req: Request, res: Response) => {
         try {
@@ -1901,7 +1811,7 @@ export const adminController = {
             const health = {
                 server: { status: 'ok', uptime: process.uptime(), memory: process.memoryUsage() },
                 database: { status: dbState === 1 ? 'connected' : 'disconnected', readyState: dbState },
-                ai: { mode: process.env.AI_MODE || 'off', providers: [] },
+                ai: { mode: (await isAiSwitchedOn()) ? 'on' : 'off', providers: [] },
                 worker: { status: 'unknown' }
             };
 
@@ -2330,15 +2240,17 @@ export const adminController = {
     // provider counted. A latency or an uptime that was never measured is not written here.
     getAIProviderHealth: async (req: Request, res: Response) => {
         try {
-            const providerKeys = ['GROQ', 'OPENROUTER', 'NVIDIA', 'GOOGLE', 'HUGGINGFACE', 'TOGETHER', 'FIREWORKS', 'PERPLEXITY', 'COHERE', 'MISTRAL', 'DEEPSEEK', 'QWEN', 'CUSTOM'];
+            // the providers the AI really calls; the key and the switch come from the same place as the AI calls
+            const providerKeys = [...AI_PROVIDERS];
             const settings = await SystemSettings.find({ key: { $in: providerKeys.flatMap((p) => [`AI_${p}_KEY`, `${p}_MODEL`, `AI_${p}_ACTIVE`]) } });
             const valueOf = (key: string): any => settings.find((s) => s.key === key)?.value;
 
             const rows: any[] = [];
             for (const p of providerKeys) {
-                const hasKey = Boolean(valueOf(`AI_${p}_KEY`) || process.env[`AI_${p}_KEY`]);
+                const keyState = await getAiKeyState(p);
+                const hasKey = Boolean(keyState.key);
                 const model = valueOf(`${p}_MODEL`);
-                const active = valueOf(`AI_${p}_ACTIVE`);
+                const active = keyState.active;
                 // a provider that has no key at all is not configured: it is not a row of health
                 if (!hasKey && !model) continue;
                 const requests = Number(valueOf(`AI_${p}_REQUESTS`) || 0);
@@ -2348,13 +2260,14 @@ export const adminController = {
                     providerId: p.toLowerCase(),
                     providerName: p,
                     configured: hasKey,
-                    active: active === undefined ? hasKey : active === true || active === 'true',
+                    active,
+                    source: keyState.source,
                     model: model ? String(model) : '',
                     requests,
                     tokens,
                     cost,
                     // the health is "healthy" when the key is there, "down" when the key is missing
-                    status: hasKey ? 'healthy' : 'down',
+                    status: hasKey && active ? 'healthy' : 'down',
                     lastCheck: new Date().toISOString(),
                 });
             }

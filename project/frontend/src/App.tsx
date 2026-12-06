@@ -174,7 +174,6 @@ const FactoryLiveTracking = lazy(() => import('./pages/projects/FactoryLiveTrack
 const ExamGenerator = lazy(() => import('./pages/ExamGeneratorPage'));
 
 // New Comprehensive Admin Pages - Import directly from source to avoid re-export issues
-const AIProviders = lazy(() => import('./pages/admin/ai/AIProviders'));
 const FeatureModelMapping = lazy(() => import('./pages/admin/ai/FeatureModelMapping'));
 const AIHealth = lazy(() => import('./pages/admin/ai/AIHealth'));
 const AdsDashboard = lazy(() => import('./pages/admin/ads/AdsDashboard'));
@@ -478,7 +477,7 @@ function App() {
                                                     <Route path="education-os" element={<Navigate to="education/school-management" replace />} />
 
                                                     {/* New Comprehensive Admin Routes */}
-                                                    <Route path="ai/providers" element={<AIProviders />} />
+                                                    <Route path="ai/providers" element={<AIConfigPanel />} />
                                                     <Route path="ai/models" element={<FeatureModelMapping />} />
                                                     <Route path="ai/health" element={<AIHealth />} />
                                                     <Route path="ai/feature-mapping" element={<FeatureModelMapping />} />

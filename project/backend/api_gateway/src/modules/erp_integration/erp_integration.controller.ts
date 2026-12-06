@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import * as crypto from 'crypto';
 import * as jwt from 'jsonwebtoken';
+import { isAiSwitchedOn } from '../../shared/utils/dynamicConfig';
 import axios from 'axios';
 import User from '../auth/user.model';
 import SystemSettings from '../admin/settings.model';
@@ -47,7 +48,7 @@ export const erpIntegrationController: Record<string, (req: Request, res: Respon
                 timestamp: new Date().toISOString(),
                 status: 'ok',
                 database: dbState === 1 ? 'connected' : 'disconnected',
-                aiMode: process.env.AI_MODE || 'off',
+                aiMode: (await isAiSwitchedOn()) ? 'on' : 'off',
                 // only whether "Login with your school" can be used; the names of missing settings stay in the server log
                 ssoConfigured: missingSsoConfig().length === 0,
                 endpoints: {

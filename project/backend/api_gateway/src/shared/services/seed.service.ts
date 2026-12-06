@@ -19,13 +19,12 @@ export const seedService = {
                 ]);
             }
 
-            // 2. Seed System Settings (Ad rewards, AI defaults, etc.)
+            // 2. Seed System Settings (Ad rewards, AI defaults, etc.). No AI key is copied here: a key
+            //    typed in the admin panel is saved sealed; without one the .env key is read directly.
             const settings = [
                 { key: 'AD_REWARD_TOKENS', value: 50, description: 'Tokens granted per ad view' },
                 { key: 'PRIMARY_AI_PROVIDER', value: 'GROQ', description: 'Live AI Engine Routing (FIXED: GROQ)' },
                 { key: 'AI_TIMEOUT_MS', value: 60000, description: 'Global AI wait limit' },
-                { key: 'AI_GROQ_KEY', value: process.env.GROQ_API_KEY || '', description: 'Dynamic Groq API Key' },
-                { key: 'AI_OPENROUTER_KEY', value: process.env.OPENROUTER_API_KEY || '', description: 'Dynamic OpenRouter (DeepSeek) API Key' },
                 { key: 'GROQ_MODEL', value: 'llama-3.3-70b-versatile', description: 'Active Groq Model' }
             ];
 

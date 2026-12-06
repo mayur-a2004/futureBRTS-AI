@@ -611,7 +611,7 @@ The Neural Engine has synthesized your end-to-end business ecosystem. All files 
             });
         } catch (err: any) {
             console.error("[Builder] Critical Error in addMessage:", err);
-            res.status(500).json({ success: false, error: err.message });
+            res.status(err?.status || 500).json({ success: false, code: err?.code, error: err.message });
         }
     },
 

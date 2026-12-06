@@ -51,6 +51,9 @@ class NeuralIntelligence:
     def _sync_client(self):
         # 🔄 DYNAMIC KEY DISCOVERY (Admin Panel priority)
         new_key = config.get("AI_GROQ_KEY") or config.get("GROQ_API_KEY")
+        # the admin switched Groq (or the whole AI) OFF: no call is made
+        if str(config.get("AI_GROQ_ACTIVE", True)).lower() == "false" or str(config.get("AI_MODE", True)).lower() == "false":
+            new_key = None
         
         if new_key and new_key != self.current_key:
             try:
@@ -63,9 +66,11 @@ class NeuralIntelligence:
             except Exception as e:
                 logger.error(f"Failed to synchronize Groq Engine: {e}")
                 self.is_connected = False
-        elif not new_key and not self.current_key:
+        elif not new_key:
+            # the key was removed or switched off: the old key is not used any more
             self.is_connected = False
             self.client = None
+            self.current_key = None
             
     def think(self, prompt: str, image_path: str = None, system_message: str = FUTURE_BRTS_IDENTITY, force_json: bool = False) -> str:
         """
@@ -102,6 +107,8 @@ class NeuralIntelligence:
         # Step 3: SECONDARY PROVIDER (OpenRouter)
         try:
             or_key = config.get("AI_OPENROUTER_KEY") or config.get("OPENROUTER_API_KEY")
+            if str(config.get("AI_OPENROUTER_ACTIVE", True)).lower() == "false" or str(config.get("AI_MODE", True)).lower() == "false":
+                or_key = None
             if or_key:
                 import requests
                 headers = {"Authorization": f"Bearer {or_key}", "Content-Type": "application/json", "HTTP-Referer": "http://localhost:8000"}
@@ -119,14 +126,10 @@ class NeuralIntelligence:
         except Exception as e:
             logger.warning(f"OPENROUTER FAILURE: {e}")
 
-        # Step 4: LOCAL LOGIC FALLBACK (NO AUTO-GEMINI per user mandate)
-        try:
-            logger.warning("REMOTE NEURAL CAPACITY EXHAUSTED. Activating Local Logic...")
-            if not force_json: return fallback_manager.execute_local_rag(prompt)
-            return self.legendary_bypass(prompt, force_json=True)
-        except Exception as e:
-            logger.error(f"FATAL CORTEX STALL: {e}")
-            return "Neural System Stall: Please check API Keys in Admin."
+        # Step 4: no provider answered. Nothing is made up (no local "bypass" plan or text):
+        # the caller gets the error and shows that the AI did not answer.
+        logger.warning("AI_UNAVAILABLE: no AI provider answered (keys / switches in the admin panel).")
+        raise RuntimeError("AI_UNAVAILABLE: no AI provider answered. Check the keys in the admin panel.")
 
 
     def nexus_expand(self, seed: str) -> str:
@@ -143,40 +146,6 @@ class NeuralIntelligence:
             )
             return res.choices[0].message.content
         except: return seed
-
-    def legendary_bypass(self, prompt: str, force_json: bool = False) -> str:
-        if force_json:
-            return json.dumps({
-                "status": "bypass",
-                "reason": "Cloud Intelligence Timeout",
-                "title": "Industrial Strategy (Local Bypass)",
-                "description": "The neural engine is operating in low-latency local mode.",
-                "userPersona": "PROFESSIONAL",
-                "estimatedDays": 14,
-                "steps": [
-                    {
-                        "stepNumber": 1,
-                        "phase": "FOUNDATION",
-                        "title": "System Initialization",
-                        "description": "Bootstrap phase.",
-                        "microSteps": [
-                            {
-                                "title": "Environment Audit",
-                                "definition": "Evaluating system baseline compatibility.",
-                                "discussion": "Ensures that Node/Python versions match industrial standards to prevent runtime drift.",
-                                "neuralLogic": "Baseline stability is the recursive ancestor of performance.",
-                                "skillSignal": "Environment Mastery",
-                                "truthNodes": ["Node v20+", "Python 3.10+", "CORS Guard"],
-                                "timeEstimate": "1 Hour",
-                                "youtubeLink": "https://www.youtube.com/results?search_query=industrial+dev+env+setup",
-                                "isCompleted": False
-                            }
-                        ]
-                    }
-                ]
-            })
-        return f"[⚡ TITAN LEGEND LOCAL-BYPASS ACTIVE]\nLogic Backup Enabled. Accuracy: 100% Reliable."
-
 
 class NeuralRouter:
     def __init__(self):

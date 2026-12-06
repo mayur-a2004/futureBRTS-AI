@@ -2,6 +2,8 @@ import os
 import pymongo
 from typing import Any
 import logging
+import base64
+import hashlib
 
 logger = logging.getLogger(__name__)
 
@@ -39,13 +41,32 @@ class DynamicConfig:
 
         self._initialized = True
 
+    @staticmethod
+    def _open_sealed(value: str) -> str:
+        """Opens a key sealed by the gateway (a1:iv:tag:body, AES-256-GCM). '' when it cannot."""
+        secret = os.getenv("AI_KEYS_ENC_KEY") or os.getenv("TOKEN_ENC_KEY") or ""
+        if not secret:
+            return ""
+        try:
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+            iv, tag, body = value[3:].split(":")
+            pad = lambda s: s + "=" * (-len(s) % 4)
+            key = hashlib.sha256(("ai-provider-keys:" + secret).encode("utf-8")).digest()
+            data = base64.urlsafe_b64decode(pad(body)) + base64.urlsafe_b64decode(pad(tag))
+            return AESGCM(key).decrypt(base64.urlsafe_b64decode(pad(iv)), data, None).decode("utf-8")
+        except Exception:
+            return ""
+
     def get(self, key: str, fallback: Any = None) -> Any:
-        # 1. Try DB if active
+        # 1. Try DB if active: a setting saved in the admin panel wins over the .env
         if self.is_db_active:
             try:
                 setting = self.collection.find_one({"key": key})
                 if setting:
-                    return setting.get("value", fallback)
+                    value = setting.get("value", fallback)
+                    if isinstance(value, str) and value.startswith("a1:"):
+                        return self._open_sealed(value) or fallback
+                    return value
             except Exception as e:
                 logger.debug(f"DB Fetch skipped for {key} due to connectivity pulse.")
         

@@ -1,5 +1,6 @@
 import express from 'express';
 import { adminController } from './admin.controller';
+import { aiSettingsController } from './aiSettings.controller';
 import { authMiddleware, adminMiddleware } from '../../shared/middleware/auth.middleware';
 
 const router = express.Router();
@@ -43,9 +44,13 @@ router.get('/learning/phet-list', adminController.getPhetList);
 // ============================================
 // SECTION 5: AI & KEYS
 // ============================================
-router.get('/ai/settings', adminController.getAISettings);
-router.post('/ai/settings', adminController.updateAISettings);
-router.get('/ai/keys', adminController.getAIKeysStatus);
+router.get('/ai/settings', aiSettingsController.getAISettings);
+router.post('/ai/settings', aiSettingsController.updateAISettings);
+router.post('/ai/settings/test', aiSettingsController.testAIProvider);
+router.get('/settings', aiSettingsController.getSystemSettings);
+router.post('/settings', aiSettingsController.updateSystemSetting);
+router.post('/settings/batch', aiSettingsController.updateSystemSettingsBatch);
+router.get('/ai/keys', aiSettingsController.getAIKeysStatus);
 router.get('/ai/usage', adminController.getAIUsageStats);
 router.get('/ai/health', adminController.getAIProviderHealth);
 
@@ -153,7 +158,7 @@ router.get('/user/:userId', adminController.getUserFullDetail);
 router.get('/session/:sessionId/messages', adminController.getSessionMessages);
 router.get('/seo-analytics', adminController.getSEOKeywordAnalytics);
 router.get('/seo-keyword-analytics', adminController.getSEOKeywordAnalytics);
-router.post('/settings/ai', adminController.updateAISettings);
+router.post('/settings/ai', aiSettingsController.updateAISettings);
 router.post('/settings/payment-gateway', adminController.updatePaymentGatewayConfig);
 router.get('/pipeline', adminController.getChatRoadmapTaskOverview);
 router.get('/education/tutor-chats', adminController.getEducationTutorChats);

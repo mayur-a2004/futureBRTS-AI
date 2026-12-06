@@ -24,7 +24,7 @@ export const multimodalController = {
             res.json({ success: true, response });
         } catch (err: any) {
             console.error("Multimodal Chat Error:", err);
-            res.status(500).json({ success: false, error: err.message });
+            res.status(err?.status || 500).json({ success: false, code: err?.code, error: err.message });
         }
     }
 };
