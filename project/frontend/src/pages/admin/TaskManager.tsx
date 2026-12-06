@@ -11,8 +11,10 @@ import {
     Loader2
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import { useI18n } from '@/i18n';
 
 export default function TaskManager() {
+  const { t } = useI18n();
     const [tasks, setTasks] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState("");
@@ -57,8 +59,8 @@ export default function TaskManager() {
         <div className="space-y-8 animate-in fade-in duration-500">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-3xl font-black text-white tracking-tighter">Tactical Execution Hub</h1>
-                    <p className="text-gray-400 mt-1 font-medium">Manage and optimize every individual unit of progress.</p>
+                    <h1 className="text-3xl font-black text-white tracking-tighter">{t('adm.tactical.execution.hub')}</h1>
+                    <p className="text-gray-400 mt-1 font-medium">{t('adm.manage.and.optimize.every.individual.unit.of.progress')}</p>
                 </div>
             </div>
 
@@ -85,17 +87,17 @@ export default function TaskManager() {
                     {isLoading ? (
                         <div className="h-64 flex flex-col items-center justify-center gap-4">
                             <Loader2 className="animate-spin text-indigo-500" size={32} />
-                            <p className="text-gray-500 font-bold uppercase tracking-widest text-xs">Parsing Execution Units...</p>
+                            <p className="text-gray-500 font-bold uppercase tracking-widest text-xs">{t('adm.parsing.execution.units')}</p>
                         </div>
                     ) : (
                         <table className="w-full text-left">
                             <thead className="bg-white/[0.03] border-b border-white/5">
                                 <tr>
-                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Objective Units</th>
+                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.objective.units')}</th>
                                     <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Architect</th>
-                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Difficulty</th>
+                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.difficulty')}</th>
                                     <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Units state</th>
-                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Verification</th>
+                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.verification')}</th>
                                     <th className="px-8 py-5"></th>
                                 </tr>
                             </thead>
@@ -144,7 +146,7 @@ export default function TaskManager() {
                                                     {task.verification?.isVerified ? 'Verified' : 'Pending Viva'}
                                                 </div>
                                             ) : (
-                                                <span className="text-[10px] font-black text-gray-600 uppercase tracking-widest">Self-Verified</span>
+                                                <span className="text-[10px] font-black text-gray-600 uppercase tracking-widest">{t('adm.self.verified')}</span>
                                             )}
                                         </td>
                                         <td className="px-8 py-6 text-right">
@@ -155,7 +157,7 @@ export default function TaskManager() {
                                     </tr>
                                 )) : (
                                     <tr>
-                                        <td colSpan={6} className="px-8 py-20 text-center text-gray-600 italic font-medium">No tactical units identified in the execution layer.</td>
+                                        <td colSpan={6} className="px-8 py-20 text-center text-gray-600 italic font-medium">{t('adm.no.tactical.units.identified.in.the.execution.layer')}</td>
                                     </tr>
                                 )}
                             </tbody>

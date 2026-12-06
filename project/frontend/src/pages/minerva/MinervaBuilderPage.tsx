@@ -5,8 +5,10 @@ import { minervaApi } from '../../api/minerva.api';
 import { ChevronLeft, Zap, FileText, Check, Copy, Download, Sparkles, Layers, Map, BookOpen, ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { useI18n } from '@/i18n';
 
 const MinervaBuilderPage: React.FC = () => {
+  const { t } = useI18n();
     const { token } = useAuth() as any;
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
@@ -476,11 +478,11 @@ const MinervaBuilderPage: React.FC = () => {
                                             onChange={e => setLanguage(e.target.value)}
                                             className="w-full bg-[#030209] border border-white/10 rounded-xl px-4 py-3 text-xs text-white outline-none focus:border-indigo-500/50"
                                         >
-                                            <option value="hinglish">Hinglish (Mix Hindi-English)</option>
+                                            <option value="hinglish">{t('bt.hinglish')} (Mix Hindi-English)</option>
                                             <option value="english">Pure English</option>
-                                            <option value="hindi">Hindi</option>
+                                            <option value="hindi">{t('bt.hindi')}</option>
                                             <option value="marathi">Marathi</option>
-                                            <option value="gujarati">Gujarati</option>
+                                            <option value="gujarati">{t('bt.gujarati')}</option>
                                         </select>
                                     </div>
                                 </div>

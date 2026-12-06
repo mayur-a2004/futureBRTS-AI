@@ -29,6 +29,7 @@ import {
     Brain
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import { useI18n } from '@/i18n';
 
 interface PageSEOConfig {
     title: string;
@@ -63,6 +64,7 @@ const AVAILABLE_PAGES = [
 ];
 
 export default function SEOManager() {
+  const { t } = useI18n();
     const [isLoading, setIsLoading] = useState(false);
     const [activeTab, setActiveTab] = useState<'global' | 'pages' | 'backlinks' | 'keywords' | 'lead_radar' | 'whatsapp_bulk' | 'robots_sitemap' | 'ai_indexing' | 'ads_analytics' | 'inquiries'>('global');
 
@@ -194,21 +196,13 @@ export default function SEOManager() {
             if (err.name === 'AbortError') {
                 setPublicScanStep('⏹ Scan stopped by user.');
             } else {
-                // Fallback simulation mode
-                setPublicScanStep(`⚡ Live Stream: ${targetCity}...`);
-                const fullList = generateRandomPublicLeads(randomPublicCount, targetCity);
-                let current = 0;
-                while (current < fullList.length && publicAbortControllerRef.current) {
-                    await new Promise(r => setTimeout(r, 150));
-                    if (!publicAbortControllerRef.current) break;
-                    current = Math.min(current + 5, fullList.length);
-                    const slice = fullList.slice(0, current);
-                    setGeneratedPublicLeads(slice);
-                    setScrapedLeads(slice);
-                    setPublicScanPercent(Math.round((current / fullList.length) * 100));
-                    setPublicScanStep(`📡 Live Streaming: ${current}/${fullList.length} Mobile Numbers in ${targetCity}`);
-                }
-                toast.success(`Generated ${current} public mobile numbers!`);
+                // LEGAL-1: the scan never falls back to invented numbers. The server refused the
+                // scan (no provider, or the lead generation is disabled), so the screen says that.
+                setPublicScanStep(`⛔ The scan could not run: ${err?.message || 'the server refused it'}.`);
+                setPublicScanPercent(0);
+                setGeneratedPublicLeads([]);
+                setScrapedLeads([]);
+                toast.error('The scan did not run. Nothing was added to the list.');
             }
         } finally {
             setIsPublicScraping(false);
@@ -236,42 +230,6 @@ export default function SEOManager() {
         if (!cleaned) return '';
         const encoded = encodeURIComponent(textStr);
         return `https://api.whatsapp.com/send?phone=${cleaned}&text=${encoded}`;
-    };
-
-    const generateRandomPublicLeads = (count: number, cityStr: string) => {
-        const prefixes = ['98250', '98980', '99090', '94260', '97270', '91060', '98790', '99250', '98240', '93740', '94280'];
-        const areas = ['Navrangpura', 'Paldi', 'Satellite', 'Bodakdev', 'Maninagar', 'Vastrapur', 'Ellisbridge', 'Thaltej', 'Chandkheda', 'SG Highway', 'Gota'];
-        const names = ['Rajesh Patel', 'Amit Shah', 'Priya Sharma', 'Sanjay Verma', 'Vikram Mehta', 'Neha Gupta', 'Rahul Joshi', 'Deepak Trivedi', 'Anjali Desai', 'Pooja Bhatt', 'Rohan Parikh', 'Sunil Solanki', 'Manoj Kumar', 'Kavita Singh', 'Harish Vyas'];
-        
-        const list: any[] = [];
-        const usedNumbers = new Set<string>();
-
-        for (let i = 1; i <= count; i++) {
-            const p = prefixes[i % prefixes.length];
-            let num = Math.floor(10000 + Math.random() * 90000);
-            let mob = `+91 ${p} ${num}`;
-            while (usedNumbers.has(mob)) {
-                num = Math.floor(10000 + Math.random() * 90000);
-                mob = `+91 ${p} ${num}`;
-            }
-            usedNumbers.add(mob);
-
-            const area = areas[i % areas.length];
-            const name = names[i % names.length];
-            list.push({
-                id: `pub_${Date.now()}_${i}_${Math.random().toString(36).substr(2, 4)}`,
-                name: `${name} (#${i})`,
-                mobile: mob,
-                role: 'Public Resident & Customer Lead',
-                city: cityStr,
-                institution: `${cityStr} Public Directory`,
-                address: `Opp. Park, ${area}, ${cityStr}`,
-                category: 'Public',
-                dataQuality: 'HIGH',
-                source: 'Random City Public Scraper'
-            });
-        }
-        return list;
     };
 
     // Target Keywords State
@@ -697,22 +655,42 @@ Contact: support@futurebrts.com`);
         try {
             const token = localStorage.getItem('fbrts_token');
             const payload = [
+                // Global SEO
                 { key: 'SEO_SITE_TITLE', value: seoData.site_title, description: 'Global Site Title' },
                 { key: 'SEO_META_DESCRIPTION', value: seoData.meta_description, description: 'Global Meta Description' },
                 { key: 'SEO_META_KEYWORDS', value: seoData.meta_keywords, description: 'Global Meta Keywords' },
                 { key: 'SEO_OG_TITLE', value: seoData.og_title, description: 'Global OpenGraph Title' },
                 { key: 'SEO_OG_IMAGE_URL', value: seoData.og_image_url, description: 'Global OpenGraph Image' },
+                { key: 'SEO_OG_DESCRIPTION', value: seoData.meta_description, description: 'Global OpenGraph Description' },
+                { key: 'SEO_TWITTER_CARD', value: 'summary_large_image', description: 'Twitter Card Type' },
+                { key: 'SEO_TWITTER_SITE', value: seoData.twitter_url, description: 'Twitter Site Handle' },
+                { key: 'SEO_TWITTER_CREATOR', value: '@futurebrts', description: 'Twitter Creator Handle' },
                 { key: 'SEO_GOOGLE_SITE_VERIFICATION', value: seoData.google_site_verification, description: 'Google Search Console Tag' },
                 { key: 'SEO_BING_SITE_VERIFICATION', value: seoData.bing_site_verification, description: 'Bing Webmaster Tag' },
+
+                // Social URLs
                 { key: 'SEO_LINKEDIN_URL', value: seoData.linkedin_url, description: 'LinkedIn Profile URL' },
                 { key: 'SEO_INSTAGRAM_URL', value: seoData.instagram_url, description: 'Instagram Profile URL' },
                 { key: 'SEO_TWITTER_URL', value: seoData.twitter_url, description: 'Twitter Profile URL' },
                 { key: 'SEO_FACEBOOK_URL', value: seoData.facebook_url, description: 'Facebook Page URL' },
                 { key: 'SEO_YOUTUBE_URL', value: seoData.youtube_url, description: 'YouTube Channel URL' },
-                { key: 'SEO_GOOGLE_ADSENSE_ID', value: seoData.google_adsense_id, description: 'Google AdSense Publisher ID' },
+
+                // Ads & Analytics (using standard keys that HeadManager expects)
+                { key: 'GOOGLE_ANALYTICS_ID', value: seoData.google_analytics_id, description: 'Google Analytics GA4 ID' },
+                { key: 'GOOGLE_TAG_MANAGER_ID', value: '', description: 'Google Tag Manager ID' },
+                { key: 'GOOGLE_ADSENSE_CLIENT_ID', value: seoData.google_adsense_id, description: 'Google AdSense Publisher ID' },
+                { key: 'GOOGLE_ADSENSE_ID', value: seoData.google_adsense_id, description: 'Google AdSense Publisher ID (alias)' },
+                { key: 'SEO_GOOGLE_ADSENSE_ID', value: seoData.google_adsense_id, description: 'Google AdSense Publisher ID (SEO prefix)' },
                 { key: 'SEO_GOOGLE_ADMOB_ID', value: seoData.google_admob_id, description: 'Google AdMob App ID' },
-                { key: 'SEO_META_PIXEL_ID', value: seoData.meta_pixel_id, description: 'Meta Facebook Pixel ID' },
-                { key: 'SEO_GOOGLE_ANALYTICS_ID', value: seoData.google_analytics_id, description: 'Google Analytics GA4 ID' },
+                { key: 'FACEBOOK_PIXEL_ID', value: seoData.meta_pixel_id, description: 'Meta Facebook Pixel ID' },
+                { key: 'SEO_META_PIXEL_ID', value: seoData.meta_pixel_id, description: 'Meta Facebook Pixel ID (SEO prefix)' },
+
+                // Verification
+                { key: 'GOOGLE_SEARCH_CONSOLE_ID', value: seoData.google_site_verification, description: 'Google Search Console Property ID' },
+                { key: 'SEO_GOOGLE_SITE_VERIFICATION', value: seoData.google_site_verification, description: 'Google Search Console Tag' },
+                { key: 'SEO_BING_SITE_VERIFICATION', value: seoData.bing_site_verification, description: 'Bing Webmaster Tag' },
+
+                // Config files
                 { key: 'SEO_ROBOTS_TXT', value: robotsTxt, description: 'Dynamic Robots.txt File' },
                 { key: 'SEO_SITEMAP_XML', value: sitemapXml, description: 'Dynamic Sitemap.xml File' },
                 { key: 'SEO_LLMS_TXT', value: llmsTxt, description: 'Dynamic LLMs.txt AI Crawler File' },
@@ -791,7 +769,7 @@ Contact: support@futurebrts.com`);
                     className="px-5 py-2.5 bg-gradient-to-r from-indigo-500 to-purple-600 hover:opacity-90 disabled:opacity-50 text-white text-xs font-bold rounded-2xl flex items-center gap-2 transition-all shadow-lg shrink-0"
                 >
                     {isLoading ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-                    <span>Save All Changes</span>
+                    <span>{t('adm.save.all.changes')}</span>
                 </button>
             </div>
 
@@ -836,7 +814,7 @@ Contact: support@futurebrts.com`);
                         </h2>
                         
                         <div>
-                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Global Site Title</label>
+                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.global.site.title')}</label>
                             <input
                                 type="text"
                                 value={seoData.site_title}
@@ -846,7 +824,7 @@ Contact: support@futurebrts.com`);
                         </div>
 
                         <div>
-                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Meta Description</label>
+                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.meta.description')}</label>
                             <textarea
                                 rows={3}
                                 value={seoData.meta_description}
@@ -856,7 +834,7 @@ Contact: support@futurebrts.com`);
                         </div>
 
                         <div>
-                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Meta Keywords</label>
+                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.meta.keywords')}</label>
                             <input
                                 type="text"
                                 value={seoData.meta_keywords}
@@ -897,7 +875,7 @@ Contact: support@futurebrts.com`);
             {activeTab === 'pages' && (
                 <div className="bg-slate-900/50 border border-white/10 rounded-3xl p-6 space-y-4">
                     <div className="flex items-center gap-3">
-                        <label className="text-xs font-bold text-gray-300">Select Target Page:</label>
+                        <label className="text-xs font-bold text-gray-300">{t('adm.select.target.page')}</label>
                         <select
                             value={selectedPagePath}
                             onChange={e => setSelectedPagePath(e.target.value)}
@@ -911,7 +889,7 @@ Contact: support@futurebrts.com`);
 
                     <div className="space-y-4 pt-2">
                         <div>
-                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Page Title Tag</label>
+                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.page.title.tag')}</label>
                             <input
                                 type="text"
                                 value={currentPageData.title}
@@ -921,7 +899,7 @@ Contact: support@futurebrts.com`);
                             />
                         </div>
                         <div>
-                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Page Meta Description</label>
+                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.page.meta.description')}</label>
                             <textarea
                                 rows={2}
                                 value={currentPageData.description}
@@ -942,7 +920,7 @@ Contact: support@futurebrts.com`);
                         <div className="flex-1 min-w-0">
                             <h2 className="text-lg font-black text-blue-300 flex items-center gap-2">
                                 <Link2 size={18} className="shrink-0 text-blue-400" />
-                                <span>High-DA Multi-Tier Backlinks Engine</span>
+                                <span>{t('adm.high.da.multi.tier.backlinks.engine')}</span>
                             </h2>
                             <p className="text-xs text-gray-400 mt-1 max-w-3xl leading-relaxed">
                                 Generate and track authority backlinks from Web 2.0 platforms, PR press releases, educational directories, and GitHub repositories to boost domain authority (DA) and Google Search Rankings.
@@ -967,7 +945,7 @@ Contact: support@futurebrts.com`);
                                 className="px-4 py-2 bg-emerald-600/30 hover:bg-emerald-600/50 border border-emerald-400/30 text-emerald-200 text-xs font-bold rounded-2xl flex items-center gap-2 transition-all whitespace-nowrap shadow-md"
                             >
                                 <Zap size={14} className="shrink-0 text-emerald-400" />
-                                <span>Trigger Google Re-Index</span>
+                                <span>{t('adm.trigger.google.re.index')}</span>
                             </button>
                         </div>
                     </div>
@@ -976,14 +954,14 @@ Contact: support@futurebrts.com`);
                     <div className="bg-slate-900/50 border border-white/10 rounded-3xl p-6 space-y-4 shadow-xl">
                         <h3 className="text-sm font-bold text-indigo-300 flex items-center gap-2">
                             <Plus size={16} />
-                            <span>Add New High-DA Backlink & Geo Outreach Strategy</span>
+                            <span>{t('adm.add.new.high.da.backlink.geo.outreach.strategy')}</span>
                         </h3>
                         
                         <div className="space-y-4">
                             {/* Row 1: Name, Target URL, DA, Type */}
                             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Platform Name *</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.platform.name')}</label>
                                     <input
                                         type="text"
                                         placeholder="e.g. Medium / Crunchbase / Dev.to"
@@ -993,7 +971,7 @@ Contact: support@futurebrts.com`);
                                     />
                                 </div>
                                 <div className="md:col-span-2">
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Backlink Target URL *</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.backlink.target.url')}</label>
                                     <input
                                         type="text"
                                         placeholder="https://..."
@@ -1003,7 +981,7 @@ Contact: support@futurebrts.com`);
                                     />
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Domain Authority (DA)</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.domain.authority.da')}</label>
                                     <input
                                         type="number"
                                         placeholder="85"
@@ -1017,7 +995,7 @@ Contact: support@futurebrts.com`);
                             {/* Row 2: Target Page Path, Anchor Text, Link Attribute, Indexing Status */}
                             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Target Page Route 🔗</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.target.page.route')}</label>
                                     <select
                                         value={newBacklink.targetPage}
                                         onChange={e => setNewBacklink({ ...newBacklink, targetPage: e.target.value })}
@@ -1029,7 +1007,7 @@ Contact: support@futurebrts.com`);
                                     </select>
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Anchor Text Used ⚓</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.anchor.text.used')}</label>
                                     <input
                                         type="text"
                                         placeholder='e.g. "Future BRTS 3D Science Lab"'
@@ -1039,29 +1017,29 @@ Contact: support@futurebrts.com`);
                                     />
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Link Attribute ⚡</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.link.attribute')}</label>
                                     <select
                                         value={newBacklink.linkAttribute}
                                         onChange={e => setNewBacklink({ ...newBacklink, linkAttribute: e.target.value })}
                                         className="w-full bg-slate-900 border border-white/10 rounded-2xl px-4 py-2.5 text-xs font-medium text-white focus:outline-none focus:border-indigo-500"
                                     >
-                                        <option value="DoFollow">DoFollow (PageRank Pass)</option>
-                                        <option value="NoFollow">NoFollow</option>
-                                        <option value="Sponsored">Sponsored</option>
-                                        <option value="UGC">UGC / Forum</option>
+                                        <option value="DoFollow">{t('adm.dofollow.pagerank.pass')}</option>
+                                        <option value="NoFollow">{t('adm.nofollow')}</option>
+                                        <option value="Sponsored">{t('adm.sponsored')}</option>
+                                        <option value="UGC">{t('adm.ugc.forum')}</option>
                                     </select>
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Indexing Status 🏆</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.indexing.status')}</label>
                                     <select
                                         value={newBacklink.status}
                                         onChange={e => setNewBacklink({ ...newBacklink, status: e.target.value })}
                                         className="w-full bg-slate-900 border border-white/10 rounded-2xl px-4 py-2.5 text-xs font-medium text-white focus:outline-none focus:border-indigo-500"
                                     >
-                                        <option value="INDEXED">INDEXED (Google Verified)</option>
-                                        <option value="SUBMITTED">SUBMITTED</option>
-                                        <option value="PENDING_INDEXING">PENDING_INDEXING</option>
-                                        <option value="CRAWLED">CRAWLED</option>
+                                        <option value="INDEXED">{t('adm.indexed.google.verified')}</option>
+                                        <option value="SUBMITTED">{t('adm.submitted')}</option>
+                                        <option value="PENDING_INDEXING">{t('adm.pending.indexing')}</option>
+                                        <option value="CRAWLED">{t('adm.crawled')}</option>
                                     </select>
                                 </div>
                             </div>
@@ -1069,7 +1047,7 @@ Contact: support@futurebrts.com`);
                             {/* Row 3: Target City, State, Country, Category Type, Traffic */}
                             <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Target City 🏙️</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.target.city')}</label>
                                     <input
                                         type="text"
                                         placeholder="e.g. Ahmedabad / Delhi / All"
@@ -1079,7 +1057,7 @@ Contact: support@futurebrts.com`);
                                     />
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Target State 🗺️</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.target.state')}</label>
                                     <input
                                         type="text"
                                         placeholder="e.g. Gujarat / All States"
@@ -1089,7 +1067,7 @@ Contact: support@futurebrts.com`);
                                     />
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Target Country 🌐</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.target.country')}</label>
                                     <select
                                         value={newBacklink.targetCountry}
                                         onChange={e => setNewBacklink({ ...newBacklink, targetCountry: e.target.value })}
@@ -1103,22 +1081,22 @@ Contact: support@futurebrts.com`);
                                     </select>
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Backlink Category</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.backlink.category')}</label>
                                     <select
                                         value={newBacklink.type}
                                         onChange={e => setNewBacklink({ ...newBacklink, type: e.target.value })}
                                         className="w-full bg-slate-900 border border-white/10 rounded-2xl px-4 py-2 text-xs font-medium text-white focus:outline-none focus:border-indigo-500"
                                     >
-                                        <option value="Directory">Directory Listing</option>
-                                        <option value="Profile">Profile Backlink</option>
-                                        <option value="Web 2.0">Web 2.0 Article</option>
-                                        <option value="Guest Post">Guest Post / PR</option>
-                                        <option value="Repository">Repository / Open Source</option>
-                                        <option value="Educational Portal">Educational Portal</option>
+                                        <option value="Directory">{t('adm.directory.listing')}</option>
+                                        <option value="Profile">{t('adm.profile.backlink')}</option>
+                                        <option value="Web 2.0">{t('adm.web.2.0.article')}</option>
+                                        <option value="Guest Post">{t('adm.guest.post.pr')}</option>
+                                        <option value="Repository">{t('adm.repository.open.source')}</option>
+                                        <option value="Educational Portal">{t('adm.educational.portal')}</option>
                                     </select>
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Est Referral Traffic</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.est.referral.traffic')}</label>
                                     <input
                                         type="text"
                                         placeholder="e.g. 2.5K visits/mo"
@@ -1159,7 +1137,7 @@ Contact: support@futurebrts.com`);
                                     className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-2xl flex items-center gap-2 transition-all shadow-lg"
                                 >
                                     <Plus size={16} />
-                                    <span>Register & Save Backlink</span>
+                                    <span>{t('adm.register.save.backlink')}</span>
                                 </button>
                             </div>
                         </div>
@@ -1247,7 +1225,7 @@ Contact: support@futurebrts.com`);
                         <div>
                             <h2 className="text-lg font-black text-purple-300 flex items-center gap-2">
                                 <Target size={18} />
-                                <span>Target Keywords & Ranking Strategy Manager</span>
+                                <span>{t('adm.target.keywords.ranking.strategy.manager')}</span>
                             </h2>
                             <p className="text-xs text-gray-400 mt-1">
                                 Target high-intent primary, secondary, and long-tail SEO keywords per URL path to dominate Google Search engine results.
@@ -1265,14 +1243,14 @@ Contact: support@futurebrts.com`);
                     <div className="bg-slate-900/50 border border-white/10 rounded-3xl p-6 space-y-4 shadow-xl">
                         <h3 className="text-sm font-bold text-purple-300 flex items-center gap-2">
                             <Plus size={16} />
-                            <span>Add New Target Keyword & Geo-Rank Strategy</span>
+                            <span>{t('adm.add.new.target.keyword.geo.rank.strategy')}</span>
                         </h3>
                         
                         <div className="space-y-4">
                             {/* Row 1: Keyword, Page Path, Intent Type */}
                             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                                 <div className="md:col-span-2">
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Target Keyword Phrase *</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.target.keyword.phrase')}</label>
                                     <input
                                         type="text"
                                         placeholder="e.g. 3D Science Models Class 10 NCERT"
@@ -1282,7 +1260,7 @@ Contact: support@futurebrts.com`);
                                     />
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Target Page Path</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.target.page.path')}</label>
                                     <select
                                         value={newKw.targetPage}
                                         onChange={e => setNewKw({ ...newKw, targetPage: e.target.value })}
@@ -1294,17 +1272,17 @@ Contact: support@futurebrts.com`);
                                     </select>
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Intent Type</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.intent.type')}</label>
                                     <select
                                         value={newKw.type}
                                         onChange={e => setNewKw({ ...newKw, type: e.target.value })}
                                         className="w-full bg-slate-900 border border-white/10 rounded-2xl px-4 py-2.5 text-xs font-medium text-white focus:outline-none focus:border-purple-500"
                                     >
-                                        <option value="Primary">Primary Keyword</option>
-                                        <option value="Secondary">Secondary Keyword</option>
-                                        <option value="Long-Tail">Long-Tail Niche</option>
-                                        <option value="Commercial">Commercial / Conversion</option>
-                                        <option value="Informational">Informational / Tutorial</option>
+                                        <option value="Primary">{t('adm.primary.keyword')}</option>
+                                        <option value="Secondary">{t('adm.secondary.keyword')}</option>
+                                        <option value="Long-Tail">{t('adm.long.tail.niche')}</option>
+                                        <option value="Commercial">{t('adm.commercial.conversion')}</option>
+                                        <option value="Informational">{t('adm.informational.tutorial')}</option>
                                     </select>
                                 </div>
                             </div>
@@ -1312,7 +1290,7 @@ Contact: support@futurebrts.com`);
                             {/* Row 2: Target City, State, Country */}
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Target City 🏙️</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.target.city')}</label>
                                     <input
                                         type="text"
                                         placeholder="e.g. Ahmedabad / Delhi NCR / All Cities"
@@ -1322,7 +1300,7 @@ Contact: support@futurebrts.com`);
                                     />
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Target State / Region 🗺️</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.target.state.region')}</label>
                                     <input
                                         type="text"
                                         placeholder="e.g. Gujarat / Maharashtra / All States"
@@ -1332,7 +1310,7 @@ Contact: support@futurebrts.com`);
                                     />
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Target Country 🌐</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.target.country')}</label>
                                     <select
                                         value={newKw.targetCountry}
                                         onChange={e => setNewKw({ ...newKw, targetCountry: e.target.value })}
@@ -1350,20 +1328,20 @@ Contact: support@futurebrts.com`);
                             {/* Row 3: Target Rank Goal, Current Rank, Age Group, Volume, Difficulty */}
                             <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Target Rank Goal 🏆</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.target.rank.goal')}</label>
                                     <select
                                         value={newKw.targetRankGoal}
                                         onChange={e => setNewKw({ ...newKw, targetRankGoal: e.target.value })}
                                         className="w-full bg-slate-900 border border-white/10 rounded-2xl px-4 py-2 text-xs font-medium text-white focus:outline-none focus:border-purple-500"
                                     >
-                                        <option value="Rank #1">Rank #1 Position</option>
-                                        <option value="Top 3">Top 3 Positions</option>
-                                        <option value="Top 5">Top 5 Positions</option>
-                                        <option value="Top 10">Top 10 First Page</option>
+                                        <option value="Rank #1">{t('adm.rank.1.position')}</option>
+                                        <option value="Top 3">{t('adm.top.3.positions')}</option>
+                                        <option value="Top 5">{t('adm.top.5.positions')}</option>
+                                        <option value="Top 10">{t('adm.top.10.first.page')}</option>
                                     </select>
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Current Rank Position</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.current.rank.position')}</label>
                                     <input
                                         type="text"
                                         placeholder="e.g. #3 or Not Ranked"
@@ -1373,20 +1351,20 @@ Contact: support@futurebrts.com`);
                                     />
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Target Audience Age 👥</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.target.audience.age')}</label>
                                     <select
                                         value={newKw.targetAgeGroup}
                                         onChange={e => setNewKw({ ...newKw, targetAgeGroup: e.target.value })}
                                         className="w-full bg-slate-900 border border-white/10 rounded-2xl px-4 py-2 text-xs font-medium text-white focus:outline-none focus:border-purple-500"
                                     >
-                                        <option value="10-18 Yrs (School Students)">10-18 Yrs (School Students)</option>
-                                        <option value="18-24 Yrs (College & Prep)">18-24 Yrs (College & Competitive Prep)</option>
-                                        <option value="25-45 Yrs (Parents & Teachers)">25-45 Yrs (Parents & Teachers)</option>
-                                        <option value="All Ages">All Ages</option>
+                                        <option value="10-18 Yrs (School Students)">{t('adm.10.18.yrs.school.students')}</option>
+                                        <option value="18-24 Yrs (College & Prep)">{t('adm.18.24.yrs.college.competitive.prep')}</option>
+                                        <option value="25-45 Yrs (Parents & Teachers)">{t('adm.25.45.yrs.parents.teachers')}</option>
+                                        <option value="All Ages">{t('adm.all.ages')}</option>
                                     </select>
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Search Volume</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.search.volume')}</label>
                                     <input
                                         type="text"
                                         placeholder="e.g. 15.0K/mo"
@@ -1396,15 +1374,15 @@ Contact: support@futurebrts.com`);
                                     />
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Difficulty</label>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.difficulty')}</label>
                                     <select
                                         value={newKw.difficulty}
                                         onChange={e => setNewKw({ ...newKw, difficulty: e.target.value })}
                                         className="w-full bg-slate-900 border border-white/10 rounded-2xl px-4 py-2 text-xs font-medium text-white focus:outline-none focus:border-purple-500"
                                     >
-                                        <option value="Low">Low Difficulty</option>
+                                        <option value="Low">{t('adm.low.difficulty')}</option>
                                         <option value="Medium">Medium Difficulty</option>
-                                        <option value="High">High Difficulty</option>
+                                        <option value="High">{t('adm.high.difficulty')}</option>
                                     </select>
                                 </div>
                             </div>
@@ -1444,7 +1422,7 @@ Contact: support@futurebrts.com`);
                                     className="px-6 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:opacity-90 text-white text-xs font-bold rounded-2xl flex items-center gap-2 transition-all shadow-lg"
                                 >
                                     <Plus size={16} />
-                                    <span>Register & Save Target Keyword</span>
+                                    <span>{t('adm.register.save.target.keyword')}</span>
                                 </button>
                             </div>
                         </div>
@@ -1711,7 +1689,7 @@ Contact: support@futurebrts.com`);
                                     <Satellite size={20} className={isScraping ? 'text-red-400 animate-spin' : 'text-emerald-400'} />
                                 </div>
                                 <div className="min-w-0">
-                                    <h2 className="text-base font-black text-emerald-300 leading-tight">Satellite Geo-Lead Radar &amp; Principal / Student Contact Exporter</h2>
+                                    <h2 className="text-base font-black text-emerald-300 leading-tight">{t('adm.satellite')} Geo-Lead Radar &amp; Principal / Student Contact Exporter</h2>
                                     <p className="text-[11px] text-gray-400 mt-0.5 leading-relaxed max-w-xl">
                                         4 parallel engines: OSM Overpass + Nominatim + Phone-Tagged nodes + Wikidata. Sab ek saath chalte hain — results real-time mein aate hain.
                                     </p>
@@ -1782,7 +1760,7 @@ Contact: support@futurebrts.com`);
                                 {/* Live lead count */}
                                 {scrapedLeads.length > 0 && (
                                     <div className="flex items-center gap-2 pt-1">
-                                        <span className="text-[10px] text-gray-400">Leads streaming in:</span>
+                                        <span className="text-[10px] text-gray-400">{t('adm.leads.streaming.in')}</span>
                                         <span className="text-sm font-black text-emerald-400 tabular-nums">{scrapedLeads.length}</span>
                                         <span className="text-[10px] text-emerald-500">({scrapedLeads.filter(l => l.dataQuality === 'HIGH').length} with real contacts)</span>
                                     </div>
@@ -1873,7 +1851,7 @@ Contact: support@futurebrts.com`);
                                 />
                             </div>
                             <div className="lg:col-span-1">
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">State / Province</label>
+                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.state.province')}</label>
                                 <input
                                     type="text"
                                     value={targetState}
@@ -1893,7 +1871,7 @@ Contact: support@futurebrts.com`);
                                 />
                             </div>
                             <div>
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Latitude</label>
+                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.latitude')}</label>
                                 <input
                                     type="number" step="0.0001"
                                     value={radarCenter.lat}
@@ -1902,7 +1880,7 @@ Contact: support@futurebrts.com`);
                                 />
                             </div>
                             <div>
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Longitude</label>
+                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.longitude')}</label>
                                 <input
                                     type="number" step="0.0001"
                                     value={radarCenter.lon}
@@ -1911,7 +1889,7 @@ Contact: support@futurebrts.com`);
                                 />
                             </div>
                             <div>
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Scan Radius</label>
+                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.scan.radius')}</label>
                                 <select
                                     value={targetRadius}
                                     onChange={e => setTargetRadius(e.target.value)}
@@ -1929,7 +1907,7 @@ Contact: support@futurebrts.com`);
                         {/* Filters row */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
                             <div>
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Lead Category Filter</label>
+                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.lead.category.filter')}</label>
                                 <select
                                     value={leadCategory}
                                     onChange={e => setLeadCategory(e.target.value)}
@@ -1944,7 +1922,7 @@ Contact: support@futurebrts.com`);
                                 </select>
                             </div>
                             <div>
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Scraper Mode</label>
+                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.scraper.mode')}</label>
                                 <div className="flex gap-2">
                                     <button
                                         onClick={() => setDrawMode('radius')}
@@ -1966,7 +1944,7 @@ Contact: support@futurebrts.com`);
                     {/* ── MULTI-ENGINE TOGGLES ── */}
                     <div className="bg-slate-900/50 border border-white/10 rounded-3xl px-6 py-4 shadow-xl">
                         <div className="flex flex-wrap items-center gap-3">
-                            <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest shrink-0">Active Engines:</span>
+                            <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest shrink-0">{t('adm.active.engines')}</span>
                             <button
                                 onClick={() => setActiveEngines(p => ({ ...p, overpass: !p.overpass }))}
                                 className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 ${activeEngines.overpass ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-white/5 text-gray-500 border-white/10'}`}
@@ -2010,7 +1988,7 @@ Contact: support@futurebrts.com`);
                                 )}
                             </div>
                             <div className="flex items-center gap-2">
-                                <button onClick={() => setMapStyle('satellite')} className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${mapStyle === 'satellite' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-white/5 text-gray-400 border-white/10'}`}>🛰️ Satellite</button>
+                                <button onClick={() => setMapStyle('satellite')} className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${mapStyle === 'satellite' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-white/5 text-gray-400 border-white/10'}`}>🛰️ {t('adm.satellite')}</button>
                                 <button onClick={() => setMapStyle('street')} className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${mapStyle === 'street' ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40' : 'bg-white/5 text-gray-400 border-white/10'}`}>🌐 Street</button>
                                 <span className="text-[11px] font-semibold text-emerald-400 bg-emerald-500/10 px-3 py-1.5 rounded-full border border-emerald-500/20">🛰️ Live Radar</span>
                             </div>
@@ -2064,29 +2042,29 @@ Contact: support@futurebrts.com`);
                             <div className="bg-indigo-900/20 border border-indigo-500/20 rounded-2xl p-4 space-y-3">
                                 <div className="flex items-center gap-2">
                                     <span className="text-indigo-400 text-sm">✏️</span>
-                                    <h4 className="text-xs font-black text-indigo-300 uppercase tracking-widest">Bounding Box Draw Zone — Scrape ALL Leads Inside This Rectangle</h4>
+                                    <h4 className="text-xs font-black text-indigo-300 uppercase tracking-widest">{t('adm.bounding.box.draw.zone.scrape.all.leads.inside.this.rectangle')}</h4>
                                 </div>
                                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                                     <div>
-                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Min Lat (South)</label>
+                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.min.lat.south')}</label>
                                         <input type="number" step="0.001" value={bboxBounds.minLat}
                                             onChange={e => setBboxBounds(p => ({ ...p, minLat: Number(e.target.value) }))}
                                             className="w-full bg-black/40 border border-indigo-500/30 rounded-xl px-3 py-2 text-xs font-mono text-indigo-300 focus:outline-none focus:border-indigo-400" />
                                     </div>
                                     <div>
-                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Min Lon (West)</label>
+                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.min.lon.west')}</label>
                                         <input type="number" step="0.001" value={bboxBounds.minLon}
                                             onChange={e => setBboxBounds(p => ({ ...p, minLon: Number(e.target.value) }))}
                                             className="w-full bg-black/40 border border-indigo-500/30 rounded-xl px-3 py-2 text-xs font-mono text-indigo-300 focus:outline-none focus:border-indigo-400" />
                                     </div>
                                     <div>
-                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Max Lat (North)</label>
+                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.max.lat.north')}</label>
                                         <input type="number" step="0.001" value={bboxBounds.maxLat}
                                             onChange={e => setBboxBounds(p => ({ ...p, maxLat: Number(e.target.value) }))}
                                             className="w-full bg-black/40 border border-indigo-500/30 rounded-xl px-3 py-2 text-xs font-mono text-indigo-300 focus:outline-none focus:border-indigo-400" />
                                     </div>
                                     <div>
-                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Max Lon (East)</label>
+                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.max.lon.east')}</label>
                                         <input type="number" step="0.001" value={bboxBounds.maxLon}
                                             onChange={e => setBboxBounds(p => ({ ...p, maxLon: Number(e.target.value) }))}
                                             className="w-full bg-black/40 border border-indigo-500/30 rounded-xl px-3 py-2 text-xs font-mono text-indigo-300 focus:outline-none focus:border-indigo-400" />
@@ -2125,13 +2103,13 @@ Contact: support@futurebrts.com`);
                             <table className="w-full text-left text-xs text-gray-300 min-w-[900px]">
                                 <thead className="bg-white/5 text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-white/10">
                                     <tr>
-                                        <th className="p-3">Institution / Name</th>
+                                        <th className="p-3">{t('adm.institution.name')}</th>
                                         <th className="p-3">Role</th>
-                                        <th className="p-3">Phone</th>
-                                        <th className="p-3">Email / Website</th>
-                                        <th className="p-3">Address</th>
-                                        <th className="p-3">Quality</th>
-                                        <th className="p-3">Source</th>
+                                        <th className="p-3">{t('adm.phone')}</th>
+                                        <th className="p-3">{t('adm.email.website')}</th>
+                                        <th className="p-3">{t('adm.address')}</th>
+                                        <th className="p-3">{t('adm.quality')}</th>
+                                        <th className="p-3">{t('adm.source')}</th>
                                         <th className="p-3 text-right">Action</th>
                                     </tr>
                                 </thead>
@@ -2140,7 +2118,7 @@ Contact: support@futurebrts.com`);
                                         <tr><td colSpan={8} className="p-8 text-center text-gray-500">
                                             <div className="flex flex-col items-center gap-2">
                                                 <Satellite size={28} className="text-gray-600" />
-                                                <span>No leads yet — run a Satellite Radar Scan above to fetch real public data.</span>
+                                                <span>{t('adm.no.leads.yet.run.a.satellite.radar.scan.above.to.fetch.real.public')}</span>
                                             </div>
                                         </td></tr>
                                     )}
@@ -2209,7 +2187,7 @@ Contact: support@futurebrts.com`);
                                                 <div className="text-[11px] leading-snug truncate" title={l.address}>{l.address || `${l.city}, India`}</div>
                                             </td>
                                             <td className="p-3">
-                                                <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wide bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">VERIFIED</span>
+                                                <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wide bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">{t('adm.verified')}</span>
                                             </td>
                                             <td className="p-3">
                                                 <span className="px-2 py-0.5 rounded-full bg-white/5 text-indigo-200 text-[9px] font-semibold max-w-[120px] block truncate">{(l.source || 'Scraped').replace(/OpenStreetMap /g, 'OSM ')}</span>
@@ -2237,7 +2215,7 @@ Contact: support@futurebrts.com`);
                                 <div className="flex items-center gap-2">
                                     <span className="p-2 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"><Send size={18} /></span>
                                     <h2 className="text-lg font-black text-white tracking-tight">WhatsApp Bulk Outreach &amp; Auto-Reply Bot Engine</h2>
-                                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 animate-pulse">ADMIN ACCESS ACTIVE</span>
+                                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 animate-pulse">{t('adm.admin.access.active')}</span>
                                 </div>
                                 <p className="text-xs text-gray-300 max-w-3xl leading-relaxed">
                                     Send bulk WhatsApp messages to Students, School Principals, Teachers, or General Public / Loan Applicants with customizable delay timers, rich media (videos/photos), sender number setup, and automated follow-up bot.
@@ -2251,7 +2229,7 @@ Contact: support@futurebrts.com`);
                                     className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-2xl transition-all shadow-lg flex items-center gap-2"
                                 >
                                     <Smartphone size={14} />
-                                    <span>Open WhatsApp Web</span>
+                                    <span>{t('adm.open.whatsapp.web')}</span>
                                 </a>
                             </div>
                         </div>
@@ -2269,7 +2247,7 @@ Contact: support@futurebrts.com`);
                                 </h3>
 
                                 <div className="space-y-1.5">
-                                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block">Sender Mobile Number (Your Admin WhatsApp)</label>
+                                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block">{t('adm.sender.mobile.number.your.admin.whatsapp')}</label>
                                     <input
                                         type="text"
                                         value={senderNumber}
@@ -2281,7 +2259,7 @@ Contact: support@futurebrts.com`);
 
                                 {/* Audience Mode Selection Tabs */}
                                 <div className="space-y-2 pt-1">
-                                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block">Select Audience Source</label>
+                                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block">{t('adm.select.audience.source')}</label>
                                     <div className="grid grid-cols-3 gap-1.5 bg-black/40 p-1 rounded-2xl border border-white/10">
                                         <button
                                             type="button"
@@ -2300,11 +2278,12 @@ Contact: support@futurebrts.com`);
                                         <button
                                             type="button"
                                             onClick={() => {
+                                                // LEGAL-1: random phone numbers are not real people. The
+                                                // server refuses this mode, so the screen says so.
                                                 setAudienceMode('random_public');
-                                                const list = generateRandomPublicLeads(randomPublicCount, targetCity);
-                                                setGeneratedPublicLeads(list);
-                                                setScrapedLeads(list);
-                                                toast.info(`🎲 Random Public mode: ${list.length} leads generated for ${targetCity}!`);
+                                                setGeneratedPublicLeads([]);
+                                                setScrapedLeads([]);
+                                                toast.error('Random phone numbers are not real people. This mode is disabled.');
                                             }}
                                             className={`py-2 px-1 text-[10px] font-bold rounded-xl transition-all ${audienceMode === 'random_public' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm' : 'text-gray-400 hover:text-white'}`}
                                         >
@@ -2317,7 +2296,7 @@ Contact: support@futurebrts.com`);
                                 {audienceMode === 'directory' && (
                                     <div className="space-y-3 pt-1">
                                         <div className="space-y-1.5">
-                                            <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block">Target Category (From Scraped Directory)</label>
+                                            <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block">{t('adm.target.category.from.scraped.directory')}</label>
                                             <select
                                                 value={bulkFilterCategory}
                                                 onChange={e => setBulkFilterCategory(e.target.value)}
@@ -2345,7 +2324,7 @@ Contact: support@futurebrts.com`);
                                             <div className="text-xs font-bold text-indigo-300 flex items-center justify-center gap-2">
                                                 <Download size={14} /> Upload Custom Excel / CSV File
                                             </div>
-                                            <div className="text-[10px] text-gray-500 mt-0.5">Supports Name, Phone, Email columns</div>
+                                            <div className="text-[10px] text-gray-500 mt-0.5">{t('adm.supports.name.phone.email.columns')}</div>
                                         </label>
                                     </div>
                                 )}
@@ -2354,7 +2333,7 @@ Contact: support@futurebrts.com`);
                                 {audienceMode === 'manual' && (
                                     <div className="space-y-2 pt-1">
                                         <div className="flex items-center justify-between">
-                                            <label className="text-[10px] font-bold text-indigo-300 uppercase tracking-widest block">Type or Paste Receiver Phone Numbers</label>
+                                            <label className="text-[10px] font-bold text-indigo-300 uppercase tracking-widest block">{t('adm.type.or.paste.receiver.phone.numbers')}</label>
                                             <button
                                                 onClick={() => setManualNumbersInput('')}
                                                 className="text-[10px] text-gray-400 hover:text-red-400 transition-colors"
@@ -2418,7 +2397,7 @@ Contact: support@futurebrts.com`);
 
                                         <div className="grid grid-cols-2 gap-2">
                                             <div>
-                                                <label className="text-[9px] font-bold text-gray-400 uppercase tracking-widest block mb-1">Target City</label>
+                                                <label className="text-[9px] font-bold text-gray-400 uppercase tracking-widest block mb-1">{t('adm.target.city')}</label>
                                                 <input
                                                     type="text"
                                                     value={targetCity}
@@ -2427,7 +2406,7 @@ Contact: support@futurebrts.com`);
                                                 />
                                             </div>
                                             <div>
-                                                <label className="text-[9px] font-bold text-gray-400 uppercase tracking-widest block mb-1">Quantity</label>
+                                                <label className="text-[9px] font-bold text-gray-400 uppercase tracking-widest block mb-1">{t('adm.quantity')}</label>
                                                 <select
                                                     value={randomPublicCount}
                                                     onChange={e => setRandomPublicCount(Number(e.target.value))}
@@ -2444,8 +2423,8 @@ Contact: support@futurebrts.com`);
                                         {generatedPublicLeads.length > 0 && (
                                             <div className="max-h-28 overflow-y-auto bg-black/60 rounded-xl p-2 font-mono text-[10px] text-amber-300 space-y-1">
                                                 <div className="text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1 flex justify-between">
-                                                    <span>Scraped Name</span>
-                                                    <span>Live Verified Mobile</span>
+                                                    <span>{t('adm.scraped.name')}</span>
+                                                    <span>{t('adm.live.verified.mobile')}</span>
                                                 </div>
                                                 {generatedPublicLeads.slice(-10).map((l, idx) => (
                                                     <div key={idx} className="flex justify-between border-b border-white/5 pb-0.5 animate-fadeIn">
@@ -2465,7 +2444,7 @@ Contact: support@futurebrts.com`);
 
                                 {/* Selected Count Footer */}
                                 <div className="pt-2 border-t border-white/5 flex items-center justify-between">
-                                    <div className="text-[11px] text-gray-400">Total Selected Recipients:</div>
+                                    <div className="text-[11px] text-gray-400">{t('adm.total.selected.recipients')}</div>
                                     <div className="text-sm font-black text-emerald-300 font-mono">
                                         {audienceMode === 'directory'
                                             ? (bulkFilterCategory === 'All'
@@ -2486,7 +2465,7 @@ Contact: support@futurebrts.com`);
                                 </h3>
 
                                 <div className="space-y-1.5">
-                                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block">Sending Interval Delay (Anti-Ban Timer)</label>
+                                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block">{t('adm.sending.interval.delay.anti.ban.timer')}</label>
                                     <select
                                         value={sendDelaySec}
                                         onChange={e => setSendDelaySec(Number(e.target.value))}
@@ -2500,7 +2479,7 @@ Contact: support@futurebrts.com`);
                                 </div>
 
                                 <div className="space-y-1.5">
-                                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block">Attachment Link (Video / Photo / PDF Brochure)</label>
+                                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block">{t('adm.attachment.link.video.photo.pdf.brochure')}</label>
                                     <input
                                         type="text"
                                         value={mediaUrl}
@@ -2531,7 +2510,7 @@ Contact: support@futurebrts.com`);
                                 {autoReplyEnabled && (
                                     <div className="space-y-3 pt-2">
                                         <div>
-                                            <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block mb-1">Trigger Keywords (Comma separated)</label>
+                                            <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block mb-1">{t('adm.trigger.keywords.comma.separated')}</label>
                                             <input
                                                 type="text"
                                                 value={autoReplyKeyword}
@@ -2542,7 +2521,7 @@ Contact: support@futurebrts.com`);
                                         </div>
 
                                         <div>
-                                            <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block mb-1">Instant Automated Response Text</label>
+                                            <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block mb-1">{t('adm.instant.automated.response.text')}</label>
                                             <textarea
                                                 rows={2}
                                                 value={autoReplyText}
@@ -2552,15 +2531,15 @@ Contact: support@futurebrts.com`);
                                         </div>
 
                                         <div className="flex items-center justify-between text-xs text-gray-400">
-                                            <span>Auto Follow-up Sequence Timer:</span>
+                                            <span>{t('adm.auto.follow.up.sequence.timer')}</span>
                                             <select
                                                 value={followUpDelayHours}
                                                 onChange={e => setFollowUpDelayHours(Number(e.target.value))}
                                                 className="bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-[11px] text-emerald-300"
                                             >
-                                                <option value={12}>After 12 Hours</option>
-                                                <option value={24}>After 24 Hours</option>
-                                                <option value={48}>After 48 Hours</option>
+                                                <option value={12}>{t('adm.after.12.hours')}</option>
+                                                <option value={24}>{t('adm.after.24.hours')}</option>
+                                                <option value={48}>{t('adm.after.48.hours')}</option>
                                             </select>
                                         </div>
                                     </div>
@@ -2606,7 +2585,7 @@ Contact: support@futurebrts.com`);
                                 />
 
                                 <div className="flex flex-wrap items-center gap-2 text-[10px] text-gray-400">
-                                    <span className="font-bold text-gray-300">Insert Dynamic Variables:</span>
+                                    <span className="font-bold text-gray-300">{t('adm.insert.dynamic.variables')}</span>
                                     {['{name}', '{role}', '{city}', '{institution}', '{mobile}'].map((v, i) => (
                                         <button
                                             key={i}
@@ -2759,7 +2738,7 @@ Contact: support@futurebrts.com`);
                                 {bulkProgress.total > 0 && (
                                     <div className="space-y-1.5 bg-black/40 p-4 rounded-2xl border border-white/5">
                                         <div className="flex items-center justify-between text-xs font-bold">
-                                            <span className="text-emerald-300">Campaign Dispatch Status</span>
+                                            <span className="text-emerald-300">{t('adm.campaign.dispatch.status')}</span>
                                             <span className="text-white font-mono">{bulkProgress.sent} / {bulkProgress.total} ({Math.round((bulkProgress.sent / bulkProgress.total) * 100)}%)</span>
                                         </div>
                                         <div className="w-full bg-white/10 h-2.5 rounded-full overflow-hidden">
@@ -2883,7 +2862,7 @@ Contact: support@futurebrts.com`);
                         <h2 className="font-bold text-sm text-indigo-300">💰 Google AdSense & AdMob IDs</h2>
                         
                         <div>
-                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Google AdSense Publisher ID</label>
+                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.google.adsense.publisher.id')}</label>
                             <input
                                 type="text"
                                 value={seoData.google_adsense_id}
@@ -2894,7 +2873,7 @@ Contact: support@futurebrts.com`);
                         </div>
 
                         <div>
-                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Google AdMob App ID</label>
+                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.google.admob.app.id')}</label>
                             <input
                                 type="text"
                                 value={seoData.google_admob_id}
@@ -2909,7 +2888,7 @@ Contact: support@futurebrts.com`);
                         <h2 className="font-bold text-sm text-indigo-300">📊 Analytics & Webmaster Tags</h2>
 
                         <div>
-                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">Google Analytics GA4 Measurement ID</label>
+                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1">{t('adm.google.analytics.ga4.measurement.id')}</label>
                             <input
                                 type="text"
                                 value={seoData.google_analytics_id}

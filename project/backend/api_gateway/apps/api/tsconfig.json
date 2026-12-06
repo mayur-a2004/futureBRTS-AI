@@ -1,0 +1,40 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2022"],
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"],
+      "@future-os/db/*": ["../../packages/db/src/*"],
+      "@future-os/auth/*": ["../../packages/auth/src/*"],
+      "@future-os/erp/*": ["../../packages/erp/src/*"],
+      "@future-os/ml/*": ["../../packages/ml/src/*"],
+      "@future-os/shared/*": ["../../packages/shared/src/*"],
+      "@future-os/chat/*": ["../../packages/chat/src/*"],
+      "@future-os/admin/*": ["../../packages/admin/src/*"],
+      "@future-os/analytics/*": ["../../packages/analytics/src/*"],
+      "@future-os/builder/*": ["../../packages/builder/src/*"],
+      "@future-os/economy/*": ["../../packages/economy/src/*"],
+      "@future-os/education/*": ["../../packages/education/src/*"],
+      "@future-os/marketing/*": ["../../packages/marketing/src/*"],
+      "@future-os/workspace/*": ["../../packages/workspace/src/*"],
+      "@future-os/ai-router/*": ["../../packages/ai-router/dist/*"],
+      "@future-os/ai-router/types": ["../../packages/ai-router/dist/types"]
+    },
+    "types": ["node", "jest"]
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist"]
+}

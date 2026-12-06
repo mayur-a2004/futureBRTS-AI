@@ -37,9 +37,9 @@ export const parentController = {
             // Fetch exam stats
             const exams = await MinervaExam.find({ userId: student._id });
             const totalExams = exams.length;
-            const averageScore = exams.length > 0 
-                ? Math.round(exams.reduce((sum, e) => sum + e.percentage, 0) / exams.length) 
-                : 85; // Default average fallback
+            const averageScore = exams.length > 0
+                ? Math.round(exams.reduce((sum, e) => sum + e.percentage, 0) / exams.length)
+                : null; // P0-8: No fake default; null = no exams taken yet
 
             // AI generated study tip for parent
             const studentName = `${student.firstName || ''} ${student.lastName || ''}`.trim();

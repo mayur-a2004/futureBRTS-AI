@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { minervaApi } from '../../api/minerva.api';
 import { Clock, FileText, CheckCircle2, MessageSquare } from 'lucide-react';
 import { LevelUpModal } from '../../components/ui/LevelUpModal';
+import { useI18n } from '@/i18n';
 
 const cleanOptionText = (opt: string, letter: string): string => {
     if (!opt) return '';
@@ -13,6 +14,7 @@ const cleanOptionText = (opt: string, letter: string): string => {
 };
 
 const MinervaExamPage: React.FC = () => {
+  const { t } = useI18n();
     const { id } = useParams<{ id: string }>();
     const { user, token } = useAuth() as any;
     const navigate = useNavigate();
@@ -24,6 +26,8 @@ const MinervaExamPage: React.FC = () => {
     const [submitting, setSubmitting] = useState(false);
     const [submitted, setSubmitted] = useState(false);
     const [result, setResult] = useState<any>(null);
+    // the peer group of this paper: the students who took it and the rank of this one
+    const [peer, setPeer] = useState<{ peers: number; rank: number | null; percentile: number | null; median: number | null; aboveMedian: number | null; highest: number; lowest: number; message: string } | null>(null);
     const [timeLeft, setTimeLeft] = useState(0);
     const [tabSwitches, setTabSwitches] = useState(0);
     const [isLevelUpOpen, setIsLevelUpOpen] = useState(false);
@@ -140,6 +144,13 @@ const MinervaExamPage: React.FC = () => {
 
     const loadExam = async () => {
         const res = await minervaApi.getExam(token, id!);
+        // the peer group of this paper, counted by the server
+        try {
+            const peerRes = await minervaApi.getExamPeerComparison(token, id!);
+            if (peerRes?.success && peerRes.peerComparison) setPeer(peerRes.peerComparison);
+        } catch {
+            setPeer(null);
+        }
         if (res.success) {
             setExam(res.exam);
             if (res.exam.status === 'submitted') {
@@ -176,6 +187,11 @@ const MinervaExamPage: React.FC = () => {
         if (res.success) {
             setSubmitted(true);
             setResult(res);
+            // the peer group changes with every new attempt
+            try {
+                const peerRes = await minervaApi.getExamPeerComparison(token, id!);
+                if (peerRes?.success && peerRes.peerComparison) setPeer(peerRes.peerComparison);
+            } catch { /* the server did not answer: the card keeps the old numbers */ }
             if (res.levelUp) {
                 setNewLevel(res.currentLevel);
                 setXpGained(res.xpGained);
@@ -336,21 +352,32 @@ const MinervaExamPage: React.FC = () => {
                             </table>
                         </div>
 
-                        {/* Peer Group Performance Simulator */}
+                        {/* The peer group of this paper — counted by the server */}
                         <div className="mb-6 bg-white/[0.02] border border-white/5 rounded-2xl p-4 text-xs relative z-10">
                             <span className="text-gray-500 block uppercase font-bold text-[8px] tracking-wider mb-1.5">PEER COMPARISON & PERFORMANCE RANKING</span>
-                            {result.percentage >= 75 ? (
-                                <p className="text-emerald-400/90 font-medium leading-relaxed">
-                                    📈 You are currently in the <strong>top 12.5% of students</strong> preparing for {(profile?.board || exam.board)?.toUpperCase()} {(profile?.grade_level || exam.grade_level)?.replace('_', ' ').toUpperCase()} in {exam.subject}. Your performance is <strong>{Math.round(result.percentage - 65)}% above the median peer group score</strong>. Keep it up!
+                            {!peer ? (
+                                <p className="text-gray-400 font-medium leading-relaxed">
+                                    The peer group of this paper could not be read.
                                 </p>
-                            ) : result.percentage >= 50 ? (
-                                <p className="text-indigo-300 font-medium leading-relaxed">
-                                    📊 You are in the <strong>median peer range (Top 45%)</strong>. Your performance matches standard criteria, but you need <strong>about {Math.round(75 - result.percentage)}% more marks</strong> to reach the honors/A+ rank in {exam.subject}. Use targeted daily homework sheets to practice.
+                            ) : peer.peers === 0 ? (
+                                <p className="text-gray-400 font-medium leading-relaxed">
+                                    {peer.message}
+                                </p>
+                            ) : peer.rank == null || peer.percentile == null ? (
+                                <p className="text-gray-400 font-medium leading-relaxed">
+                                    The rank of this paper could not be worked out.
                                 </p>
                             ) : (
-                                <p className="text-red-400 font-medium leading-relaxed">
-                                    ⚠️ Performance is <strong>{Math.round(60 - result.percentage)}% below the peer group median passing line</strong>. You are in the lower 15% range for this topic. Daily homework sessions will now auto-target these gaps to rebuild foundation concepts.
-                                </p>
+                                <>
+                                    <p className="text-emerald-400/90 font-medium leading-relaxed">
+                                        📈 You scored <strong>{result.percentage}%</strong> and you are <strong>rank {peer.rank} of {peer.peers}</strong> among the students who took this paper for {(profile?.board || exam.board)?.toUpperCase()} {(profile?.grade_level || exam.grade_level)?.replace('_', ' ').toUpperCase()} in {exam.subject}. You are ahead of <strong>{peer.percentile}%</strong> of them.
+                                    </p>
+                                    {peer.median != null && peer.aboveMedian != null ? (
+                                        <p className="text-gray-500 mt-2 font-medium leading-relaxed">
+                                            The middle score of the group is {peer.median}% (from {peer.lowest}% to {peer.highest}%). Your score is {peer.aboveMedian >= 0 ? `${peer.aboveMedian}% above` : `${Math.abs(peer.aboveMedian)}% below`} that middle.
+                                        </p>
+                                    ) : null}
+                                </>
                             )}
                         </div>
 
@@ -385,7 +412,7 @@ const MinervaExamPage: React.FC = () => {
                         {/* Holographic Verification Stamp */}
                         <div className="mt-6 pt-4 border-t border-white/5 flex items-center justify-between relative z-10 text-[9px]">
                             <div className="text-gray-500 uppercase tracking-wider font-bold">
-                                SIGNED BY: <span className="text-indigo-400">Future Education OS Grader Engine</span>
+                                SIGNED BY: <span className="text-indigo-400">{t('bt.future.education.os')} Grader Engine</span>
                             </div>
                             <div className="flex items-center gap-1 bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 px-2 py-0.5 rounded uppercase tracking-wider font-bold">
                                 🛡️ Future Education OS Verified

@@ -7,8 +7,25 @@ import {
 import axios from 'axios';
 import { useAuth } from '@/context/AuthContext';
 import { AIMemoryCompanionWidget } from '@/components/education/AIMemoryCompanionWidget';
+import { useI18n } from '@/i18n';
 
 export const StudentWorkspacePage: React.FC = () => {
+  const { t } = useI18n();
+
+  useEffect(() => {
+    let alive = true;
+    const token = localStorage.getItem('fbrts_token') || localStorage.getItem('token') || '';
+    fetch('/api/v1/student-portal/attendance', { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+      .then((r) => r.json())
+      .then((d: any) => {
+        if (!alive || !d?.success || !d?.data) return;
+        setAttendanceRate(d.data.rate == null ? null : Number(d.data.rate));
+        setDaysAttended(d.data.presentDays == null ? null : Number(d.data.presentDays));
+        setWorkingDays(d.data.workingDays == null ? null : Number(d.data.workingDays));
+      })
+      .catch(() => { if (alive) { setAttendanceRate(null); setDaysAttended(null); setWorkingDays(null); } });
+    return () => { alive = false; };
+  }, []);
   const { user, token, updateUser } = useAuth() as any;
   
   const studentName = user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'Student' : 'Student';
@@ -21,27 +38,31 @@ export const StudentWorkspacePage: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<'roadmap' | 'tasks' | 'schedule' | 'arena'>('roadmap');
   const [scheduleSubTab, setScheduleSubTab] = useState<'timetable' | 'attendance'>('timetable');
+  // the attendance of this student, read from the server (never written in the page)
+  const [attendanceRate, setAttendanceRate] = useState<number | null>(null);
+  const [daysAttended, setDaysAttended] = useState<number | null>(null);
+  const [workingDays, setWorkingDays] = useState<number | null>(null);
 
   // ✍️ STUDENT REGISTRATION & PROFILE SETUP FORM STATE
   const [isRegisteringStudent, setIsRegisteringStudent] = useState<boolean>(!user?.onboardingCompleted || false);
   const [regFirstName, setRegFirstName] = useState(user?.firstName || '');
   const [regLastName, setRegLastName] = useState(user?.lastName || '');
-  const [regGender, setRegGender] = useState(user?.gender || 'Male');
-  const [regDob, setRegDob] = useState(user?.dateOfBirth ? new Date(user.dateOfBirth).toISOString().split('T')[0] : '2010-05-15');
+  const [regGender, setRegGender] = useState(user?.gender || '');
+  const [regDob, setRegDob] = useState(user?.dateOfBirth ? new Date(user.dateOfBirth).toISOString().split('T')[0] : '');
   const [regMobile, setRegMobile] = useState(user?.mobile_number || '');
-  const [regState, setRegState] = useState('Gujarat');
-  const [regCity, setRegCity] = useState(user?.city || 'Gandhinagar');
-  const [regPincode, setRegPincode] = useState('382007');
-  const [regUdiseCode, setRegUdiseCode] = useState(user?.udiseCode || '24070101501');
-  const [regSchoolName, setRegSchoolName] = useState(user?.schoolName || 'LDRP Institute of Technology & Research');
-  const [regSchoolAddress, setRegSchoolAddress] = useState('Sector 15, Near Kh-5 Circle, Gandhinagar, Gujarat');
-  const [regBoard, setRegBoard] = useState(user?.board || 'GSEB (Gujarat)');
-  const [regMedium, setRegMedium] = useState(user?.medium || 'English Medium');
+  const [regState, setRegState] = useState('');
+  const [regCity, setRegCity] = useState(user?.city || '');
+  const [regPincode, setRegPincode] = useState('');
+  const [regUdiseCode, setRegUdiseCode] = useState(user?.udiseCode || '');
+  const [regSchoolName, setRegSchoolName] = useState(user?.schoolName || '');
+  const [regSchoolAddress, setRegSchoolAddress] = useState('');
+  const [regBoard, setRegBoard] = useState(user?.board || '');
+  const [regMedium, setRegMedium] = useState(user?.medium || '');
   const [regStandard, setRegStandard] = useState(user?.standard ? user.standard.toString() : '10');
   const [regSection, setRegSection] = useState(user?.section || 'A');
-  const [regRollNumber, setRegRollNumber] = useState(user?.rollNumber || '14');
-  const [regEnrollmentNo, setRegEnrollmentNo] = useState(user?.enrollmentNo || 'EN2026-9876');
-  const [regGrNumber, setRegGrNumber] = useState('GR-5432');
+  const [regRollNumber, setRegRollNumber] = useState(user?.rollNumber || '');
+  const [regEnrollmentNo, setRegEnrollmentNo] = useState(user?.enrollmentNo || '');
+  const [regGrNumber, setRegGrNumber] = useState('');
   const [regParentName, setRegParentName] = useState(user?.parentDetails?.parentName || '');
   const [regParentPhone, setRegParentPhone] = useState(user?.parentDetails?.parentPhone || '');
   const [regParentEmail, setRegParentEmail] = useState(user?.parentDetails?.parentEmail || '');
@@ -228,7 +249,7 @@ export const StudentWorkspacePage: React.FC = () => {
         const sch = res.data.school;
         setRegSchoolName(sch.schoolName);
         setRegState(sch.state || 'Gujarat');
-        setRegCity(sch.district || sch.city || 'Gandhinagar');
+        setRegCity(sch.district || sch.city || '');
         if (sch.pincode) setRegPincode(sch.pincode);
         if (sch.fullAddress) setRegSchoolAddress(sch.fullAddress);
         if (sch.board) setRegBoard(sch.board);
@@ -314,10 +335,12 @@ export const StudentWorkspacePage: React.FC = () => {
             <div className="flex items-center gap-2 text-indigo-400 mb-2">
               <Sparkles size={18} />
               <span className="text-xs font-black uppercase tracking-widest flex items-center gap-2">
-                <span>{user?.schoolName || 'LDRP Institute of Technology & Research'}</span>
-                <span className="px-2 py-0.5 rounded bg-emerald-950/80 border border-emerald-500/30 text-emerald-300 text-[9px] font-black tracking-wide">
-                  🏛️ UDISE Verified (Code: 24070101501)
-                </span>
+                <span>{user?.schoolName || ''}</span>
+                {user?.udiseCode ? (
+                  <span className="px-2 py-0.5 rounded bg-emerald-950/80 border border-emerald-500/30 text-emerald-300 text-[9px] font-black tracking-wide">
+                    🏛️ UDISE Verified (Code: {user.udiseCode})
+                  </span>
+                ) : null}
               </span>
             </div>
             <h1 className="text-3xl font-black text-white tracking-tight flex items-center gap-3">
@@ -338,9 +361,9 @@ export const StudentWorkspacePage: React.FC = () => {
             </button>
 
             <div className="bg-emerald-500/10 border border-emerald-500/20 p-3 rounded-2xl text-right">
-              <span className="text-[10px] font-black uppercase text-emerald-400 tracking-wider block">Attendance Rate</span>
-              <div className="text-2xl font-black text-emerald-400">94%</div>
-              <span className="text-[9px] text-gray-400">Status: Good Academic Standing</span>
+              <span className="text-[10px] font-black uppercase text-emerald-400 tracking-wider block">{t('bt.attendance.rate')}</span>
+              <div className="text-2xl font-black text-emerald-400">{attendanceRate == null ? '—' : `${attendanceRate}%`}</div>
+              <span className="text-[9px] text-gray-400">{attendanceRate == null ? t('bt.no.attendance.yet') : t('bt.academic.standing')}</span>
             </div>
           </div>
         </div>
@@ -445,7 +468,7 @@ export const StudentWorkspacePage: React.FC = () => {
                       className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-indigo-500 font-bold" />
                   </div>
                   <div>
-                    <label className="text-[10px] font-black uppercase text-slate-400 block mb-1">City / District*</label>
+                    <label className="text-[10px] font-black uppercase text-slate-400 block mb-1">{t('bt.city.district')}</label>
                     <input type="text" value={regCity} onChange={e => setRegCity(e.target.value)} required
                       className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-indigo-500 font-bold" />
                   </div>
@@ -530,7 +553,7 @@ export const StudentWorkspacePage: React.FC = () => {
                   {/* CLASS & SECTION */}
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="text-[10px] font-black uppercase text-slate-400 block mb-1">Standard / Class*</label>
+                      <label className="text-[10px] font-black uppercase text-slate-400 block mb-1">{t('bt.standard.class')}</label>
                       <select value={regStandard} onChange={e => setRegStandard(e.target.value)}
                         className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-indigo-500 font-bold">
                         {['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'].map(c => (
@@ -552,7 +575,7 @@ export const StudentWorkspacePage: React.FC = () => {
                   {/* ROLL NO, ENROLLMENT NO, GR NO */}
                   <div className="grid grid-cols-3 gap-2">
                     <div>
-                      <label className="text-[9px] font-black uppercase text-indigo-300 block mb-1">Roll No.*</label>
+                      <label className="text-[9px] font-black uppercase text-indigo-300 block mb-1">{t('bt.roll.no')}</label>
                       <input type="text" placeholder="14" value={regRollNumber} onChange={e => setRegRollNumber(e.target.value)} required
                         className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-white outline-none focus:border-indigo-500 font-bold" />
                     </div>
@@ -605,7 +628,7 @@ export const StudentWorkspacePage: React.FC = () => {
               <h2 className="text-xl font-black text-white flex items-center gap-2">
                 <BookOpen size={22} className="text-indigo-400" /> Official Class 10-A Curriculum Roadmap
               </h2>
-              <p className="text-xs text-gray-400 mt-1">Live syllabus pacing and chapter completion status set by your Class Teachers.</p>
+              <p className="text-xs text-gray-400 mt-1">{t('bt.live.syllabus.pacing.and.chapter.completion.status.set.by.your.clas')}</p>
             </div>
             <span className="px-3 py-1 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-xs font-bold rounded-xl font-mono">
               Academic Year 2026-27
@@ -978,15 +1001,15 @@ export const StudentWorkspacePage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
                   <span className="text-[10px] font-black text-emerald-400 uppercase tracking-wider block mb-1">TOTAL ATTENDANCE RATE</span>
-                  <div className="text-3xl font-black text-emerald-400">94%</div>
+                  <div className="text-3xl font-black text-emerald-400">{attendanceRate == null ? '—' : `${attendanceRate}%`}</div>
                 </div>
                 <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5">
                   <span className="text-[10px] font-black text-gray-400 uppercase tracking-wider block mb-1">DAYS ATTENDED</span>
-                  <div className="text-3xl font-black text-white">47 / 50 Days</div>
+                  <div className="text-3xl font-black text-white">{daysAttended == null ? '—' : `${daysAttended} / ${workingDays ?? '—'} ${t('bt.days')}`}</div>
                 </div>
                 <div className="p-4 rounded-2xl bg-purple-500/10 border border-purple-500/20">
                   <span className="text-[10px] font-black text-purple-300 uppercase tracking-wider block mb-1">ACADEMIC STANDING</span>
-                  <div className="text-lg font-black text-purple-200 mt-1">Excellent (Above 85%)</div>
+                  <div className="text-lg font-black text-purple-200 mt-1">{attendanceRate == null ? '—' : t('bt.standing.from.rate', { rate: String(attendanceRate) })}</div>
                 </div>
               </div>
 
@@ -994,16 +1017,16 @@ export const StudentWorkspacePage: React.FC = () => {
                 <h3 className="text-sm font-bold text-white">Recent Daily Attendance Logs</h3>
                 <div className="space-y-2 text-xs font-mono">
                   <div className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/5">
-                    <span className="text-gray-300 font-sans">Today ({new Date().toLocaleDateString()})</span>
-                    <span className="px-3 py-1 rounded-xl bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">● PRESENT</span>
+                    <span className="text-gray-300 font-sans">{new Date().toLocaleDateString()}</span>
+                    <span className="px-3 py-1 rounded-xl bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">{t('bt.not.marked')}</span>
                   </div>
                   <div className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/5">
-                    <span className="text-gray-300 font-sans">Yesterday</span>
-                    <span className="px-3 py-1 rounded-xl bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">● PRESENT</span>
+                    <span className="text-gray-300 font-sans">{t('bt.no.attendance.yet')}</span>
+                    <span className="px-3 py-1 rounded-xl bg-white/5 text-gray-500 font-bold border border-white/10">{t('bt.not.marked')}</span>
                   </div>
                   <div className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/5">
-                    <span className="text-gray-300 font-sans">3 Days Ago</span>
-                    <span className="px-3 py-1 rounded-xl bg-amber-500/20 text-amber-400 font-bold border border-amber-500/30">⏰ LATE (08:42 AM)</span>
+                    <span className="text-gray-300 font-sans">{t('bt.no.attendance.yet')}</span>
+                    <span className="px-3 py-1 rounded-xl bg-white/5 text-gray-500 font-bold border border-white/10">{t('bt.not.marked')}</span>
                   </div>
                 </div>
               </div>

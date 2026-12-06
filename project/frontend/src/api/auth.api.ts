@@ -64,6 +64,33 @@ export const authApi = {
         window.location.href = `${BASE_URL}/github`;
     },
 
+    // ── Login with your school (FutureBuilder ERP, OAuth with PKCE; the server does the exchange) ──
+    // whether the server has the ERP SSO settings (true / false; nothing else is told)
+    schoolSsoStatus: async (): Promise<boolean> => {
+        const data = await safeFetch('/api/integrations/erp/status');
+        return Boolean(data && data.ssoConfigured);
+    },
+
+    // Journey A: the browser goes to the server, which redirects to the ERP login
+    schoolLogin: () => {
+        window.location.href = '/api/integrations/erp/auth/start';
+    },
+
+    // Journey B: a logged-in BRTS account connects its school account
+    schoolLinkUrl: async (token: string) => {
+        return await safeFetch('/api/integrations/erp/auth/link', {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+    },
+
+    // disconnect: the ERP login is ended and the ERP is told UNLINKED; the BRTS account stays
+    schoolUnlink: async (token: string) => {
+        return await safeFetch('/api/integrations/erp/links', {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+    },
+
     updateStudentProfile: async (token: string, updateData: any) => {
         return await safeFetch(`${BASE_URL}/student-profile`, {
             method: 'PUT',

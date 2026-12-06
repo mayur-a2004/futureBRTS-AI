@@ -3,6 +3,13 @@ import User from '../../modules/auth/user.model';
 import EconomyTransaction from '../../modules/economy/transaction.model';
 import { logger } from '../utils/logger';
 
+// the daily energy recharge: the one place these numbers live, so the screen and
+// the middleware can never disagree
+export const DAILY_REFRESH_ALLOWANCE = { basic: 700, premium: 5000 };
+
+export const dailyRefreshAllowance = (isPremium: boolean): number =>
+    (isPremium ? DAILY_REFRESH_ALLOWANCE.premium : DAILY_REFRESH_ALLOWANCE.basic);
+
 export const tokenGuard = async (req: any, res: Response, next: NextFunction) => {
     try {
         if (req.user?.isGuest) {
@@ -37,7 +44,7 @@ export const tokenGuard = async (req: any, res: Response, next: NextFunction) =>
         const isNewDay = now.toDateString() !== lastRefresh.toDateString();
 
         if (isNewDay) {
-            const dailyLimit = user.isPremium ? 5000 : 700;
+            const dailyLimit = dailyRefreshAllowance(Boolean(user.isPremium));
             const previousBalance = user.tokenBalance;
 
             // recharge strictly to limit if below, else keep existing (bonus/remnant)

@@ -1,4 +1,3 @@
-import User from '../../modules/auth/user.model';
 import PricingPlan from '../../modules/economy/pricing-plan.model';
 import SystemSettings from '../../modules/admin/settings.model';
 import PaymentGateway from '../../modules/economy/payment-gateway.model';
@@ -38,33 +37,22 @@ export const seedService = {
                 }
             }
 
-            // 3. Seed Gateways
+            // 3. The payment gateways: the rows are created, but WITHOUT any key. A key never sits
+            // in the code: the owner types it in the admin screen and it is stored there. A gateway
+            // without a key stays inactive, so nothing is charged and nothing is faked.
             const gatewayCount = await PaymentGateway.countDocuments();
             if (gatewayCount === 0) {
                 await PaymentGateway.create([
-                    { provider: 'razorpay', name: 'Razorpay', isActive: true, metadata: { label: 'Razorpay / Cards / UPI', description: 'Secure Payment Gateway (Live Test Mode)', icon: 'CreditCard' }, config: { apiKey: 'rzp_test_S5bPJ3wmKHma6g', apiSecret: 'edOmDrITqUAzY880L86tu380' } },
-                    { provider: 'phonepe', name: 'PhonePe', isActive: true, metadata: { label: 'UPI / GPay / PhonePe', description: 'Direct Scan & Pay', icon: 'Smartphone' }, config: { upiId: 'futurebilder@upi' } },
+                    { provider: 'razorpay', name: 'Razorpay', isActive: false, metadata: { label: 'Razorpay / Cards / UPI', description: 'Secure Payment Gateway', icon: 'CreditCard' }, config: { apiKey: '', apiSecret: '' } },
+                    { provider: 'phonepe', name: 'PhonePe', isActive: false, metadata: { label: 'UPI / GPay / PhonePe', description: 'Direct Scan & Pay', icon: 'Smartphone' }, config: { upiId: '' } },
                 ]);
+                console.log("💳 Payment gateways created without a key. Add the key in the admin screen.");
             }
 
-            // 4. Seed Default Admin
-            const adminEmail = 'mayur@gmail.com';
-            const adminExists = await User.findOne({ email: adminEmail });
-            if (!adminExists) {
-                const bcrypt = require('bcryptjs');
-                const passwordHash = await bcrypt.hash('123', 10);
-                await User.create({
-                    firstName: 'Mayur',
-                    lastName: 'Admin',
-                    email: adminEmail,
-                    passwordHash,
-                    role: 'admin',
-                    status: 'active',
-                    onboardingCompleted: true,
-                    provider: 'local'
-                });
-                console.log("👤 Default Admin Profile Provisioned.");
-            }
+            // 4. There is NO default admin and NO default password. The first admin is made by the
+            // owner with a script that asks for the email and the password:
+            //     node scripts/createAdmin.js --email … --password …
+            // An account created without a password gets an unusable one until an admin sets it.
 
             // 5. Seed Official Government Curriculum Database
             const { seedOfficialCurriculumDatabase } = require('../../modules/minerva/services/seed_official_curriculum');

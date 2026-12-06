@@ -4,6 +4,7 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
 export interface IUser extends Document {
+    sessionVersion?: number;   // every session of the login ends when it goes up
     firstName: string;
     lastName: string;
     email: string;
@@ -29,7 +30,7 @@ export interface IUser extends Document {
     avatar?: string;
     branch?: string;
     semester?: string;
-    provider: 'local' | 'google' | 'github';
+    provider: 'local' | 'google' | 'github' | 'erp_sso';
     parentDetails?: {
         parentEmail?: string;
         parentPhone?: string;
@@ -68,10 +69,10 @@ export interface IUser extends Document {
         };
     };
     role: 'user' | 'admin' | 'teacher' | 'STUDENT' | 'TEACHER';
-    status: 'active' | 'inactive' | 'suspended';
+    status: 'active' | 'inactive' | 'suspended' | 'pending_erasure';
     tokenBalance: number;
     isPremium: boolean;
-    subscriptionTier: 'free' | 'day' | 'week' | 'monthly' | '3_month' | '6_month' | 'yearly';
+    subscriptionTier: 'free' | 'day' | 'week' | 'monthly' | '3_month' | '6_month' | 'yearly' | 'school_premium';
     subscriptionExpiresAt?: Date;
     lastTokenRefreshedAt: Date;
     adConsumptionCount: number;
@@ -103,6 +104,33 @@ export interface IUser extends Document {
         isp?: string;
     };
     deviceInfo?: string;
+    // ERP Integration fields
+    permanentBrtsId?: string;
+    erpTokens?: {
+        accessTokenEnc?: string;
+        refreshTokenEnc?: string;
+        expiresAt?: Date;
+        schoolId?: string;
+        brtsView?: string;
+        trackId?: string;
+        // P2 fields (Contract 13.4)
+        erpClassId?: string;
+        erpSectionId?: string;
+        erpTrackId?: string;
+        gradeNumber?: number;
+        sections?: Array<{ erpSectionId: string; erpTrackId: string; erpClassId: string }>;
+        studentId?: string;
+    };
+    languagePreference?: string;
+    linkedStudents?: Array<{ studentId: string; permanentBrtsId: string; erpSchoolId: string }>;
+    lastErpSyncAt?: Date;
+    consentState?: 'GIVEN' | 'WITHDRAWN';
+    consentVersion?: string;
+    consentGivenBy?: string;
+    dataHidden?: boolean;
+    dataHiddenBy?: string;
+    dataHiddenAt?: Date;
+    erasureRequestedAt?: Date;
     createdAt: Date;
 }
 
@@ -110,7 +138,7 @@ const UserSchema: Schema = new Schema({
     firstName: { type: String, required: true },
     lastName: { type: String, required: true },
     email: { type: String, required: true, unique: true, lowercase: true },
-    passwordHash: { type: String },
+    passwordHash: { type: String, select: false },
     dateOfBirth: { type: Date },
     age: { type: Number },
     grade: { type: Number },          // Class 6-12
@@ -128,11 +156,13 @@ const UserSchema: Schema = new Schema({
     rollNumber: { type: String, default: '' },
     enrollmentNo: { type: String, default: '' },
     isSchoolStudent: { type: Boolean, default: true },
+    // P0-9: Flag to identify old bulk-synced ERP users (disabled until ERP API integration)
+    isBulkSyncedFromErp: { type: Boolean, default: false, index: true },
     avatarUrl: { type: String, default: '' },
     avatar: { type: String, default: '' },
     branch: { type: String, default: '' },
     semester: { type: String, default: '' },
-    provider: { type: String, enum: ['local', 'google', 'github'], default: 'local' },
+    provider: { type: String, enum: ['local', 'google', 'github', 'erp_sso'], default: 'local' },
     auth_source: { type: String, default: 'Direct Email Registration' },
     parentDetails: {
         parentEmail: { type: String, lowercase: true, default: "" },
@@ -170,10 +200,10 @@ const UserSchema: Schema = new Schema({
         }
     },
     role: { type: String, enum: ['user', 'admin', 'teacher', 'student', 'TEACHER', 'STUDENT'], default: 'STUDENT' },
-    status: { type: String, enum: ['active', 'inactive', 'suspended'], default: 'active' },
+    status: { type: String, enum: ['active', 'inactive', 'suspended', 'pending_erasure'], default: 'active' },
     tokenBalance: { type: Number, default: 1000 }, // 1000 for new users as requested
     isPremium: { type: Boolean, default: false },
-    subscriptionTier: { type: String, enum: ['free', 'day', 'week', 'monthly', '3_month', '6_month', 'yearly'], default: 'free' },
+    subscriptionTier: { type: String, enum: ['free', 'day', 'week', 'monthly', '3_month', '6_month', 'yearly', 'school_premium'], default: 'free' },
     subscriptionExpiresAt: { type: Date },
     lastTokenRefreshedAt: { type: Date, default: Date.now },
     adConsumptionCount: { type: Number, default: 0 },
@@ -208,6 +238,43 @@ const UserSchema: Schema = new Schema({
         isp: { type: String, default: '' }
     },
     deviceInfo: { type: String, default: '' },
+    // P0-18: Per-user session version for forced logout / token invalidation
+    sessionVersion: { type: Number, default: 0 },
+    // ERP Integration fields
+    permanentBrtsId: { type: String, default: '', index: true },
+    erpTokens: {
+        accessTokenEnc: { type: String },
+        refreshTokenEnc: { type: String },
+        expiresAt: { type: Date },
+        schoolId: { type: String },
+        brtsView: { type: String },
+        trackId: { type: String },
+        // P2 fields (Contract 13.4)
+        erpClassId: { type: String },
+        erpSectionId: { type: String },
+        erpTrackId: { type: String },
+        gradeNumber: { type: Number },
+        sections: [{
+            erpSectionId: { type: String },
+            erpTrackId: { type: String },
+            erpClassId: { type: String }
+        }],
+        studentId: { type: String }
+    },
+    languagePreference: { type: String },
+    linkedStudents: [{
+        studentId: { type: String },
+        permanentBrtsId: { type: String },
+        erpSchoolId: { type: String }
+    }],
+    lastErpSyncAt: { type: Date },
+    consentState: { type: String, enum: ['GIVEN', 'WITHDRAWN'] },
+    consentVersion: { type: String },
+    consentGivenBy: { type: String },
+    dataHidden: { type: Boolean, default: false },
+    dataHiddenBy: { type: String },
+    dataHiddenAt: { type: Date },
+    erasureRequestedAt: { type: Date },
     createdAt: { type: Date, default: Date.now }
 });
 

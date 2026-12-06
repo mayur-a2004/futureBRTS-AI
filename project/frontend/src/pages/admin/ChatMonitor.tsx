@@ -14,8 +14,19 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useI18n } from '@/i18n';
 
 export default function ChatMonitor() {
+  const { t } = useI18n();
+  const [platformStats, setPlatformStats] = useState<any>(null);
+
+  useEffect(() => {
+    const token = localStorage.getItem('fbrts_token') || '';
+    fetch('/api/admin/platform-stats', { headers: { 'Authorization': `Bearer ${token}` } })
+      .then((r) => r.json())
+      .then((d) => { if (d?.success) setPlatformStats(d); })
+      .catch(() => setPlatformStats(null));
+  }, []);
     const [sessions, setSessions] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [selectedSession, setSelectedSession] = useState<any>(null);
@@ -67,13 +78,13 @@ export default function ChatMonitor() {
         <div className="space-y-8 animate-in fade-in duration-500">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div>
-                    <h1 className="text-3xl font-black text-white tracking-tighter">Neural Chat Monitor</h1>
-                    <p className="text-gray-400 mt-1 font-medium">Observe real-time neural exchanges and user intent patterns.</p>
+                    <h1 className="text-3xl font-black text-white tracking-tighter">{t('adm.neural.chat.monitor')}</h1>
+                    <p className="text-gray-400 mt-1 font-medium">{t('adm.observe.real.time.neural.exchanges.and.user.intent.patterns')}</p>
                 </div>
                 <div className="flex items-center gap-3">
                     <div className="px-4 py-2 bg-emerald-500/10 border border-emerald-500/20 rounded-xl flex items-center gap-2">
                         <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                        <span className="text-[10px] font-black text-emerald-400 uppercase tracking-widest">Live Surveillance</span>
+                        <span className="text-[10px] font-black text-emerald-400 uppercase tracking-widest">{t('adm.live.surveillance')}</span>
                     </div>
                 </div>
             </div>
@@ -92,7 +103,7 @@ export default function ChatMonitor() {
             {isLoading ? (
                 <div className="h-96 flex flex-col items-center justify-center gap-4">
                     <Loader2 className="animate-spin text-indigo-500" size={32} />
-                    <p className="text-gray-500 font-bold uppercase tracking-widest text-[10px]">Syncing with Neural Core...</p>
+                    <p className="text-gray-500 font-bold uppercase tracking-widest text-[10px]">{t('adm.syncing.with.neural.core')}</p>
                 </div>
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -190,14 +201,14 @@ export default function ChatMonitor() {
                                 <div className="flex items-center gap-8">
                                     <div className="flex items-center gap-2">
                                         <TrendingUp size={16} className="text-emerald-400" />
-                                        <span className="text-[10px] font-black text-gray-500 uppercase">Intent Score: 94%</span>
+                                        <span className="text-[10px] font-black text-gray-500 uppercase">{t('adm.intent.score')}: {platformStats?.intentScore == null ? '—' : `${platformStats.intentScore}%`}</span>
                                     </div>
                                     <div className="flex items-center gap-2">
                                         <Activity size={16} className="text-indigo-400" />
-                                        <span className="text-[10px] font-black text-gray-500 uppercase">Model: Groq-L3-70B</span>
+                                        <span className="text-[10px] font-black text-gray-500 uppercase">{t('adm.model.label')}: {platformStats?.model || '—'}</span>
                                     </div>
                                 </div>
-                                <p className="text-[10px] font-black text-gray-700 uppercase tracking-widest">End of Neural Stream</p>
+                                <p className="text-[10px] font-black text-gray-700 uppercase tracking-widest">{t('adm.end.of.neural.stream')}</p>
                             </div>
                         </motion.div>
                     </div>

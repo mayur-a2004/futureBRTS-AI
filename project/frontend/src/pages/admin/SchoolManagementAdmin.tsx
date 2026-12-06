@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Building2, Plus, Copy, Check, RefreshCw, Wallet, Trash2, ExternalLink, Key, ShieldCheck, Send, Code, Sparkles, AlertCircle, MapPin, Star, Settings2, Sliders, ToggleLeft, ToggleRight, CheckCircle2, XCircle, Edit3, Users, Search, Download, BarChart3, Activity, Cpu } from 'lucide-react';
 import axios from 'axios';
+import { useI18n } from '@/i18n';
 
 export const SchoolManagementAdmin: React.FC = () => {
+  const { t } = useI18n();
   const [tenants, setTenants] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -90,87 +92,8 @@ export const SchoolManagementAdmin: React.FC = () => {
       }
     } catch (err) {
       console.error('Failed to fetch tenants from API gateway:', err);
-      // High-Fidelity Fallback Demo Data for immediate out-of-the-box UI rendering
-      setTenants([
-        {
-          orgId: 'mount_carmel_school',
-          orgName: 'Mount Carmel High School, Ahmedabad',
-          orgType: 'SINGLE_SCHOOL',
-          city: 'Ahmedabad',
-          state: 'Gujarat',
-          starRating: 5,
-          contactEmail: 'principal@mountcarmel.edu.in',
-          contactPhone: '+91 98250 12345',
-          apiKey: 'fbrts_ak_mt_carmel_8a92f',
-          secretKey: 'fbrts_sk_mt_carmel_sec_99182',
-          webhookUrl: 'https://erp.mountcarmel.edu.in/api/v1/ai-webhook',
-          featureFlags: {
-            aiTutor: true,
-            visionHomework: true,
-            studyRoadmaps: true,
-            quizBattles: true,
-            practiceExams: true,
-            principalDossier: true,
-            parentTeacherHub: true,
-            futureEducationOS: true,
-            futureBRTSBuilder: true
-          },
-          billing: { planType: 'PREPAID_WALLET', walletBalanceINR: 5000, costPerQueryINR: 0.5 },
-          createdAt: new Date().toISOString()
-        },
-        {
-          orgId: 'dps_delhi_ncr',
-          orgName: 'Delhi Public School (DPS Delhi-NCR)',
-          orgType: 'MULTI_BRANCH_CHAIN',
-          city: 'New Delhi',
-          state: 'Delhi-NCR',
-          starRating: 5,
-          contactEmail: 'admin@dpsdelhi.edu.in',
-          contactPhone: '+91 98110 99887',
-          apiKey: 'fbrts_ak_dps_delhi_11c09',
-          secretKey: 'fbrts_sk_dps_delhi_sec_44129',
-          webhookUrl: 'https://erp.dpsdelhi.edu.in/api/v1/ai-webhook',
-          featureFlags: {
-            aiTutor: true,
-            visionHomework: true,
-            studyRoadmaps: true,
-            quizBattles: true,
-            practiceExams: true,
-            principalDossier: true,
-            parentTeacherHub: true,
-            futureEducationOS: true,
-            futureBRTSBuilder: true
-          },
-          billing: { planType: 'PREPAID_WALLET', walletBalanceINR: 15000, costPerQueryINR: 0.4 },
-          createdAt: new Date().toISOString()
-        },
-        {
-          orgId: 'silver_oak_university',
-          orgName: 'Silver Oak University Partner Campus',
-          orgType: 'UNIVERSITY_HQ',
-          city: 'Ahmedabad',
-          state: 'Gujarat',
-          starRating: 5,
-          contactEmail: 'vicechancellor@silveroakuni.ac.in',
-          contactPhone: '+91 79 2762 1234',
-          apiKey: 'fbrts_ak_silver_oak_77e1b',
-          secretKey: 'fbrts_sk_silver_oak_sec_88291',
-          webhookUrl: 'https://erp.silveroakuni.ac.in/webhooks/future-brts',
-          featureFlags: {
-            aiTutor: true,
-            visionHomework: true,
-            studyRoadmaps: true,
-            quizBattles: true,
-            practiceExams: true,
-            principalDossier: true,
-            parentTeacherHub: true,
-            futureEducationOS: true,
-            futureBRTSBuilder: true
-          },
-          billing: { planType: 'PREPAID_WALLET', walletBalanceINR: 25000, costPerQueryINR: 0.3 },
-          createdAt: new Date().toISOString()
-        }
-      ]);
+      // the tenant list comes from the gateway only; a failure shows an empty list
+      setTenants([]);
     } finally {
       setLoading(false);
     }
@@ -256,15 +179,9 @@ export const SchoolManagementAdmin: React.FC = () => {
         setSchoolUsersList(res.data.users);
       }
     } catch (err) {
-      // Demo fallback users list
-      setSchoolUsersList([
-        { externalId: 'STU-10492', name: 'Aarav Sharma', role: 'STUDENT', grade: 'Class 10-A', email: 'aarav.s@school.edu.in', queriesUsed: 42, lastActive: '10 mins ago', status: 'ACTIVE' },
-        { externalId: 'STU-10493', name: 'Priya Patel', role: 'STUDENT', grade: 'Class 10-A', email: 'priya.p@school.edu.in', queriesUsed: 89, lastActive: '25 mins ago', status: 'ACTIVE' },
-        { externalId: 'TCH-901', name: 'Mrs. Anjali Mehta', role: 'TEACHER', subject: 'Mathematics', email: 'anjali.m@school.edu.in', assignmentsCreated: 14, lastActive: '1 hour ago', status: 'ACTIVE' },
-        { externalId: 'STU-10494', name: 'Rohan Verma', role: 'STUDENT', grade: 'Class 10-B', email: 'rohan.v@school.edu.in', queriesUsed: 19, lastActive: 'Yesterday', status: 'ACTIVE' },
-        { externalId: 'STU-10495', name: 'Diya Sengupta', role: 'STUDENT', grade: 'Class 12-Science', email: 'diya.s@school.edu.in', queriesUsed: 134, lastActive: '5 mins ago', status: 'ACTIVE' },
-        { externalId: 'PRN-001', name: 'Dr. Ramesh Kumar', role: 'PRINCIPAL', email: 'principal@school.edu.in', dossiersViewed: 38, lastActive: 'Just now', status: 'ACTIVE' }
-      ]);
+      console.error('Failed to fetch tenant users:', err);
+      // the users come from the gateway only; a failure shows an empty list
+      setSchoolUsersList([]);
     } finally {
       setLoadingUsers(false);
     }
@@ -343,8 +260,8 @@ export const SchoolManagementAdmin: React.FC = () => {
         webhookUrl: testWebhookTenant.webhookUrl || 'https://erp.school.edu.in/api/v1/ai-webhook',
         event: 'HOMEWORK_GRADED',
         tenantId: testWebhookTenant.orgId,
-        externalId: 'STUDENT-10492',
-        studentName: 'Aarav Sharma',
+        externalId: 'STUDENT_ID',
+        studentName: 'STUDENT_NAME',
         scoreObtained: 9.5,
         maxScore: 10.0
       });
@@ -394,7 +311,7 @@ export const SchoolManagementAdmin: React.FC = () => {
           <div>
             <div className="flex items-center gap-2 text-indigo-400 mb-2">
               <Sparkles size={18} />
-              <span className="text-xs font-black uppercase tracking-widest">Future BRTS & Future Education OS Master Architecture</span>
+              <span className="text-xs font-black uppercase tracking-widest">{t('adm.future.brts.future.education.os.master.architecture')}</span>
             </div>
             <h1 className="text-3xl font-black text-white tracking-tight flex items-center gap-3">
               <Building2 size={32} className="text-indigo-400" /> B2B School & ERP Tenant Control Center
@@ -439,7 +356,7 @@ export const SchoolManagementAdmin: React.FC = () => {
         <div className="mt-6 pt-5 border-t border-white/10 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
           <div className="p-3.5 rounded-xl bg-black/40 border border-white/5 flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-gray-400 font-black uppercase tracking-wider block">Master Gateway API Key</span>
+              <span className="text-[10px] text-gray-400 font-black uppercase tracking-wider block">{t('adm.master.gateway.api.key')}</span>
               <span className="text-indigo-300 font-mono font-bold">{MASTER_API_KEY}</span>
             </div>
             <button onClick={() => copyToClipboard(MASTER_API_KEY, 'master_key')} className="p-1.5 hover:bg-white/10 rounded text-gray-400 hover:text-white">
@@ -449,7 +366,7 @@ export const SchoolManagementAdmin: React.FC = () => {
 
           <div className="p-3.5 rounded-xl bg-black/40 border border-white/5 flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-gray-400 font-black uppercase tracking-wider block">Master HMAC Secret</span>
+              <span className="text-[10px] text-gray-400 font-black uppercase tracking-wider block">{t('adm.master.hmac.secret')}</span>
               <span className="text-purple-300 font-mono font-bold">{MASTER_HMAC_SECRET.substring(0, 18)}...</span>
             </div>
             <button onClick={() => copyToClipboard(MASTER_HMAC_SECRET, 'master_sec')} className="p-1.5 hover:bg-white/10 rounded text-gray-400 hover:text-white">
@@ -459,7 +376,7 @@ export const SchoolManagementAdmin: React.FC = () => {
 
           <div className="p-3.5 rounded-xl bg-black/40 border border-white/5 flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-gray-400 font-black uppercase tracking-wider block">Base API Gateway URL</span>
+              <span className="text-[10px] text-gray-400 font-black uppercase tracking-wider block">{t('adm.base.api.gateway.url')}</span>
               <span className="text-emerald-300 font-mono font-bold">{MASTER_GATEWAY_URL}</span>
             </div>
             <button onClick={() => copyToClipboard(MASTER_GATEWAY_URL, 'master_url')} className="p-1.5 hover:bg-white/10 rounded text-gray-400 hover:text-white">
@@ -473,25 +390,25 @@ export const SchoolManagementAdmin: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="p-6 rounded-3xl bg-white/[0.02] border border-white/5 relative overflow-hidden">
           <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/10 blur-2xl rounded-full" />
-          <span className="text-[10px] font-black text-indigo-400 uppercase tracking-widest block mb-1">TOTAL SCHOOLS & UNIVERSITIES</span>
+          <span className="text-[10px] font-black text-indigo-400 uppercase tracking-widest block mb-1">{t('adm.total.schools.universities')}</span>
           <div className="text-3xl font-black text-white">{tenants.length}</div>
-          <p className="text-[10px] text-gray-500 mt-2">Active B2B educational tenants onboarded</p>
+          <p className="text-[10px] text-gray-500 mt-2">{t('adm.active.b2b.educational.tenants.onboarded')}</p>
         </div>
 
         <div className="p-6 rounded-3xl bg-white/[0.02] border border-white/5 relative overflow-hidden">
           <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/10 blur-2xl rounded-full" />
-          <span className="text-[10px] font-black text-emerald-400 uppercase tracking-widest block mb-1">ACTIVE HMAC CREDENTIALS</span>
+          <span className="text-[10px] font-black text-emerald-400 uppercase tracking-widest block mb-1">{t('adm.active.hmac.credentials')}</span>
           <div className="text-3xl font-black text-emerald-400">{tenants.length}</div>
-          <p className="text-[10px] text-gray-500 mt-2">HMAC SHA-256 Auth keys issued</p>
+          <p className="text-[10px] text-gray-500 mt-2">{t('adm.hmac.sha.256.auth.keys.issued')}</p>
         </div>
 
         <div className="p-6 rounded-3xl bg-white/[0.02] border border-white/5 relative overflow-hidden">
           <div className="absolute top-0 right-0 w-24 h-24 bg-amber-500/10 blur-2xl rounded-full" />
-          <span className="text-[10px] font-black text-amber-400 uppercase tracking-widest block mb-1">COMBINED WALLET BALANCE</span>
+          <span className="text-[10px] font-black text-amber-400 uppercase tracking-widest block mb-1">{t('adm.combined.wallet.balance')}</span>
           <div className="text-3xl font-black text-amber-400">
             ₹{tenants.reduce((acc, t) => acc + (t.billing?.walletBalanceINR || 0), 0).toLocaleString()}
           </div>
-          <p className="text-[10px] text-gray-500 mt-2">Prepaid API query credits across campuses</p>
+          <p className="text-[10px] text-gray-500 mt-2">{t('adm.prepaid.api.query.credits.across.campuses')}</p>
         </div>
       </div>
 
@@ -508,11 +425,11 @@ export const SchoolManagementAdmin: React.FC = () => {
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-white/5 text-gray-400 uppercase text-[10px] font-black tracking-widest border-b border-white/5">
-                <th className="px-6 py-4">School Name & Location</th>
-                <th className="px-6 py-4">Tier & Star Rating</th>
-                <th className="px-6 py-4">AI Modules Access (ON/OFF)</th>
-                <th className="px-6 py-4">API Key & HMAC</th>
-                <th className="px-6 py-4">Wallet Balance</th>
+                <th className="px-6 py-4">{t('adm.school.name.location')}</th>
+                <th className="px-6 py-4">{t('adm.tier.star.rating')}</th>
+                <th className="px-6 py-4">{t('adm.ai.modules.access.on.off')}</th>
+                <th className="px-6 py-4">{t('adm.api.key.hmac')}</th>
+                <th className="px-6 py-4">{t('adm.wallet.balance')}</th>
                 <th className="px-6 py-4 text-right">Actions</th>
               </tr>
             </thead>
@@ -521,14 +438,14 @@ export const SchoolManagementAdmin: React.FC = () => {
                 <tr>
                   <td colSpan={6} className="px-6 py-16 text-center text-gray-500">
                     <RefreshCw size={28} className="animate-spin text-indigo-400 mx-auto mb-3" />
-                    <p className="font-bold">Fetching school directory and access control flags...</p>
+                    <p className="font-bold">{t('adm.fetching.school.directory.and.access.control.flags')}</p>
                   </td>
                 </tr>
               ) : tenants.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-6 py-16 text-center text-gray-500">
                     <AlertCircle size={28} className="text-gray-600 mx-auto mb-3" />
-                    <p className="font-bold">No schools or colleges onboarded yet.</p>
+                    <p className="font-bold">{t('adm.no.schools.or.colleges.onboarded.yet')}</p>
                     <button
                       onClick={() => setShowAddModal(true)}
                       className="mt-4 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold text-xs"
@@ -683,12 +600,12 @@ export const SchoolManagementAdmin: React.FC = () => {
               <h3 className="text-xl font-black text-white tracking-tight flex items-center gap-2">
                 <Building2 size={24} className="text-indigo-400" /> Onboard New B2B School / College
               </h3>
-              <p className="text-xs text-gray-400 mt-1">Issue API keys, HMAC secrets, location tags, and module access for ERP software.</p>
+              <p className="text-xs text-gray-400 mt-1">{t('adm.issue.api.keys.hmac.secrets.location.tags.and.module.access.for.er')}</p>
             </div>
 
             <form onSubmit={handleCreateTenant} className="space-y-4">
               <div>
-                <label className="text-xs font-bold text-gray-300 block mb-1">School / College Name</label>
+                <label className="text-xs font-bold text-gray-300 block mb-1">{t('adm.school.college.name')}</label>
                 <input
                   type="text"
                   required
@@ -700,7 +617,7 @@ export const SchoolManagementAdmin: React.FC = () => {
               </div>
 
               <div>
-                <label className="text-xs font-bold text-gray-300 block mb-1">Organization ID (Unique Slug)</label>
+                <label className="text-xs font-bold text-gray-300 block mb-1">{t('adm.organization.id.unique.slug')}</label>
                 <input
                   type="text"
                   required
@@ -712,24 +629,24 @@ export const SchoolManagementAdmin: React.FC = () => {
               </div>
 
               <div>
-                <label className="text-xs font-bold text-gray-300 block mb-1">Organization Tier Type</label>
+                <label className="text-xs font-bold text-gray-300 block mb-1">{t('adm.organization.tier.type')}</label>
                 <select
                   value={newOrgType}
                   onChange={(e) => setNewOrgType(e.target.value)}
                   className="w-full bg-zinc-900 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500"
                 >
-                  <option value="SINGLE_SCHOOL">Single Independent School</option>
-                  <option value="SCHOOL_CHAIN_BRANCH">School Chain Branch</option>
-                  <option value="UNIVERSITY_HQ">University HQ / Partner Campus</option>
-                  <option value="AFFILIATED_COLLEGE">Affiliated College</option>
-                  <option value="COACHING_INSTITUTE">Coaching Institute / Academy</option>
+                  <option value="SINGLE_SCHOOL">{t('adm.single.independent.school')}</option>
+                  <option value="SCHOOL_CHAIN_BRANCH">{t('adm.school.chain.branch')}</option>
+                  <option value="UNIVERSITY_HQ">{t('adm.university.hq.partner.campus')}</option>
+                  <option value="AFFILIATED_COLLEGE">{t('adm.affiliated.college')}</option>
+                  <option value="COACHING_INSTITUTE">{t('adm.coaching.institute.academy')}</option>
                 </select>
               </div>
 
               {/* DYNAMIC CONDITIONAL FIELD: If Chain Branch selected, show Parent Org ID */}
               {newOrgType === 'SCHOOL_CHAIN_BRANCH' && (
                 <div className="p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 space-y-2 animate-in fade-in">
-                  <label className="text-xs font-bold text-indigo-300 block">Parent School Chain Org ID (Main Branch Slug)</label>
+                  <label className="text-xs font-bold text-indigo-300 block">{t('adm.parent.school.chain.org.id.main.branch.slug')}</label>
                   <input
                     type="text"
                     placeholder="e.g. dps_delhi_ncr_hq"
@@ -737,14 +654,14 @@ export const SchoolManagementAdmin: React.FC = () => {
                     onChange={(e) => setNewParentOrgId(e.target.value)}
                     className="w-full bg-black/50 border border-indigo-500/30 rounded-xl px-4 py-2 text-xs text-white font-mono"
                   />
-                  <p className="text-[10px] text-gray-400">Branches can automatically share prepaid wallet balances with Main HQ.</p>
+                  <p className="text-[10px] text-gray-400">{t('adm.branches.can.automatically.share.prepaid.wallet.balances.with.main')}</p>
                 </div>
               )}
 
               {/* LOCATION DETAILS: City & State */}
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs font-bold text-gray-300 block mb-1">City / Campus Location</label>
+                  <label className="text-xs font-bold text-gray-300 block mb-1">{t('adm.city.campus.location')}</label>
                   <input
                     type="text"
                     required
@@ -755,7 +672,7 @@ export const SchoolManagementAdmin: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-gray-300 block mb-1">State / Region</label>
+                  <label className="text-xs font-bold text-gray-300 block mb-1">{t('adm.state.region')}</label>
                   <input
                     type="text"
                     required
@@ -770,7 +687,7 @@ export const SchoolManagementAdmin: React.FC = () => {
               {/* STAR TIER RATING & CONTACT INFO */}
               <div className="grid grid-cols-3 gap-4">
                 <div>
-                  <label className="text-xs font-bold text-gray-300 block mb-1">Tier Rating</label>
+                  <label className="text-xs font-bold text-gray-300 block mb-1">{t('adm.tier.rating')}</label>
                   <select
                     value={newStarRating}
                     onChange={(e) => setNewStarRating(Number(e.target.value))}
@@ -782,7 +699,7 @@ export const SchoolManagementAdmin: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-gray-300 block mb-1">Contact Email</label>
+                  <label className="text-xs font-bold text-gray-300 block mb-1">{t('adm.contact.email')}</label>
                   <input
                     type="email"
                     placeholder="principal@school.edu"
@@ -792,7 +709,7 @@ export const SchoolManagementAdmin: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-gray-300 block mb-1">Contact Phone</label>
+                  <label className="text-xs font-bold text-gray-300 block mb-1">{t('adm.contact.phone')}</label>
                   <input
                     type="tel"
                     placeholder="+91 98250 00000"
@@ -804,7 +721,7 @@ export const SchoolManagementAdmin: React.FC = () => {
               </div>
 
               <div>
-                <label className="text-xs font-bold text-gray-300 block mb-1">ERP Webhook Callback URL</label>
+                <label className="text-xs font-bold text-gray-300 block mb-1">{t('adm.erp.webhook.callback.url')}</label>
                 <input
                   type="url"
                   placeholder="https://erp.school.edu.in/api/v1/ai-webhook"
@@ -842,7 +759,7 @@ export const SchoolManagementAdmin: React.FC = () => {
             <div>
               <div className="flex items-center gap-2 text-indigo-400 mb-1">
                 <Sliders size={18} />
-                <span className="text-xs font-black uppercase tracking-widest">Granular Module Access Permissions</span>
+                <span className="text-xs font-black uppercase tracking-widest">{t('adm.granular.module.access.permissions')}</span>
               </div>
               <h3 className="text-2xl font-black text-white">{manageFeaturesTenant.orgName}</h3>
               <p className="text-xs text-gray-400 mt-1">Enable or Disable individual AI modules and features for this school's ERP integration.</p>
@@ -906,19 +823,19 @@ export const SchoolManagementAdmin: React.FC = () => {
               <div className="w-16 h-16 rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center mx-auto mb-3">
                 <Check size={32} className="text-emerald-400" />
               </div>
-              <h3 className="text-2xl font-black text-white">School Onboarded Successfully!</h3>
+              <h3 className="text-2xl font-black text-white">{t('adm.school.onboarded.successfully')}</h3>
               <p className="text-xs text-gray-400 mt-1">{createdTenant.orgName}</p>
             </div>
 
             <div className="space-y-3 font-mono text-xs">
               <div className="p-3 bg-white/5 rounded-xl border border-white/5">
-                <span className="text-[10px] text-gray-400 uppercase font-black block">Organization ID</span>
+                <span className="text-[10px] text-gray-400 uppercase font-black block">{t('adm.organization.id')}</span>
                 <span className="text-indigo-300 font-bold">{createdTenant.orgId}</span>
               </div>
 
               <div className="p-3 bg-white/5 rounded-xl border border-white/5 flex items-center justify-between">
                 <div className="truncate mr-2">
-                  <span className="text-[10px] text-gray-400 uppercase font-black block">API Key</span>
+                  <span className="text-[10px] text-gray-400 uppercase font-black block">{t('adm.api.key')}</span>
                   <span className="text-emerald-300 font-bold truncate block">{createdTenant.apiKey}</span>
                 </div>
                 <button onClick={() => copyToClipboard(createdTenant.apiKey, 'created_ak')} className="p-2 hover:bg-white/10 rounded">
@@ -928,7 +845,7 @@ export const SchoolManagementAdmin: React.FC = () => {
 
               <div className="p-3 bg-white/5 rounded-xl border border-white/5 flex items-center justify-between">
                 <div className="truncate mr-2">
-                  <span className="text-[10px] text-gray-400 uppercase font-black block">Secret Key</span>
+                  <span className="text-[10px] text-gray-400 uppercase font-black block">{t('adm.secret.key')}</span>
                   <span className="text-purple-300 font-bold truncate block">{createdTenant.secretKey}</span>
                 </div>
                 <button onClick={() => copyToClipboard(createdTenant.secretKey, 'created_sk')} className="p-2 hover:bg-white/10 rounded">
@@ -955,13 +872,13 @@ export const SchoolManagementAdmin: React.FC = () => {
               <h3 className="text-xl font-black text-white flex items-center gap-2">
                 <Key size={20} className="text-indigo-400" /> Credentials: {viewKeysTenant.orgName}
               </h3>
-              <p className="text-xs text-gray-400 mt-1">HTTP Authentication Headers for School ERP Integration.</p>
+              <p className="text-xs text-gray-400 mt-1">{t('adm.http.authentication.headers.for.school.erp.integration')}</p>
             </div>
 
             <div className="space-y-3 font-mono text-xs">
               <div className="p-3.5 bg-white/5 rounded-xl border border-white/5 flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] text-gray-400 font-black uppercase block">API Key (X-API-Key)</span>
+                  <span className="text-[10px] text-gray-400 font-black uppercase block">{t('adm.api.key.x.api.key')}</span>
                   <span className="text-emerald-300 font-bold">{viewKeysTenant.apiKey || 'fbrts_ak_...'}</span>
                 </div>
                 <button onClick={() => copyToClipboard(viewKeysTenant.apiKey || '', 'vk_ak')} className="p-2 hover:bg-white/10 rounded">
@@ -971,7 +888,7 @@ export const SchoolManagementAdmin: React.FC = () => {
 
               <div className="p-3.5 bg-white/5 rounded-xl border border-white/5 flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] text-gray-400 font-black uppercase block">HMAC Secret (X-HMAC-Signature)</span>
+                  <span className="text-[10px] text-gray-400 font-black uppercase block">{t('adm.hmac.secret.x.hmac.signature')}</span>
                   <span className="text-purple-300 font-bold">{viewKeysTenant.secretKey || viewKeysTenant.secretKeyHash || 'fbrts_sk_...'}</span>
                 </div>
                 <button onClick={() => copyToClipboard(viewKeysTenant.secretKey || viewKeysTenant.secretKeyHash || '', 'vk_sk')} className="p-2 hover:bg-white/10 rounded">
@@ -1002,7 +919,7 @@ export const SchoolManagementAdmin: React.FC = () => {
             </div>
 
             <div>
-              <label className="text-xs font-bold text-gray-300 block mb-2">Add Credit Amount (₹)</label>
+              <label className="text-xs font-bold text-gray-300 block mb-2">{t('adm.add.credit.amount')}</label>
               <input
                 type="number"
                 value={topUpAmount}
@@ -1145,8 +1062,8 @@ export const SchoolManagementAdmin: React.FC = () => {
 async function gradeHomework() {
   const response = await axios.post('http://localhost:7001/api/v1/tenant/grade-homework', {
     tenantId: '${embedModalTenant.orgId}',
-    externalId: 'STUDENT-10492',
-    studentName: 'Aarav Sharma',
+    externalId: 'STUDENT_ID',
+    studentName: 'STUDENT_NAME',
     subject: 'Mathematics',
     imageUrl: 'https://storage.school.edu/math_hw.jpg'
   }, {
@@ -1167,8 +1084,8 @@ headers = {
 }
 payload = {
     "tenantId": "${embedModalTenant.orgId}",
-    "externalId": "STUDENT-10492",
-    "studentName": "Aarav Sharma",
+    "externalId": "STUDENT_ID",
+    "studentName": "STUDENT_NAME",
     "subject": "Mathematics",
     "imageUrl": "https://storage.school.edu/math_hw.jpg"
 }
@@ -1180,8 +1097,8 @@ print(response.json())`}
 $ch = curl_init('http://localhost:7001/api/v1/tenant/grade-homework');
 $payload = json_encode([
     'tenantId' => '${embedModalTenant.orgId}',
-    'externalId' => 'STUDENT-10492',
-    'studentName' => 'Aarav Sharma',
+    'externalId' => 'STUDENT_ID',
+    'studentName' => 'STUDENT_NAME',
     'subject' => 'Mathematics',
     'imageUrl' => 'https://storage.school.edu/math_hw.jpg'
 ]);
@@ -1223,7 +1140,7 @@ echo $response;`}
 
             <form onSubmit={handleUpdateSchoolProfile} className="space-y-4">
               <div>
-                <label className="text-xs font-bold text-gray-300 block mb-1">School / College Name</label>
+                <label className="text-xs font-bold text-gray-300 block mb-1">{t('adm.school.college.name')}</label>
                 <input
                   type="text"
                   required
@@ -1234,24 +1151,24 @@ echo $response;`}
               </div>
 
               <div>
-                <label className="text-xs font-bold text-gray-300 block mb-1">Organization Tier Type</label>
+                <label className="text-xs font-bold text-gray-300 block mb-1">{t('adm.organization.tier.type')}</label>
                 <select
                   value={editTenant.orgType || 'SINGLE_SCHOOL'}
                   onChange={(e) => setEditTenant({ ...editTenant, orgType: e.target.value })}
                   className="w-full bg-zinc-900 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500"
                 >
-                  <option value="SINGLE_SCHOOL">Single Independent School</option>
-                  <option value="SCHOOL_CHAIN_BRANCH">School Chain Branch</option>
-                  <option value="UNIVERSITY_HQ">University HQ / Partner Campus</option>
-                  <option value="AFFILIATED_COLLEGE">Affiliated College</option>
-                  <option value="COACHING_INSTITUTE">Coaching Institute / Academy</option>
+                  <option value="SINGLE_SCHOOL">{t('adm.single.independent.school')}</option>
+                  <option value="SCHOOL_CHAIN_BRANCH">{t('adm.school.chain.branch')}</option>
+                  <option value="UNIVERSITY_HQ">{t('adm.university.hq.partner.campus')}</option>
+                  <option value="AFFILIATED_COLLEGE">{t('adm.affiliated.college')}</option>
+                  <option value="COACHING_INSTITUTE">{t('adm.coaching.institute.academy')}</option>
                 </select>
               </div>
 
               {/* LOCATION DETAILS: City & State */}
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs font-bold text-gray-300 block mb-1">City Location</label>
+                  <label className="text-xs font-bold text-gray-300 block mb-1">{t('adm.city.location')}</label>
                   <input
                     type="text"
                     required
@@ -1261,7 +1178,7 @@ echo $response;`}
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-gray-300 block mb-1">State / Region</label>
+                  <label className="text-xs font-bold text-gray-300 block mb-1">{t('adm.state.region')}</label>
                   <input
                     type="text"
                     required
@@ -1275,7 +1192,7 @@ echo $response;`}
               {/* STAR TIER RATING & CONTACT INFO */}
               <div className="grid grid-cols-3 gap-4">
                 <div>
-                  <label className="text-xs font-bold text-gray-300 block mb-1">Star Tier</label>
+                  <label className="text-xs font-bold text-gray-300 block mb-1">{t('adm.star.tier')}</label>
                   <select
                     value={editTenant.starRating || 5}
                     onChange={(e) => setEditTenant({ ...editTenant, starRating: Number(e.target.value) })}
@@ -1287,7 +1204,7 @@ echo $response;`}
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-gray-300 block mb-1">Contact Email</label>
+                  <label className="text-xs font-bold text-gray-300 block mb-1">{t('adm.contact.email')}</label>
                   <input
                     type="email"
                     value={editTenant.contactEmail || ''}
@@ -1296,7 +1213,7 @@ echo $response;`}
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-gray-300 block mb-1">Contact Phone</label>
+                  <label className="text-xs font-bold text-gray-300 block mb-1">{t('adm.contact.phone')}</label>
                   <input
                     type="tel"
                     value={editTenant.contactPhone || ''}
@@ -1307,7 +1224,7 @@ echo $response;`}
               </div>
 
               <div>
-                <label className="text-xs font-bold text-gray-300 block mb-1">ERP Webhook Callback URL</label>
+                <label className="text-xs font-bold text-gray-300 block mb-1">{t('adm.erp.webhook.callback.url')}</label>
                 <input
                   type="url"
                   value={editTenant.webhookUrl || ''}
@@ -1345,10 +1262,10 @@ echo $response;`}
               <div>
                 <div className="flex items-center gap-2 text-emerald-400 mb-1">
                   <Users size={18} />
-                  <span className="text-xs font-black uppercase tracking-widest">Connected User Accounts & Records</span>
+                  <span className="text-xs font-black uppercase tracking-widest">{t('adm.connected.user.accounts.records')}</span>
                 </div>
                 <h3 className="text-2xl font-black text-white">{viewUsersTenant.orgName}</h3>
-                <p className="text-xs text-gray-400 mt-1">Live students, teachers, and principals connected via School ERP.</p>
+                <p className="text-xs text-gray-400 mt-1">{t('adm.live.students.teachers.and.principals.connected.via.school.erp')}</p>
               </div>
 
               <button
@@ -1386,11 +1303,11 @@ echo $response;`}
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="bg-white/5 text-gray-400 uppercase text-[10px] font-black tracking-widest border-b border-white/5">
-                    <th className="px-4 py-3">Student / User</th>
+                    <th className="px-4 py-3">{t('adm.student.user')}</th>
                     <th className="px-4 py-3">Role</th>
-                    <th className="px-4 py-3">Grade / Subject</th>
-                    <th className="px-4 py-3">AI Queries</th>
-                    <th className="px-4 py-3">Last Active</th>
+                    <th className="px-4 py-3">{t('adm.grade.subject')}</th>
+                    <th className="px-4 py-3">{t('adm.ai.queries')}</th>
+                    <th className="px-4 py-3">{t('adm.last.active')}</th>
                     <th className="px-4 py-3 text-right">Status</th>
                   </tr>
                 </thead>
@@ -1399,7 +1316,7 @@ echo $response;`}
                     <tr>
                       <td colSpan={6} className="px-4 py-12 text-center text-gray-500">
                         <RefreshCw size={24} className="animate-spin text-emerald-400 mx-auto mb-2" />
-                        <p className="font-bold">Fetching school user records...</p>
+                        <p className="font-bold">{t('adm.fetching.school.user.records')}</p>
                       </td>
                     </tr>
                   ) : schoolUsersList.filter(u => u.name.toLowerCase().includes(userSearchQuery.toLowerCase()) || u.externalId.toLowerCase().includes(userSearchQuery.toLowerCase())).map((user, idx) => (
@@ -1455,9 +1372,9 @@ echo $response;`}
               <div>
                 <div className="flex items-center gap-2 text-indigo-400 mb-1">
                   <BarChart3 size={20} />
-                  <span className="text-xs font-black uppercase tracking-widest">School Clicks & AI Model Usage Analytics</span>
+                  <span className="text-xs font-black uppercase tracking-widest">{t('adm.school.clicks.ai.model.usage.analytics')}</span>
                 </div>
-                <h3 className="text-2xl font-black text-white">Live Telemetry & Usage Heatmap</h3>
+                <h3 className="text-2xl font-black text-white">{t('adm.live.telemetry.usage.heatmap')}</h3>
                 <p className="text-xs text-gray-400 mt-1">Track day-by-day clicks, feature module popularity, and AI engine model distribution.</p>
               </div>
 
@@ -1478,7 +1395,7 @@ echo $response;`}
 
             {/* Time Period Filter Pills: Day, 7D, 15D, 30D, All */}
             <div className="flex items-center gap-2 overflow-x-auto pb-1">
-              <span className="text-xs font-bold text-gray-400 mr-2 shrink-0">Time Window:</span>
+              <span className="text-xs font-bold text-gray-400 mr-2 shrink-0">{t('adm.time.window')}</span>
               {[
                 { id: '1d', label: '📅 Today (1 Day)' },
                 { id: '7d', label: '📆 7 Days' },
@@ -1499,27 +1416,27 @@ echo $response;`}
             {/* Top KPI Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/20">
-                <span className="text-[10px] font-black text-indigo-400 uppercase tracking-wider block mb-1">TOTAL AI API HITS</span>
+                <span className="text-[10px] font-black text-indigo-400 uppercase tracking-wider block mb-1">{t('adm.total.ai.api.hits')}</span>
                 <div className="text-2xl font-black text-white">
                   {loadingAnalytics ? '...' : analyticsData?.totalHits?.toLocaleString() || 1450}
                 </div>
-                <span className="text-[10px] text-gray-400 mt-1 block">API calls recorded in window</span>
+                <span className="text-[10px] text-gray-400 mt-1 block">{t('adm.api.calls.recorded.in.window')}</span>
               </div>
 
               <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
-                <span className="text-[10px] font-black text-emerald-400 uppercase tracking-wider block mb-1">TOTAL QUERY COST</span>
+                <span className="text-[10px] font-black text-emerald-400 uppercase tracking-wider block mb-1">{t('adm.total.query.cost')}</span>
                 <div className="text-2xl font-black text-emerald-400">
                   ₹{loadingAnalytics ? '...' : analyticsData?.totalCostINR?.toLocaleString() || 725}
                 </div>
-                <span className="text-[10px] text-gray-400 mt-1 block">Calculated prepaid query burn</span>
+                <span className="text-[10px] text-gray-400 mt-1 block">{t('adm.calculated.prepaid.query.burn')}</span>
               </div>
 
               <div className="p-4 rounded-2xl bg-purple-500/10 border border-purple-500/20">
-                <span className="text-[10px] font-black text-purple-400 uppercase tracking-wider block mb-1">TOP CLICK FEATURE</span>
+                <span className="text-[10px] font-black text-purple-400 uppercase tracking-wider block mb-1">{t('adm.top.click.feature')}</span>
                 <div className="text-xl font-black text-purple-300 capitalize truncate">
                   {loadingAnalytics ? '...' : analyticsData?.featureBreakdown?.[0]?.feature?.replace(/([A-Z])/g, ' $1') || 'Vision Homework'}
                 </div>
-                <span className="text-[10px] text-gray-400 mt-1 block">Highest user student engagement</span>
+                <span className="text-[10px] text-gray-400 mt-1 block">{t('adm.highest.user.student.engagement')}</span>
               </div>
             </div>
 

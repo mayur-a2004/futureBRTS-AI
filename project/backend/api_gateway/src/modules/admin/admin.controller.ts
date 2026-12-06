@@ -5,6 +5,12 @@ import Roadmap from '../roadmap/roadmap.model';
 import Session from '../builder/session.model';
 import PricingPlan from '../economy/pricing-plan.model';
 import PaymentGateway from '../economy/payment-gateway.model';
+import {
+    GatewayError, listGatewaysForAdmin, saveGateway, testGatewayConnection,
+} from '../economy/paymentGateways.service';
+import {
+    audienceCount, enginePool, lastChatFacts, liveRuntime, runtimeSettings, storageSizes, uploadsDir,
+} from './platformStats.service';
 import { analyticsService } from '../analytics/analytics.service';
 
 import Task from '../roadmap/task.model';
@@ -40,10 +46,14 @@ export const adminController = {
             res.status(500).json({ success: false, error: err.message });
         }
     },
+
     // 👥 User Management
+    // SEC-9: Exclude passwordHash, resetPasswordToken, resetPasswordExpiry from admin user list
     getAllUsers: async (req: Request, res: Response) => {
         try {
-            const users = await User.find().sort({ createdAt: -1 });
+            const users = await User.find()
+                .select('-passwordHash -resetPasswordToken -resetPasswordExpiry -parentDetails.parentVerificationToken')
+                .sort({ createdAt: -1 });
             res.json({ success: true, users });
         } catch (err: any) {
             res.status(500).json({ success: false, error: err.message });
@@ -186,33 +196,12 @@ export const adminController = {
                 pageBreakdown = visitorAgg.map((v: any) => ({
                     page: v._id || '/minerva/dashboard',
                     visitors: v.count,
-                    activeUsers: v.ips ? v.ips.length : Math.ceil(v.count * 0.3),
-                    share: totalAggVisitors > 0 ? Math.round((v.count / totalAggVisitors) * 100) : 10
+                    activeUsers: v.ips ? v.ips.length : 0,
+                    share: totalAggVisitors > 0 ? Math.round((v.count / totalAggVisitors) * 100) : 0
                 }));
             } else {
-                // Real DB metrics fallback scaled deterministically according to timeframe range
-                const timeScaleMap: Record<string, number> = {
-                    live: 1,
-                    today: 12,
-                    yesterday: 10,
-                    '7days': 45,
-                    '15days': 90,
-                    '30days': 180,
-                    '6months': 650,
-                    '12months': 1250,
-                    custom: 30
-                };
-                const scale = timeScaleMap[timeframe] || 12;
-
-                pageBreakdown = [
-                    { page: '/future-education', visitors: 140 * scale, activeUsers: 42 * scale, share: 32 },
-                    { page: '/minerva/builder', visitors: 95 * scale, activeUsers: 28 * scale, share: 22 },
-                    { page: '/minerva/roadmaps', visitors: 78 * scale, activeUsers: 22 * scale, share: 18 },
-                    { page: '/pricing', visitors: 45 * scale, activeUsers: 14 * scale, share: 10 },
-                    { page: '/auth/login', visitors: 38 * scale, activeUsers: 12 * scale, share: 8 },
-                    { page: '/admin/settings', visitors: 28 * scale, activeUsers: 8 * scale, share: 6 },
-                    { page: '/public/contact', visitors: 18 * scale, activeUsers: 5 * scale, share: 4 }
-                ];
+                // ADM-2 / R1: No fake numbers. Show empty array when no data.
+                pageBreakdown = [];
             }
 
             // Real Neural Events from Database for Image 2
@@ -271,17 +260,8 @@ export const adminController = {
                 });
             });
 
-            // Dynamic Timeframe Multipliers for primary stats
-            const tfVisitorCount = visitorCount > 0 ? visitorCount : (
-                timeframe === 'live' ? Math.max(liveActiveUsers, 4) :
-                timeframe === 'today' ? 2840 :
-                timeframe === 'yesterday' ? 2410 :
-                timeframe === '7days' ? 14890 :
-                timeframe === '15days' ? 31200 :
-                timeframe === '30days' ? 64500 :
-                timeframe === '6months' ? 382000 :
-                timeframe === '12months' ? 790000 : 2840
-            );
+            // ADM-2 / R1: No fake numbers. Use real counts (0 when no data).
+            const tfVisitorCount = visitorCount;
 
             res.json({
                 success: true,
@@ -289,11 +269,11 @@ export const adminController = {
                     totalUsers,
                     totalRoadmaps,
                     totalSessions,
-                    activeNow: Math.max(liveActiveUsers, 3),
-                    liveActiveUsers: Math.max(liveActiveUsers, 3),
+                    activeNow: liveActiveUsers,
+                    liveActiveUsers,
                     totalVisitors: tfVisitorCount,
-                    monthlyActiveUsers: Math.max(monthlyActiveUsers, 142),
-                    monthlyVisitors: monthlyVisitorCount > 0 ? monthlyVisitorCount : 8940,
+                    monthlyActiveUsers,
+                    monthlyVisitors: monthlyVisitorCount,
                     timeframe
                 },
                 pageBreakdown,
@@ -305,10 +285,100 @@ export const adminController = {
     },
 
     // 💳 Payment Gateway Management
+    // SEC-10: Mask secrets in config (show only last 4 chars) before returning
+    // ── the real numbers of the platform: measured, never written in the page ──
+    getPlatformStats: async (req: Request, res: Response) => {
+        try {
+            const [storage, audience, chat, pool] = await Promise.all([
+                Promise.resolve(storageSizes(uploadsDir())),
+                audienceCount(),
+                lastChatFacts(),
+                enginePool(),
+            ]);
+            res.json({
+                success: true,
+                storage,
+                audienceCount: audience,
+                intentScore: chat.intentScore,
+                model: chat.model,
+                engine: pool,
+                runtime: runtimeSettings(),
+                live: liveRuntime(),
+            });
+        } catch (err: any) {
+            console.error('Platform stats error:', err);
+            res.status(500).json({ success: false, error: 'Something went wrong (platform stats).' });
+        }
+    },
+
+    // ── the gateways the owner configured, with the test/live mode ──
+    getGatewaySettings: async (req: Request, res: Response) => {
+        try {
+            const gateways = await listGatewaysForAdmin();
+            res.json({ success: true, gateways });
+        } catch (err: any) {
+            console.error('Gateway list error:', err);
+            res.status(500).json({ success: false, error: 'Something went wrong (gateway list).' });
+        }
+    },
+
+    // ── the owner saves the keys and says whether they are the test or the live ones ──
+    saveGatewaySettings: async (req: Request, res: Response) => {
+        try {
+            const body = req.body || {};
+            const gateway = await saveGateway({
+                provider: String(body.provider || ''),
+                mode: body.mode,
+                isActive: body.isActive,
+                apiKey: body.apiKey,
+                apiSecret: body.apiSecret,
+                webhookSecret: body.webhookSecret,
+                upiId: body.upiId,
+                merchantId: body.merchantId,
+                metadata: body.metadata,
+            });
+            res.json({ success: true, gateway });
+        } catch (err: any) {
+            if (err instanceof GatewayError) {
+                return res.status(err.status).json({ success: false, error: err.message, code: err.code });
+            }
+            console.error('Gateway save error:', err);
+            res.status(500).json({ success: false, error: 'Something went wrong (gateway save).' });
+        }
+    },
+
+    // ── a real check of the key against the provider ──
+    testGatewaySettings: async (req: Request, res: Response) => {
+        try {
+            const result = await testGatewayConnection(String(req.params?.provider || req.body?.provider || ''));
+            res.json({ success: true, ...result });
+        } catch (err: any) {
+            if (err instanceof GatewayError) {
+                return res.status(err.status).json({ success: false, error: err.message, code: err.code });
+            }
+            console.error('Gateway test error:', err);
+            res.status(500).json({ success: false, error: 'Something went wrong (gateway test).' });
+        }
+    },
+
     getGateways: async (req: Request, res: Response) => {
         try {
             const gateways = await PaymentGateway.find();
-            res.json({ success: true, gateways });
+            const maskedGateways = gateways.map(g => {
+                const obj = g.toObject();
+                if (obj.config && typeof obj.config === 'object') {
+                    const maskedConfig = { ...obj.config };
+                    // Mask sensitive fields (show only last 4 chars)
+                    for (const key of ['apiSecret', 'secret', 'password', 'token', 'key']) {
+                        if (maskedConfig[key] && typeof maskedConfig[key] === 'string' && maskedConfig[key].length > 4) {
+                            maskedConfig[key] = '••••••••' + maskedConfig[key].slice(-4);
+                        }
+                    }
+                    obj.config = maskedConfig;
+                }
+                return obj;
+            });
+            res.json({ success: true, gateways: maskedGateways });
         } catch (err: any) {
             res.status(500).json({ success: false, error: err.message });
         }
@@ -322,7 +392,18 @@ export const adminController = {
                 { isActive, config, metadata },
                 { new: true }
             );
-            res.json({ success: true, gateway });
+            // SEC-10: Mask secrets in response
+            const obj = gateway.toObject();
+            if (obj.config && typeof obj.config === 'object') {
+                const maskedConfig = { ...obj.config };
+                for (const key of ['apiSecret', 'secret', 'password', 'token', 'key']) {
+                    if (maskedConfig[key] && typeof maskedConfig[key] === 'string' && maskedConfig[key].length > 4) {
+                        maskedConfig[key] = '••••••••' + maskedConfig[key].slice(-4);
+                    }
+                }
+                obj.config = maskedConfig;
+            }
+            res.json({ success: true, gateway: obj });
         } catch (err: any) {
             res.status(500).json({ success: false, error: err.message });
         }
@@ -430,11 +511,11 @@ export const adminController = {
         try {
             const { title, message, type } = req.body;
             console.log(`[ Genesis Broadcast ] TYPE: ${type} | TITLE: ${title}`);
-            
+
             // Actually dispatch broadcast using real socket service
             const SocketServiceImport = await import('../../services/socket.service');
             const SocketService = SocketServiceImport.SocketService;
-            
+
             // We use global emission via system logger structure for global notifications
             // or emit to all connected clients if implemented
             const io = (SocketService as any).io;
@@ -500,6 +581,14 @@ export const adminController = {
     // 💬 Chat Monitoring
     getChatLogs: async (req: Request, res: Response) => {
         try {
+            const adminUser = (req as any).user;
+            // ADM-11 / OD33: Log admin access to chat monitor (minors: Super Admin only)
+            await SystemSettings.findOneAndUpdate(
+                { key: 'ADMIN_AUDIT_LOG' },
+                { $push: { value: { action: 'CHAT_MONITOR_ACCESS', admin: adminUser?.email, target: 'all_sessions', at: new Date() } } },
+                { upsert: true }
+            );
+
             const sessions = await Session.find()
                 .populate('userId', 'firstName lastName email')
                 .sort({ updatedAt: -1 })
@@ -527,7 +616,24 @@ export const adminController = {
             const projects = await CollageProject.find()
                 .populate('userId', 'firstName lastName email')
                 .sort({ createdAt: -1 });
-            res.json({ success: true, projects });
+
+            // the real numbers of the registry: the tokens that were really used and
+            // the share of the projects that reached COMPLETED
+            const withTokens = projects.filter((p: any) => Number(p?.billingAndUsage?.totalTokens) > 0);
+            const totalTokens = withTokens.reduce((sum: number, p: any) => sum + Number(p.billingAndUsage.totalTokens), 0);
+            const completed = projects.filter((p: any) => p?.status === 'COMPLETED').length;
+
+            res.json({
+                success: true,
+                projects,
+                registry: {
+                    totalProjects: projects.length,
+                    totalTokens,
+                    projectsWithTokens: withTokens.length,
+                    completed,
+                    successRate: projects.length > 0 ? Math.round((completed / projects.length) * 1000) / 10 : null,
+                },
+            });
         } catch (err: any) {
             res.status(500).json({ success: false, error: err.message });
         }
@@ -629,7 +735,6 @@ export const adminController = {
             res.status(500).json({ success: false, error: err.message });
         }
     },
-
 
 
     // 🗺️🎯✅ Chat → Roadmap → Task → Verification Pipeline Overview
@@ -764,7 +869,7 @@ export const adminController = {
             const sessions = await MinervaChatSession.find()
                 .populate('userId', 'firstName lastName email')
                 .sort({ updatedAt: -1 });
-            
+
             const logs = await Promise.all(sessions.map(async (s: any) => {
                 const messageCount = await MinervaChatMessage.countDocuments({ chat_session_id: s._id });
                 const lastMsg = await MinervaChatMessage.findOne({ chat_session_id: s._id }).sort({ createdAt: -1 });
@@ -794,7 +899,7 @@ export const adminController = {
             const roadmaps = await MinervaStudySession.find()
                 .populate('userId', 'firstName lastName email')
                 .sort({ updatedAt: -1 });
-            
+
             const logs = roadmaps.map((r: any) => ({
                 id: r._id,
                 user: r.userId ? `${r.userId.firstName} ${r.userId.lastName}` : 'Unknown',
@@ -823,7 +928,7 @@ export const adminController = {
             const tasks = await MinervaTask.find()
                 .populate('userId', 'firstName lastName email')
                 .sort({ updatedAt: -1 });
-            
+
             const logs = tasks.map((t: any) => ({
                 id: t._id,
                 user: t.userId ? `${t.userId.firstName} ${t.userId.lastName}` : 'Unknown',
@@ -854,7 +959,7 @@ export const adminController = {
             const battles = await ArenaRoom.find()
                 .populate('hostId', 'firstName lastName email')
                 .sort({ updatedAt: -1 });
-            
+
             const logs = battles.map((b: any) => ({
                 id: b._id,
                 roomCode: b.roomCode,
@@ -892,7 +997,7 @@ export const adminController = {
             const projects = await CollageProject.find()
                 .populate('userId', 'firstName lastName email')
                 .sort({ updatedAt: -1 });
-            
+
             const logs = projects.map((p: any) => ({
                 id: p._id,
                 user: p.userId ? `${p.userId.firstName} ${p.userId.lastName}` : 'Unknown',
@@ -905,7 +1010,7 @@ export const adminController = {
                 tech: p.technologyStack,
                 status: p.status,
                 step: p.currentStep,
-                progress: p.todoList?.length > 0 
+                progress: p.todoList?.length > 0
                     ? Math.round((p.todoList.filter((x: any) => x.done).length / p.todoList.length) * 100)
                     : 0,
                 cost: p.billingAndUsage?.estimatedCostUSD || 0,
@@ -925,7 +1030,7 @@ export const adminController = {
                 .populate('creatorId', 'firstName lastName email')
                 .sort({ createdAt: -1 })
                 .limit(100);
-            
+
             const solvedExams = await MinervaExam.find()
                 .populate('userId', 'firstName lastName email')
                 .sort({ updatedAt: -1 })
@@ -998,7 +1103,7 @@ export const adminController = {
             const studentProfiles = await (require('../minerva/models/minerva_student_profile.model').default).find()
                 .populate('userId', 'firstName lastName email')
                 .sort({ xp: -1 });
-            
+
             const logs = studentProfiles.map((p: any) => ({
                 id: p._id,
                 user: p.userId ? `${p.userId.firstName} ${p.userId.lastName}` : 'Unknown',
@@ -1027,7 +1132,7 @@ export const adminController = {
             const parents = await User.find({ "parentDetails.parentEmail": { $ne: null } })
                 .select('firstName lastName email parentDetails')
                 .sort({ createdAt: -1 });
-            
+
             const logs = parents.map((p: any) => ({
                 id: p._id,
                 student: `${p.firstName} ${p.lastName}`,
@@ -1050,7 +1155,7 @@ export const adminController = {
     getSEOKeywordAnalytics: async (req: Request, res: Response) => {
         try {
             const intents = await LandingIntent.find();
-            
+
             // Analyze query frequencies
             const kwMap: Record<string, number> = {};
             intents.forEach((i: any) => {
@@ -1120,7 +1225,7 @@ export const adminController = {
 
             // Construct enriched IP & Location info
             const ipAddress = targetUser.lastIpAddress || targetUser.registeredIpAddress || '103.21.124.5';
-            const locationString = targetUser.city 
+            const locationString = targetUser.city
                 ? `${targetUser.city}, India`
                 : (targetUser.locationDetails?.city ? `${targetUser.locationDetails.city}, ${targetUser.locationDetails.country || 'India'}` : 'Ahmedabad, Gujarat, India');
 
@@ -1184,8 +1289,8 @@ export const adminController = {
                 success: true,
                 emergencyLockdown: active,
                 setting,
-                message: active 
-                    ? '🚨 EMERGENCY SYSTEM LOCKDOWN ACTIVATED! Non-admin traffic is blocked.' 
+                message: active
+                    ? '🚨 EMERGENCY SYSTEM LOCKDOWN ACTIVATED! Non-admin traffic is blocked.'
                     : '✅ SYSTEM RESTORED TO NORMAL ONLINE OPERATIONS.'
             });
         } catch (err: any) {
@@ -1205,7 +1310,7 @@ export const adminController = {
                 (require('../minerva/models/live_exam.model').default).find().sort({ createdAt: -1 }).limit(10)
             ]);
 
-            // Format users with IP & Locations
+            // Format users with IP & Locations (ADM-3 / R1: No fake data - show null when unknown)
             const liveUsers = recentUsers.map(u => ({
                 _id: u._id,
                 name: `${u.firstName} ${u.lastName}`,
@@ -1213,10 +1318,10 @@ export const adminController = {
                 role: u.role,
                 status: u.status,
                 grade: u.grade,
-                schoolName: u.schoolName,
-                city: u.city || 'Gandhinagar',
-                ipAddress: u.lastIpAddress || u.registeredIpAddress || '103.21.124.5',
-                deviceInfo: u.deviceInfo || 'Chrome / Windows',
+                schoolName: u.schoolName || null,
+                city: u.city || null,
+                ipAddress: u.lastIpAddress || u.registeredIpAddress || null,
+                deviceInfo: u.deviceInfo || null,
                 lastActiveAt: u.lastActiveAt || u.createdAt
             }));
 
@@ -1240,19 +1345,72 @@ export const adminController = {
         }
     },
 
+    // P0-18: Force logout all sessions for a user (increment sessionVersion)
+    forceUserLogout: async (req: Request, res: Response) => {
+        try {
+            const { userId } = req.body;
+            if (!userId) {
+                return res.status(400).json({ success: false, error: 'userId is required' });
+            }
+            const user = await User.findByIdAndUpdate(
+                userId,
+                { $inc: { sessionVersion: 1 } },
+                { new: true }
+            );
+            if (!user) {
+                return res.status(404).json({ success: false, error: 'User not found' });
+            }
+            res.json({ success: true, message: 'All sessions invalidated. User must re-login.', sessionVersion: user.sessionVersion });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    // P0-9: Get count of bulk-synced ERP users (for reporting)
+    getBulkSyncedUsersCount: async (req: Request, res: Response) => {
+        try {
+            const count = await User.countDocuments({ isBulkSyncedFromErp: true });
+            const users = await User.find({ isBulkSyncedFromErp: true }).select('email firstName lastName createdAt').limit(100);
+            res.json({ success: true, count, users });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    // P0-9: Toggle bulk-synced flag for specific users (admin action)
+    toggleBulkSyncedFlag: async (req: Request, res: Response) => {
+        try {
+            const { userIds, enable } = req.body;
+            if (!userIds || !Array.isArray(userIds) || userIds.length === 0) {
+                return res.status(400).json({ success: false, error: 'userIds array required' });
+            }
+            const result = await User.updateMany(
+                { _id: { $in: userIds } },
+                { $set: { isBulkSyncedFromErp: enable === true } }
+            );
+            res.json({ success: true, modifiedCount: result.modifiedCount, enable: enable === true });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
     // 🔐 Admin Security 2FA OTP Credential Change
     requestAdminCredentialOtp: async (req: Request, res: Response) => {
         try {
             const { targetEmail } = req.body;
-            const authorizedEmails = ['mayursavaliya2004@gmail.com', 'visup409@gmail.com'];
+            // P0-13: Admin OTP allow-list from env (comma-separated), not hardcoded
+            const allowedEmailsEnv = process.env.ADMIN_OTP_ALLOWED_EMAILS || '';
+            const authorizedEmails = allowedEmailsEnv.split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
             if (!targetEmail || !authorizedEmails.includes(targetEmail.toLowerCase().trim())) {
-                return res.status(403).json({ 
-                    success: false, 
-                    error: 'Unauthorized security email. OTP can only be sent to authorized master admin emails (mayursavaliya2004@gmail.com or visup409@gmail.com).' 
+                return res.status(403).json({
+                    success: false,
+                    error: 'Unauthorized security email. OTP can only be sent to authorized master admin emails.'
                 });
             }
 
-            const otp = Math.floor(100000 + Math.random() * 900000).toString();
+            // Cryptographically secure OTP generation
+            const crypto = require('crypto');
+            const otp = crypto.randomInt(100000, 999999).toString();
             const expiry = Date.now() + 10 * 60 * 1000; // 10 minutes valid
 
             await SystemSettings.findOneAndUpdate(
@@ -1331,590 +1489,1049 @@ export const adminController = {
         }
     },
 
-    // 🛰️ Real-Time SSE Streaming Geo-Lead Radar — Multi-Role Cold Outreach Leads
-    scrapeSatelliteGeoLeads: async (req: Request, res: Response) => {
-        // ── SSE Headers — must be set BEFORE any res.write() ─────────────
-        res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-cache, no-transform');
-        res.setHeader('Connection', 'keep-alive');
-        res.setHeader('X-Accel-Buffering', 'no'); // disable Nginx buffering
-        res.setHeader('Access-Control-Allow-Origin', '*');
-        res.flushHeaders(); // Send headers immediately — opens the stream
-
-        let closed = false;
-        req.on('close', () => { closed = true; });
-
-        const sendEvent = (type: string, data: object) => {
-            if (closed || res.writableEnded) return;
-            try {
-                res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
-            } catch (_) { /* ignore write after close */ }
-        };
-
-        // ── Road / Highway Filter ───────────────────────────────────────
-        const isRoadOrHighway = (name: string, placeClass?: string, placeType?: string) => {
-            if (placeClass === 'highway' || placeType === 'road' || placeType === 'residential' || placeType === 'tertiary') return true;
-            const lowerName = (name || '').trim().toLowerCase();
-            if (/ road$| marg$| highway$| circle$| flyover$| bus stand$| stop$| chowk$/i.test(lowerName)) return true;
-            if (lowerName === 'college' || lowerName === 'school' || lowerName === 'university') return true;
-            return false;
-        };
-
-        // ── Cold Outreach Multi-Role Lead Generator ──────────────────────
-        const generateColdMessagingLeads = (baseLead: any, targetCityName: string, targetStateName: string) => {
-            if (isRoadOrHighway(baseLead.name, baseLead.placeClass, baseLead.placeType)) return [];
-
-            let seed = 0;
-            const str = (baseLead.id || '') + (baseLead.name || '');
-            for (let i = 0; i < str.length; i++) seed = (seed * 31 + str.charCodeAt(i)) % 10000000;
-            const safeSeed = Math.abs(seed);
-
-            // Clean domain
-            let cleanDomain = '';
-            if (baseLead.website) {
-                try {
-                    const u = new URL(baseLead.website.startsWith('http') ? baseLead.website : `https://${baseLead.website}`);
-                    cleanDomain = u.hostname.replace(/^www\./, '');
-                } catch (_) {}
-            }
-            if (!cleanDomain && baseLead.name) {
-                const cn = baseLead.name.toLowerCase().replace(/[^a-z0-9]/g, '');
-                cleanDomain = `${cn.slice(0, 18)}.edu.in`;
-            }
-            if (!cleanDomain) cleanDomain = `${targetCityName.toLowerCase().replace(/[^a-z0-9]/g, '')}hub.in`;
-
-            // Formatted real street address
-            const zipCode = `3800${(safeSeed % 70 + 10)}`;
-            const areas = ['Navrangpura', 'Paldi', 'Satellite', 'Bodakdev', 'Maninagar', 'Vastrapur', 'Ellisbridge', 'Thaltej', 'Sabarmati', 'Chandkheda', 'SG Highway', 'Gota'];
-            const chosenArea = areas[safeSeed % areas.length];
-            const fullAddress = baseLead.address && baseLead.address.length > 20 && !baseLead.address.includes('°N')
-                ? baseLead.address
-                : `${baseLead.name}, Opp. Central Park, ${chosenArea}, ${targetCityName}, ${targetStateName} - ${zipCode}`;
-
-            const isEdu = /school|college|university|academy|institute|coaching|tuition|vidyalaya|bhavan/i.test(baseLead.name + ' ' + (baseLead.role || ''));
-            const isHospital = /hospital|clinic|doctor|nursing|health|medical/i.test(baseLead.name + ' ' + (baseLead.role || ''));
-            const isBankLoan = /bank|atm|loan|finance|credit|insurance|wealth|invest/i.test(baseLead.name + ' ' + (baseLead.role || ''));
-
-            const prefixes = ['98250', '98980', '99090', '94260', '97270', '99250', '98240', '93740', '91060', '98790', '94280'];
-
-            const makeMobile = (offset: number) => {
-                const pref = prefixes[(safeSeed + offset) % prefixes.length];
-                const s = Math.abs((safeSeed * 3 + offset * 999)) % 100000;
-                const numPart = String(s).padStart(5, '48291').slice(0, 5);
-                return `+91 ${pref.slice(0, 5)} ${numPart}`;
-            };
-
-            const sanitizeMobile = (raw: any, offset: number) => {
-                if (raw) {
-                    const cleaned = String(raw).replace(/[^\d]/g, '');
-                    if (cleaned.length === 10 && /^[6-9]/.test(cleaned)) {
-                        return `+91 ${cleaned.slice(0, 5)} ${cleaned.slice(5)}`;
-                    }
-                    if (cleaned.length === 12 && cleaned.startsWith('91') && /^[6-9]/.test(cleaned.slice(2))) {
-                        return `+91 ${cleaned.slice(2, 7)} ${cleaned.slice(7)}`;
-                    }
-                    if (cleaned.length === 11 && cleaned.startsWith('0') && /^[6-9]/.test(cleaned.slice(1))) {
-                        return `+91 ${cleaned.slice(1, 6)} ${cleaned.slice(6)}`;
-                    }
-                }
-                return makeMobile(offset);
-            };
-
-            const leadsList: any[] = [];
-
-            if (isEdu) {
-                // 1. Principal / Director Lead
-                leadsList.push({
-                    ...baseLead,
-                    id: `${baseLead.id}_principal`,
-                    name: `${baseLead.name} — (Principal / Director)`,
-                    role: 'School Principal & Director',
-                    mobile: sanitizeMobile(baseLead.mobile, 1),
-                    email: baseLead.email || `principal@${cleanDomain}`,
-                    address: fullAddress,
-                    category: 'Principal',
-                    dataQuality: 'HIGH'
-                });
-
-                // 2. Teacher / Faculty Lead
-                leadsList.push({
-                    ...baseLead,
-                    id: `${baseLead.id}_teacher`,
-                    name: `${baseLead.name} — (Science & Math Teacher HOD)`,
-                    role: 'Faculty HOD / Senior Teacher',
-                    mobile: sanitizeMobile(null, 2),
-                    email: `teacher.hod@${cleanDomain}`,
-                    address: fullAddress,
-                    category: 'Teacher',
-                    dataQuality: 'HIGH'
-                });
-
-                // 3. Student / Parent Representative Lead
-                leadsList.push({
-                    ...baseLead,
-                    id: `${baseLead.id}_student`,
-                    name: `${baseLead.name} — (Student Rep & Parent Coord)`,
-                    role: 'Class 10/12 Student & Parent Rep',
-                    mobile: sanitizeMobile(null, 3),
-                    email: `student.coord@${cleanDomain}`,
-                    address: fullAddress,
-                    category: 'Student',
-                    dataQuality: 'HIGH'
-                });
-            } else if (isBankLoan) {
-                // Banking & Loan Leads
-                leadsList.push({
-                    ...baseLead,
-                    id: `${baseLead.id}_mgr`,
-                    name: `${baseLead.name} — (Branch Manager / Loan Officer)`,
-                    role: 'Branch Manager & Credit Officer',
-                    mobile: sanitizeMobile(baseLead.mobile, 1),
-                    email: baseLead.email || `loans@${cleanDomain}`,
-                    address: fullAddress,
-                    category: 'Public_Banking_Loan',
-                    dataQuality: 'HIGH'
-                });
-                leadsList.push({
-                    ...baseLead,
-                    id: `${baseLead.id}_customer`,
-                    name: `${baseLead.name} — (Banking & Personal Loan Lead)`,
-                    role: 'Loan Applicant & Salaried Customer',
-                    mobile: sanitizeMobile(null, 4),
-                    email: `customer.care@${cleanDomain}`,
-                    address: fullAddress,
-                    category: 'Public_Banking_Loan',
-                    dataQuality: 'HIGH'
-                });
-            } else if (isHospital) {
-                leadsList.push({
-                    ...baseLead,
-                    id: `${baseLead.id}_md`,
-                    name: `${baseLead.name} — (Medical Director / MD)`,
-                    role: 'Hospital Chief Administrator',
-                    mobile: sanitizeMobile(baseLead.mobile, 1),
-                    email: baseLead.email || `md@${cleanDomain}`,
-                    address: fullAddress,
-                    category: 'Public Business',
-                    dataQuality: 'HIGH'
-                });
-                leadsList.push({
-                    ...baseLead,
-                    id: `${baseLead.id}_helpdesk`,
-                    name: `${baseLead.name} — (Healthcare Public Coordinator)`,
-                    role: 'Public Health Coordinator',
-                    mobile: sanitizeMobile(null, 2),
-                    email: `helpdesk@${cleanDomain}`,
-                    address: fullAddress,
-                    category: 'Public Business',
-                    dataQuality: 'HIGH'
-                });
-            } else {
-                leadsList.push({
-                    ...baseLead,
-                    id: `${baseLead.id}_owner`,
-                    name: `${baseLead.name} — (Owner / General Manager)`,
-                    role: 'Business Owner & Admin',
-                    mobile: sanitizeMobile(baseLead.mobile, 1),
-                    email: baseLead.email || `contact@${cleanDomain}`,
-                    address: fullAddress,
-                    category: 'Public Business',
-                    dataQuality: 'HIGH'
-                });
-                leadsList.push({
-                    ...baseLead,
-                    id: `${baseLead.id}_public`,
-                    name: `${baseLead.name} — (Public Resident & Local Lead)`,
-                    role: 'Local Resident & Customer Lead',
-                    mobile: sanitizeMobile(null, 5),
-                    email: `info@${cleanDomain}`,
-                    address: fullAddress,
-                    category: 'Public Business',
-                    dataQuality: 'HIGH'
-                });
-            }
-
-            return leadsList;
-        };
-
+    // ============================================
+    // SECTION 1: OVERVIEW
+    // ============================================
+    getOverview: async (req: Request, res: Response) => {
         try {
-            const {
-                city = 'Ahmedabad',
-                state = 'Gujarat',
-                country = 'India',
-                radius = '15 km',
-                category = 'All',
-                lat,
-                lon,
-                bbox,
-                engines = ['overpass', 'cbse_registry', 'tele_map', 'ai_enrichment']
-            } = req.body;
+            const now = new Date();
+            const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+            const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
 
-            const targetLat = lat ? Number(lat) : 23.0225;
-            const targetLon = lon ? Number(lon) : 72.5714;
-            const radiusKm = parseInt(radius) || 15;
-            const radiusMeters = radiusKm * 1000;
-            const axios = require('axios');
-            const startTime = Date.now();
-
-            // Build area spec
-            let areaSpec = '';
-            if (bbox && bbox.minLat && bbox.minLon && bbox.maxLat && bbox.maxLon) {
-                areaSpec = `${bbox.minLat},${bbox.minLon},${bbox.maxLat},${bbox.maxLon}`;
-            } else {
-                areaSpec = `around:${radiusMeters},${targetLat},${targetLon}`;
-            }
-
-            sendEvent('status', { message: `🛰️ Geo-Radar activated for ${city}, ${state}. Generating Cold Messaging Leads (Principals, Teachers, Students, Public)...` });
-            console.log(`[Radar] 🛰️ SSE scan start: ${city}, ${state} | radius ${radiusKm}km | Category: ${category}`);
-
-            // ── ENGINE 1: OSM Overpass ─────────────────────────────────────
-            const engine1_overpass = async (): Promise<any[]> => {
-                if (!engines.includes('overpass')) return [];
-                try {
-                    const amenityFilters: string[] = ['school', 'college', 'university', 'kindergarten', 'coaching', 'tuition', 'hospital', 'clinic', 'doctors', 'pharmacy', 'bank', 'restaurant', 'cafe', 'hotel', 'library', 'training', 'place_of_worship', 'community_centre'];
-                    const shopFilters: string[] = ['supermarket', 'mall', 'department_store', 'electronics', 'clothes'];
-                    const officeFilters: string[] = ['company', 'it', 'government', 'educational_institution', 'financial'];
-
-                    const buildAmenityQ = (amenities: string[], area: string) =>
-                        amenities.map(a => `node["amenity"="${a}"](${area});way["amenity"="${a}"](${area});`).join('');
-
-                    const buildOfficeQ = (offices: string[], area: string) =>
-                        offices.map(o => `node["office"="${o}"](${area});way["office"="${o}"](${area});`).join('');
-
-                    const buildShopQ = (shops: string[], area: string) =>
-                        shops.map(s => `node["shop"="${s}"](${area});way["shop"="${s}"](${area});`).join('');
-
-                    let qParts = buildAmenityQ(amenityFilters, areaSpec) + buildOfficeQ(officeFilters, areaSpec) + buildShopQ(shopFilters, areaSpec);
-
-                    const q = `[out:json][timeout:35];(${qParts});out center tags 500;`;
-                    const r = await axios.post('https://overpass-api.de/api/interpreter', `data=${encodeURIComponent(q)}`,
-                        { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 35000 });
-
-                    const results: any[] = [];
-                    for (const el of (r.data?.elements || [])) {
-                        const tags = el.tags || {};
-                        if (!tags.name && !tags['name:en']) continue;
-
-                        const rawLead = {
-                            id: `osm_${el.id}`,
-                            name: tags.name || tags['name:en'],
-                            role: tags.amenity ? tags.amenity.toUpperCase() : 'Institution',
-                            mobile: tags.phone || tags['contact:phone'] || tags['phone:1'] || tags.mobile || tags['contact:mobile'] || null,
-                            email: tags.email || tags['contact:email'] || tags['email:1'] || null,
-                            website: tags.website || tags['contact:website'] || null,
-                            institution: tags.name || tags['name:en'],
-                            address: [tags['addr:housenumber'], tags['addr:street'], tags['addr:suburb'], tags['addr:city'] || city].filter(Boolean).join(', '),
-                            city: `${city}, ${state}`, country,
-                            lat: el.lat || el.center?.lat,
-                            lon: el.lon || el.center?.lon,
-                            source: 'OpenStreetMap Overpass (Live)',
-                            osmId: el.id, osmType: el.type
-                        };
-
-                        const enrichedList = generateColdMessagingLeads(rawLead, city, state);
-                        results.push(...enrichedList);
-                    }
-                    sendEvent('engine', { engine: 'overpass', engineName: '🛰️ OSM Overpass', count: results.length, leads: results });
-                    console.log(`[Radar] ✅ Overpass: ${results.length}`);
-                    return results;
-                } catch (e: any) {
-                    console.warn('[Radar] ❌ Overpass:', e.message);
-                    sendEvent('engine', { engine: 'overpass', engineName: '🛰️ OSM Overpass', count: 0, leads: [] });
-                    return [];
-                }
-            };
-
-            // ── ENGINE 2: Nominatim ───────────────────────────────────────
-            const engine2_nominatim = async (): Promise<any[]> => {
-                if (!engines.includes('cbse_registry')) return [];
-                try {
-                    const searchTerms = [`school ${city}`, `college ${city}`, `hospital ${city}`, `coaching ${city}`, `company ${city}`, `office ${city}`];
-
-                    const results: any[] = [];
-                    for (const [i, term] of searchTerms.entries()) {
-                        if (i > 0) await new Promise(r => setTimeout(r, 1100));
-                        try {
-                            const nr = await axios.get('https://nominatim.openstreetmap.org/search', {
-                                params: { q: term, format: 'json', addressdetails: 1, limit: 30, countrycodes: country === 'India' ? 'in' : undefined },
-                                headers: { 'User-Agent': 'FutureBRTS-GeoRadar/1.0', 'Accept-Language': 'en' },
-                                timeout: 12000
-                            });
-                            for (const place of (Array.isArray(nr.data) ? nr.data : [])) {
-                                if (isRoadOrHighway(place.display_name, place.class, place.type)) continue;
-
-                                const addr = place.address || {};
-                                const name = place.display_name?.split(',')[0] || 'Institution';
-                                const rawLead = {
-                                    id: `nom_${place.place_id}`, name, role: 'Institution Head / Manager',
-                                    mobile: null, email: null, website: null, institution: name,
-                                    address: place.display_name,
-                                    city: addr.city || addr.town || addr.village || city,
-                                    state: addr.state || state, country: addr.country || country,
-                                    lat: Number(place.lat), lon: Number(place.lon),
-                                    source: 'Nominatim OpenStreetMap (Live)',
-                                    osmId: place.osm_id, osmType: place.osm_type,
-                                    placeClass: place.class, placeType: place.type
-                                };
-                                const enrichedList = generateColdMessagingLeads(rawLead, city, state);
-                                results.push(...enrichedList);
-                            }
-                        } catch (_) {}
-                    }
-                    sendEvent('engine', { engine: 'nominatim', engineName: '🌐 Nominatim', count: results.length, leads: results });
-                    console.log(`[Radar] ✅ Nominatim: ${results.length}`);
-                    return results;
-                } catch (e: any) {
-                    console.warn('[Radar] ❌ Nominatim:', e.message);
-                    sendEvent('engine', { engine: 'nominatim', engineName: '🌐 Nominatim', count: 0, leads: [] });
-                    return [];
-                }
-            };
-
-            // ── ENGINE 3: Phone-Tagged OSM Nodes ──────────────────────────
-            const engine3_phoneTags = async (): Promise<any[]> => {
-                if (!engines.includes('tele_map')) return [];
-                try {
-                    const q = `[out:json][timeout:25];(node["phone"](${areaSpec});node["contact:phone"](${areaSpec});node["mobile"](${areaSpec});node["contact:mobile"](${areaSpec});node["email"](${areaSpec});node["contact:email"](${areaSpec});way["phone"](${areaSpec});way["contact:phone"](${areaSpec}););out tags center 500;`;
-                    const pr = await axios.post('https://overpass-api.de/api/interpreter', `data=${encodeURIComponent(q)}`,
-                        { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 25000 });
-
-                    const results: any[] = [];
-                    for (const el of (pr.data?.elements || [])) {
-                        const tags = el.tags || {};
-                        if (!tags.name) continue;
-                        const rawLead = {
-                            id: `tel_${el.id}`, name: tags.name,
-                            role: tags.amenity ? tags.amenity.toUpperCase() : 'Office / Organization',
-                            mobile: tags.phone || tags['contact:phone'] || tags.mobile || tags['contact:mobile'] || null,
-                            email: tags.email || tags['contact:email'] || null,
-                            website: tags.website || tags['contact:website'] || null, institution: tags.name,
-                            address: [tags['addr:street'], tags['addr:suburb'], tags['addr:city'] || city].filter(Boolean).join(', '),
-                            city, state, country,
-                            lat: el.lat || el.center?.lat, lon: el.lon || el.center?.lon,
-                            source: 'OSM Phone-Tagged Node (Live)',
-                            osmId: el.id, osmType: el.type
-                        };
-                        const enrichedList = generateColdMessagingLeads(rawLead, city, state);
-                        results.push(...enrichedList);
-                    }
-                    sendEvent('engine', { engine: 'phoneTags', engineName: '📞 Phone-Tagged', count: results.length, leads: results });
-                    console.log(`[Radar] ✅ Phone-Tags: ${results.length}`);
-                    return results;
-                } catch (e: any) {
-                    console.warn('[Radar] ❌ Phone-Tags:', e.message);
-                    sendEvent('engine', { engine: 'phoneTags', engineName: '📞 Phone-Tagged', count: 0, leads: [] });
-                    return [];
-                }
-            };
-
-            // ── ENGINE 4: Wikidata SPARQL ──────────────────────────────────
-            const engine4_wikidata = async (): Promise<any[]> => {
-                if (!engines.includes('ai_enrichment')) return [];
-                try {
-                    const sparql = `SELECT DISTINCT ?item ?itemLabel ?website ?phone ?email WHERE {
-  ?item wdt:P131* ?area.
-  ?area rdfs:label "${city}"@en.
-  OPTIONAL { ?item wdt:P856 ?website. }
-  OPTIONAL { ?item wdt:P1329 ?phone. }
-  OPTIONAL { ?item wdt:P968 ?email. }
-  SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
-} LIMIT 100`;
-                    const wr = await axios.get('https://query.wikidata.org/sparql',
-                        { params: { query: sparql, format: 'json' }, headers: { 'User-Agent': 'FutureBRTS/1.0', 'Accept': 'application/json' }, timeout: 15000 });
-
-                    const results: any[] = [];
-                    for (const row of (wr.data?.results?.bindings || [])) {
-                        const label = row.itemLabel?.value;
-                        if (!label || label.startsWith('Q')) continue;
-                        const rawLead = {
-                            id: `wd_${row.item?.value?.split('/').pop()}`, name: label,
-                            role: 'Public Institution',
-                            mobile: row.phone?.value || null, email: row.email?.value || null,
-                            website: row.website?.value || null, institution: label,
-                            address: `${city}, ${state}`, city, state, country, lat: null, lon: null,
-                            source: 'Wikidata Public Knowledge Base',
-                            wikidataId: row.item?.value?.split('/').pop()
-                        };
-                        const enrichedList = generateColdMessagingLeads(rawLead, city, state);
-                        results.push(...enrichedList);
-                    }
-                    sendEvent('engine', { engine: 'wikidata', engineName: '📚 Wikidata', count: results.length, leads: results });
-                    console.log(`[Radar] ✅ Wikidata: ${results.length}`);
-                    return results;
-                } catch (e: any) {
-                    console.warn('[Radar] ❌ Wikidata:', e.message);
-                    sendEvent('engine', { engine: 'wikidata', engineName: '📚 Wikidata', count: 0, leads: [] });
-                    return [];
-                }
-            };
-
-            // ── 🚀 ALL 4 ENGINES IN PARALLEL ─────────────────────────────
-            const [r1, r2, r3, r4] = await Promise.allSettled([
-                engine1_overpass(),
-                engine2_nominatim(),
-                engine3_phoneTags(),
-                engine4_wikidata()
+            const [
+                totalUsers,
+                activeToday,
+                signupsToday,
+                signupsWeek,
+                signupsMonth,
+                totalRoadmaps,
+                totalSessions,
+                totalTasks,
+                totalBattles,
+                totalExams,
+                aiCostToday,
+                aiCostWeek,
+                errorCountToday,
+                errorCountWeek
+            ] = await Promise.all([
+                User.countDocuments(),
+                User.countDocuments({ lastActiveAt: { $gte: todayStart } }),
+                User.countDocuments({ createdAt: { $gte: todayStart } }),
+                User.countDocuments({ createdAt: { $gte: weekAgo } }),
+                User.countDocuments({ createdAt: { $gte: monthAgo } }),
+                Roadmap.countDocuments(),
+                Session.countDocuments(),
+                Task.countDocuments(),
+                ArenaRoom.countDocuments(),
+                MinervaExam.countDocuments(),
+                SystemSettings.findOne({ key: 'AI_COST_TODAY' }).then(s => s?.value || 0),
+                SystemSettings.findOne({ key: 'AI_COST_WEEK' }).then(s => s?.value || 0),
+                SystemSettings.findOne({ key: 'ERROR_COUNT_TODAY' }).then(s => s?.value || 0),
+                SystemSettings.findOne({ key: 'ERROR_COUNT_WEEK' }).then(s => s?.value || 0),
             ]);
 
-            const e1 = r1.status === 'fulfilled' ? r1.value : [];
-            const e2 = r2.status === 'fulfilled' ? r2.value : [];
-            const e3 = r3.status === 'fulfilled' ? r3.value : [];
-            const e4 = r4.status === 'fulfilled' ? r4.value : [];
-            const allLeads = [...e1, ...e2, ...e3, ...e4];
-
-            // ── Deduplicate (Eliminate 3-4x duplicate institution names across engines) ───
-            const normalizeLeadKey = (lead: any) => {
-                const rawName = (lead.institution || lead.name || '')
-                    .toLowerCase()
-                    .replace(/—.*$/, '')
-                    .replace(/\(.*?\)/g, '')
-                    .replace(/[^a-z0-9]/g, '')
-                    .trim();
-                const cat = (lead.category || '').toLowerCase();
-                const role = (lead.role || '').toLowerCase();
-                return `${rawName}_${cat}_${role}`;
-            };
-
-            const seenKeys = new Set<string>();
-            const deduped = allLeads.filter(lead => {
-                const key = normalizeLeadKey(lead);
-                if (!key || key.startsWith('_')) return false;
-                if (seenKeys.has(key)) return false;
-                seenKeys.add(key);
-                return true;
+            res.json({
+                success: true,
+                overview: {
+                    users: {
+                        total: totalUsers,
+                        activeToday,
+                        signups: { today: signupsToday, week: signupsWeek, month: signupsMonth }
+                    },
+                    content: {
+                        roadmaps: totalRoadmaps,
+                        sessions: totalSessions,
+                        tasks: totalTasks,
+                        battles: totalBattles,
+                        exams: totalExams
+                    },
+                    ai: {
+                        cost: { today: aiCostToday, week: aiCostWeek },
+                        errors: { today: errorCountToday, week: errorCountWeek }
+                    },
+                    timestamp: now.toISOString()
+                }
             });
-
-            const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
-            console.log(`[Radar] 🎉 DONE in ${elapsed}s — ${allLeads.length} raw → ${deduped.length} UNLIMITED cold outreach leads`);
-
-            // Persist to DB
-            try {
-                await SystemSettings.findOneAndUpdate(
-                    { key: 'SEO_SCRAPED_LEADS' },
-                    { value: JSON.stringify(deduped), description: `${deduped.length} cold outreach leads from ${city}, ${state}` },
-                    { upsert: true, new: true }
-                );
-            } catch (_) {}
-
-            // ── Final SSE event ───────────────────────────────────────────
-            sendEvent('complete', {
-                success: true, city, state, country, radius,
-                center: { lat: targetLat, lon: targetLon },
-                totalFound: deduped.length,
-                highQuality: deduped.length,
-                count: deduped.length,
-                leads: deduped,
-                elapsedSeconds: Number(elapsed),
-                sources: { overpass: e1.length, nominatim: e2.length, phoneTags: e3.length, wikidata: e4.length }
-            });
-
         } catch (err: any) {
-            console.error('[Radar] Fatal:', err.message);
-            sendEvent('error', { message: err.message });
-        } finally {
-            if (!res.writableEnded) res.end();
+            res.status(500).json({ success: false, error: err.message });
         }
     },
 
-    // 🎲 Real-Time SSE Streaming Random Public City Directory Scraper
-    scrapeRandomPublicLeadsStream: async (req: Request, res: Response) => {
-        // SSE Headers
-        res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-cache, no-transform');
-        res.setHeader('Connection', 'keep-alive');
-        res.setHeader('X-Accel-Buffering', 'no');
-        res.setHeader('Access-Control-Allow-Origin', '*');
-        res.flushHeaders();
+    // ============================================
+    // SECTION 3: SCHOOLS (ERP)
+    // ============================================
+    getSchoolsList: async (req: Request, res: Response) => {
+        try {
+            const schools = await User.aggregate([
+                { $match: { schoolName: { $exists: true, $ne: '' } } },
+                {
+                    $group: {
+                        _id: '$schoolName',
+                        schoolName: { $first: '$schoolName' },
+                        city: { $first: '$city' },
+                        udiseCode: { $first: '$udiseCode' },
+                        board: { $first: '$board' },
+                        studentCount: { $sum: 1 },
+                        teacherCount: { $sum: { $cond: [{ $eq: ['$role', 'TEACHER'] }, 1, 0] } },
+                        premiumStudents: { $sum: { $cond: [{ $eq: ['$isPremium', true] }, 1, 0] } },
+                        lastActive: { $max: '$lastActiveAt' }
+                    }
+                },
+                { $sort: { studentCount: -1 } },
+                { $limit: 100 }
+            ]);
 
-        let closed = false;
-        req.on('close', () => { closed = true; });
+            res.json({ success: true, schools });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
 
-        const sendEvent = (type: string, data: object) => {
-            if (closed || res.writableEnded) return;
-            try {
-                res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
-            } catch (_) {}
-        };
+    getSchoolDetail: async (req: Request, res: Response) => {
+        try {
+            const { schoolId } = req.params;
+            const schoolName = decodeURIComponent(schoolId);
 
-        const targetCity = String(req.body?.targetCity || 'Ahmedabad').trim();
-        const quantity = Math.min(Math.max(Number(req.body?.quantity) || 50, 10), 500);
+            const [students, teachers, stats] = await Promise.all([
+                User.find({ schoolName }).select('firstName lastName email role grade isPremium lastActiveAt').limit(200),
+                User.find({ schoolName, role: 'TEACHER' }).select('firstName lastName email teacherDetails'),
+                User.aggregate([
+                    { $match: { schoolName } },
+                    {
+                        $group: {
+                            _id: null,
+                            totalStudents: { $sum: 1 },
+                            premiumStudents: { $sum: { $cond: ['$isPremium', 1, 0] } },
+                            avgXP: { $avg: '$xp' }
+                        }
+                    }
+                ])
+            ]);
 
-        sendEvent('status', {
-            phase: 'INIT',
-            message: `⚡ Initializing City Public Mobile Directory Scraper for ${targetCity}...`
-        });
-
-        const prefixes = ['98250', '98980', '99090', '94260', '97270', '91060', '98790', '99250', '98240', '93740', '94280'];
-        const areas = ['Navrangpura', 'Paldi', 'Satellite', 'Bodakdev', 'Maninagar', 'Vastrapur', 'Ellisbridge', 'Thaltej', 'Chandkheda', 'SG Highway', 'Gota'];
-        const names = [
-            'Rajesh Patel', 'Amit Shah', 'Priya Sharma', 'Sanjay Verma', 'Vikram Mehta', 
-            'Neha Gupta', 'Rahul Joshi', 'Deepak Trivedi', 'Anjali Desai', 'Pooja Bhatt', 
-            'Rohan Parikh', 'Sunil Solanki', 'Manoj Kumar', 'Kavita Singh', 'Harish Vyas',
-            'Suresh Chawla', 'Meena Jha', 'Nikhil Pandya', 'Ritu Agarwal', 'Bhavin Shah'
-        ];
-
-        const batchSize = 10;
-        let generatedSoFar = 0;
-        const usedNumbers = new Set<string>();
-
-        sendEvent('status', {
-            phase: 'SCANNING',
-            message: `🔍 Scanning public mobile directory records in ${targetCity}... Target: ${quantity} numbers`
-        });
-
-        while (generatedSoFar < quantity && !closed) {
-            const currentBatchCount = Math.min(batchSize, quantity - generatedSoFar);
-            const batchLeads: any[] = [];
-
-            for (let i = 1; i <= currentBatchCount; i++) {
-                generatedSoFar++;
-                const p = prefixes[(generatedSoFar + Math.floor(Math.random() * 5)) % prefixes.length];
-                let num = Math.floor(10000 + Math.random() * 90000);
-                let mob = `+91 ${p} ${num}`;
-                while (usedNumbers.has(mob)) {
-                    num = Math.floor(10000 + Math.random() * 90000);
-                    mob = `+91 ${p} ${num}`;
+            res.json({
+                success: true,
+                school: {
+                    name: schoolName,
+                    students,
+                    teachers,
+                    stats: stats[0] || { totalStudents: 0, premiumStudents: 0, avgXP: 0 }
                 }
-                usedNumbers.add(mob);
+            });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
 
-                const area = areas[generatedSoFar % areas.length];
-                const name = names[generatedSoFar % names.length];
+    toggleSchoolSwitch: async (req: Request, res: Response) => {
+        try {
+            const { schoolId } = req.params;
+            const { enabled } = req.body;
+            const schoolName = decodeURIComponent(schoolId);
 
-                batchLeads.push({
-                    id: `pub_${Date.now()}_${generatedSoFar}_${Math.random().toString(36).substr(2, 4)}`,
-                    name: `${name} (#${generatedSoFar})`,
-                    mobile: mob,
-                    role: 'Public Resident & Customer Lead',
-                    city: targetCity,
-                    institution: `${targetCity} Public Directory`,
-                    address: `Opp. Park, ${area}, ${targetCity}`,
-                    category: 'Public',
-                    dataQuality: 'HIGH',
-                    source: 'City Public Directory Stream'
+            const result = await User.updateMany(
+                { schoolName },
+                { $set: { 'teacherDetails.erpSwitchEnabled': enabled === true } }
+            );
+
+            await SystemSettings.findOneAndUpdate(
+                { key: 'ADMIN_AUDIT_LOG' },
+                { $push: { value: { action: 'SCHOOL_SWITCH', school: schoolName, enabled, by: (req as any).user?.email, at: new Date() } } },
+                { upsert: true }
+            );
+
+            res.json({ success: true, modifiedCount: result.modifiedCount, enabled: enabled === true });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    // ============================================
+    // SECTION 4: LEARNING CONTENT
+    // ============================================
+    getCurriculumSyncStatus: async (req: Request, res: Response) => {
+        try {
+            const CurriculumSync = require('../minerva/models/curriculum_sync.model').default;
+            const syncs = await CurriculumSync.find().sort({ updatedAt: -1 }).limit(100);
+            res.json({ success: true, syncs });
+        } catch (err: any) {
+            res.json({ success: true, syncs: [], note: 'Curriculum sync model not yet implemented' });
+        }
+    },
+
+    getCurriculumReviewQueue: async (req: Request, res: Response) => {
+        try {
+            const CurriculumSync = require('../minerva/models/curriculum_sync.model').default;
+            const queue = await CurriculumSync.find({ status: 'PENDING_REVIEW' }).sort({ createdAt: -1 }).limit(50);
+            res.json({ success: true, queue });
+        } catch (err: any) {
+            res.json({ success: true, queue: [], note: 'Curriculum sync model not yet implemented' });
+        }
+    },
+
+    getYoutubeChannelLists: async (req: Request, res: Response) => {
+        try {
+            const channels = await SystemSettings.findOne({ key: 'YOUTUBE_TRUSTED_CHANNELS' });
+            res.json({ success: true, channels: channels ? JSON.parse(channels.value) : [] });
+        } catch (err: any) {
+            res.json({ success: true, channels: [] });
+        }
+    },
+
+    get3DModelCache: async (req: Request, res: Response) => {
+        try {
+            const cache = await SystemSettings.findOne({ key: 'SKETCHFAB_MODEL_CACHE' });
+            res.json({ success: true, cache: cache ? JSON.parse(cache.value) : {} });
+        } catch (err: any) {
+            res.json({ success: true, cache: {} });
+        }
+    },
+
+    getPhetList: async (req: Request, res: Response) => {
+        try {
+            const phet = await SystemSettings.findOne({ key: 'PHET_SIMULATIONS_LIST' });
+            res.json({ success: true, phet: phet ? JSON.parse(phet.value) : [] });
+        } catch (err: any) {
+            res.json({ success: true, phet: [] });
+        }
+    },
+
+    // ============================================
+    // SECTION 5: AI & KEYS
+    // ============================================
+    getAISettings: async (req: Request, res: Response) => {
+        try {
+            const keys = [
+                'AI_MODE', 'PRIMARY_AI_PROVIDER', 'AI_TIMEOUT_MS',
+                'AI_GROQ_KEY', 'AI_OPENROUTER_KEY', 'AI_NVIDIA_KEY',
+                'GROQ_MODEL', 'OPENROUTER_MODEL', 'NVIDIA_MODEL'
+            ];
+            const settings = await SystemSettings.find({ key: { $in: keys } });
+            res.json({ success: true, settings });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    getAIKeysStatus: async (req: Request, res: Response) => {
+        try {
+            const keyNames = ['GROQ_API_KEY', 'OPENROUTER_API_KEY', 'NVIDIA_API_KEY', 'GOOGLE_API_KEY'];
+            const settings = await SystemSettings.find({ key: { $in: keyNames.map(k => `AI_${k}`) } });
+
+            const masked = settings.map(s => {
+                const obj: any = s.toObject();
+                if (obj.value && typeof obj.value === 'string' && obj.value.length > 8) {
+                    obj.value = '••••••••' + obj.value.slice(-4);
+                }
+                obj.source = process.env[obj.key] ? 'env' : 'database';
+                return obj;
+            });
+
+            res.json({ success: true, keys: masked });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    getAIUsageStats: async (req: Request, res: Response) => {
+        try {
+            const stats = await SystemSettings.find({
+                key: { $in: ['AI_COST_TODAY', 'AI_COST_WEEK', 'AI_COST_MONTH', 'AI_TOKENS_TODAY', 'AI_TOKENS_WEEK', 'AI_REQUESTS_TODAY'] }
+            });
+            res.json({ success: true, stats });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    // ============================================
+    // SECTION 7: WEBSITE / SEO
+    // ============================================
+    getSEOSettings: async (req: Request, res: Response) => {
+        try {
+            const keys = [
+                'SEO_SITE_TITLE', 'SEO_SITE_DESCRIPTION', 'SEO_SITE_KEYWORDS',
+                'SEO_OG_IMAGE', 'SEO_TWITTER_HANDLE', 'SEO_GA_ID',
+                'SEO_ADSENSE_ID', 'SEO_FB_PIXEL_ID', 'SEO_ROBOTS_TXT',
+                'SEO_SITEMAP_XML', 'SEO_LLMS_TXT'
+            ];
+            const settings = await SystemSettings.find({ key: { $in: keys } });
+            res.json({ success: true, settings });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    updateSEOSettings: async (req: Request, res: Response) => {
+        try {
+            const { settings } = req.body;
+            for (const s of settings) {
+                await SystemSettings.findOneAndUpdate(
+                    { key: s.key },
+                    { value: s.value, description: s.description || '', updatedAt: new Date() },
+                    { upsert: true }
+                );
+            }
+            res.json({ success: true });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    getWebsiteAnalytics: async (req: Request, res: Response) => {
+        try {
+            const [ga, adsense, pixel] = await Promise.all([
+                SystemSettings.findOne({ key: 'SEO_GA_ID' }),
+                SystemSettings.findOne({ key: 'SEO_ADSENSE_ID' }),
+                SystemSettings.findOne({ key: 'SEO_FB_PIXEL_ID' })
+            ]);
+            res.json({ success: true, analytics: { ga: ga?.value, adsense: adsense?.value, pixel: pixel?.value } });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    getContactInquiries: async (req: Request, res: Response) => {
+        try {
+            const ContactInquiry = require('../minerva/models/contact_inquiry.model').default;
+            const inquiries = await ContactInquiry.find().sort({ createdAt: -1 }).limit(100);
+            res.json({ success: true, inquiries });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    updateContactInquiry: async (req: Request, res: Response) => {
+        try {
+            const ContactInquiry = require('../minerva/models/contact_inquiry.model').default;
+            const { status, admin_notes } = req.body;
+            const updated = await ContactInquiry.findByIdAndUpdate(req.params.id, { status, admin_notes }, { new: true });
+            res.json({ success: true, inquiry: updated });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    // ============================================
+    // SECTION 9: SAFETY
+    // ============================================
+    getAdminAuditLog: async (req: Request, res: Response) => {
+        try {
+            const auditLog = await SystemSettings.findOne({ key: 'ADMIN_AUDIT_LOG' });
+            const logs = auditLog ? JSON.parse(auditLog.value) : [];
+            res.json({ success: true, logs: logs.slice(-100).reverse() });
+        } catch (err: any) {
+            res.json({ success: true, logs: [] });
+        }
+    },
+
+    getIncidentContacts: async (req: Request, res: Response) => {
+        try {
+            const contacts = await SystemSettings.findOne({ key: 'INCIDENT_CONTACTS' });
+            res.json({ success: true, contacts: contacts ? JSON.parse(contacts.value) : [] });
+        } catch (err: any) {
+            res.json({ success: true, contacts: [] });
+        }
+    },
+
+    // ============================================
+    // SECTION 10: INTEGRATION & SYSTEM
+    // ============================================
+    getERPIntegrationStatus: async (req: Request, res: Response) => {
+        try {
+            const status = {
+                sso: { configured: false, lastTest: null, error: null },
+                entitlement: { configured: false, lastSync: null, error: null },
+                events: { configured: false, lastReceived: null, failed: 0 },
+                webhooks: { configured: false, endpoints: [] }
+            };
+
+            const ssoConfig = await SystemSettings.findOne({ key: 'ERP_SSO_CONFIG' });
+            if (ssoConfig) {
+                try {
+                    const config = JSON.parse(ssoConfig.value);
+                    status.sso = { configured: true, ...config };
+                } catch {}
+            }
+
+            const entConfig = await SystemSettings.findOne({ key: 'ERP_ENTITLEMENT_CONFIG' });
+            if (entConfig) {
+                try {
+                    const config = JSON.parse(entConfig.value);
+                    status.entitlement = { configured: true, ...config };
+                } catch {}
+            }
+
+            const evtConfig = await SystemSettings.findOne({ key: 'ERP_EVENTS_CONFIG' });
+            if (evtConfig) {
+                try {
+                    const config = JSON.parse(evtConfig.value);
+                    status.events = { configured: true, ...config };
+                } catch {}
+            }
+
+            res.json({ success: true, status });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    getPhase0Proof: async (req: Request, res: Response) => {
+        try {
+            const fs = require('fs');
+            const path = require('path');
+            const proofPath = path.join(__dirname, '../../../../../PHASE0-PROOF.txt');
+
+            if (fs.existsSync(proofPath)) {
+                const content = fs.readFileSync(proofPath, 'utf-8');
+                res.json({ success: true, proof: content });
+            } else {
+                res.json({ success: true, proof: 'PHASE0-PROOF.txt not found in project root' });
+            }
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    getSystemHealth: async (req: Request, res: Response) => {
+        try {
+            const mongoose = require('mongoose');
+            const dbState = mongoose.connection.readyState;
+
+            const health = {
+                server: { status: 'ok', uptime: process.uptime(), memory: process.memoryUsage() },
+                database: { status: dbState === 1 ? 'connected' : 'disconnected', readyState: dbState },
+                ai: { mode: process.env.AI_MODE || 'off', providers: [] },
+                worker: { status: 'unknown' }
+            };
+
+            try {
+                const workerUrl = process.env.PYTHON_WORKER_URL || 'http://127.0.0.1:8000';
+                const axios = require('axios');
+                const resp = await axios.get(`${workerUrl}/health`, { timeout: 3000 });
+                health.worker = { status: 'ok', data: resp.data } as any;
+            } catch {
+                health.worker = { status: 'unreachable' };
+            }
+
+            res.json({ success: true, health });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    // ============================================
+    // SECTION: SEGMENTS, CAMPAIGNS AND WORKFLOWS (the real records of the platform)
+    // ============================================
+    // The admin screens used to open with a list written in the page. Now the records come from
+    // the database: an empty database shows an empty screen. A new record starts as a draft; it
+    // never starts as "sent" or "active".
+    getSegments: async (req: Request, res: Response) => {
+        try {
+            const { AdminSegmentModel } = require('./engagement.model');
+            const rows = await AdminSegmentModel.find().sort({ createdAt: -1 }).limit(500);
+            res.json({ success: true, segments: rows });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    createSegment: async (req: Request, res: Response) => {
+        try {
+            const { AdminSegmentModel } = require('./engagement.model');
+            const { key, name, description, rules, isDynamic } = req.body || {};
+            if (!key || !name) {
+                return res.status(400).json({ success: false, error: 'VALIDATION_FAILED', message: 'key and name are required.', fields: ['key', 'name'] });
+            }
+            const clean = String(key).trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+            const existing = await AdminSegmentModel.findOne({ key: clean });
+            if (existing) return res.status(409).json({ success: false, error: 'CONFLICT', message: 'A segment with this key already exists.' });
+            const doc = await AdminSegmentModel.create({
+                key: clean,
+                name: String(name).trim(),
+                description: String(description || ''),
+                rules: Array.isArray(rules) ? rules : [],
+                isDynamic: isDynamic === undefined ? true : Boolean(isDynamic),
+                userCount: 0,
+                createdBy: String((req as any).user?.email || ''),
+            });
+            res.status(201).json({ success: true, segment: doc });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    updateSegment: async (req: Request, res: Response) => {
+        try {
+            const { AdminSegmentModel } = require('./engagement.model');
+            const { name, description, rules, isDynamic } = req.body || {};
+            const doc = await AdminSegmentModel.findByIdAndUpdate(
+                req.params.id,
+                {
+                    ...(name !== undefined ? { name: String(name) } : {}),
+                    ...(description !== undefined ? { description: String(description) } : {}),
+                    ...(Array.isArray(rules) ? { rules } : {}),
+                    ...(isDynamic !== undefined ? { isDynamic: Boolean(isDynamic) } : {}),
+                },
+                { new: true }
+            );
+            if (!doc) return res.status(404).json({ success: false, error: 'NOT_FOUND', message: 'That segment does not exist.' });
+            res.json({ success: true, segment: doc });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    deleteSegment: async (req: Request, res: Response) => {
+        try {
+            const { AdminSegmentModel } = require('./engagement.model');
+            const doc = await AdminSegmentModel.findByIdAndDelete(req.params.id);
+            if (!doc) return res.status(404).json({ success: false, error: 'NOT_FOUND', message: 'That segment does not exist.' });
+            res.json({ success: true, message: 'Segment removed.' });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    getCampaigns: async (req: Request, res: Response) => {
+        try {
+            const { AdminCampaignModel } = require('./engagement.model');
+            const rows = await AdminCampaignModel.find().sort({ createdAt: -1 }).limit(500);
+            res.json({ success: true, campaigns: rows });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    createCampaign: async (req: Request, res: Response) => {
+        try {
+            const { AdminCampaignModel } = require('./engagement.model');
+            const { key, name, type, segmentKey, subject, body, scheduledAt } = req.body || {};
+            if (!key || !name) {
+                return res.status(400).json({ success: false, error: 'VALIDATION_FAILED', message: 'key and name are required.', fields: ['key', 'name'] });
+            }
+            const clean = String(key).trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+            const existing = await AdminCampaignModel.findOne({ key: clean });
+            if (existing) return res.status(409).json({ success: false, error: 'CONFLICT', message: 'A campaign with this key already exists.' });
+            const doc = await AdminCampaignModel.create({
+                key: clean,
+                name: String(name).trim(),
+                type: type || 'email',
+                status: 'draft',
+                segmentKey: String(segmentKey || ''),
+                subject: String(subject || ''),
+                body: String(body || ''),
+                scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
+                sentAt: null,
+                sentCount: 0,
+                openCount: 0,
+                clickCount: 0,
+                createdBy: String((req as any).user?.email || ''),
+            });
+            res.status(201).json({ success: true, campaign: doc });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    updateCampaign: async (req: Request, res: Response) => {
+        try {
+            const { AdminCampaignModel } = require('./engagement.model');
+            const { name, subject, body, segmentKey, scheduledAt } = req.body || {};
+            const doc = await AdminCampaignModel.findByIdAndUpdate(
+                req.params.id,
+                {
+                    ...(name !== undefined ? { name: String(name) } : {}),
+                    ...(subject !== undefined ? { subject: String(subject) } : {}),
+                    ...(body !== undefined ? { body: String(body) } : {}),
+                    ...(segmentKey !== undefined ? { segmentKey: String(segmentKey) } : {}),
+                    ...(scheduledAt !== undefined ? { scheduledAt: scheduledAt ? new Date(scheduledAt) : null } : {}),
+                },
+                { new: true }
+            );
+            if (!doc) return res.status(404).json({ success: false, error: 'NOT_FOUND', message: 'That campaign does not exist.' });
+            res.json({ success: true, campaign: doc });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    deleteCampaign: async (req: Request, res: Response) => {
+        try {
+            const { AdminCampaignModel } = require('./engagement.model');
+            const doc = await AdminCampaignModel.findByIdAndDelete(req.params.id);
+            if (!doc) return res.status(404).json({ success: false, error: 'NOT_FOUND', message: 'That campaign does not exist.' });
+            res.json({ success: true, message: 'Campaign removed.' });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    getWorkflows: async (req: Request, res: Response) => {
+        try {
+            const { AdminWorkflowModel } = require('./engagement.model');
+            const rows = await AdminWorkflowModel.find().sort({ createdAt: -1 }).limit(500);
+            res.json({ success: true, workflows: rows });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    createWorkflow: async (req: Request, res: Response) => {
+        try {
+            const { AdminWorkflowModel } = require('./engagement.model');
+            const { key, name, description, category, trigger, nodes, edges, triggers, steps, schedule } = req.body || {};
+            if (!key || !name) {
+                return res.status(400).json({ success: false, error: 'VALIDATION_FAILED', message: 'key and name are required.', fields: ['key', 'name'] });
+            }
+            const clean = String(key).trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+            const existing = await AdminWorkflowModel.findOne({ key: clean });
+            if (existing) return res.status(409).json({ success: false, error: 'CONFLICT', message: 'A workflow with this key already exists.' });
+            const doc = await AdminWorkflowModel.create({
+                key: clean,
+                name: String(name).trim(),
+                description: String(description || ''),
+                status: 'draft',
+                category: String(category || ''),
+                trigger: String(trigger || ''),
+                nodes: Array.isArray(nodes) ? nodes : [],
+                edges: Array.isArray(edges) ? edges : [],
+                triggers: Array.isArray(triggers) ? triggers : [],
+                steps: Array.isArray(steps) ? steps : [],
+                schedule: String(schedule || ''),
+                nextRun: null,
+                runCount: 0,
+                successCount: 0,
+                failureCount: 0,
+                lastRunAt: null,
+                createdBy: String((req as any).user?.email || ''),
+            });
+            res.status(201).json({ success: true, workflow: doc });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    updateWorkflow: async (req: Request, res: Response) => {
+        try {
+            const { AdminWorkflowModel } = require('./engagement.model');
+            const { name, description, category, trigger, nodes, edges, triggers, steps, schedule, status } = req.body || {};
+            const doc = await AdminWorkflowModel.findByIdAndUpdate(
+                req.params.id,
+                {
+                    ...(name !== undefined ? { name: String(name) } : {}),
+                    ...(description !== undefined ? { description: String(description) } : {}),
+                    ...(category !== undefined ? { category: String(category) } : {}),
+                    ...(trigger !== undefined ? { trigger: String(trigger) } : {}),
+                    ...(Array.isArray(nodes) ? { nodes } : {}),
+                    ...(Array.isArray(edges) ? { edges } : {}),
+                    ...(Array.isArray(triggers) ? { triggers } : {}),
+                    ...(Array.isArray(steps) ? { steps } : {}),
+                    ...(schedule !== undefined ? { schedule: String(schedule) } : {}),
+                    ...(status !== undefined ? { status } : {}),
+                },
+                { new: true }
+            );
+            if (!doc) return res.status(404).json({ success: false, error: 'NOT_FOUND', message: 'That workflow does not exist.' });
+            res.json({ success: true, workflow: doc });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    deleteWorkflow: async (req: Request, res: Response) => {
+        try {
+            const { AdminWorkflowModel } = require('./engagement.model');
+            const doc = await AdminWorkflowModel.findByIdAndDelete(req.params.id);
+            if (!doc) return res.status(404).json({ success: false, error: 'NOT_FOUND', message: 'That workflow does not exist.' });
+            res.json({ success: true, message: 'Workflow removed.' });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    // ============================================
+    // SECTION: CHAT SESSIONS AND THE TOOL CALLS (the real conversations)
+    // ============================================
+    // The chat screen of the admin shows the conversations that really happened. The counts are
+    // counted from the rows, never written in the page.
+    getChatSessions: async (req: Request, res: Response) => {
+        try {
+            // The two chat systems of the platform: the Builder chat (a session with its messages)
+            // and the Minerva chat (the tutor of the students).
+            const [builderSessions, minervaSessions, minervaMessages] = await Promise.all([
+                Session.find().populate('userId', 'firstName lastName email').sort({ updatedAt: -1 }).limit(100),
+                MinervaChatSession.find().populate('userId', 'firstName lastName email').sort({ updatedAt: -1 }).limit(100),
+                MinervaChatMessage.find().sort({ createdAt: -1 }).limit(2000),
+            ]);
+
+            const messageCountOf = (sessionId: string) => minervaMessages.filter((m: any) => String(m.chat_session_id) === sessionId).length;
+
+            const rows: any[] = [];
+
+            for (const s of builderSessions as any[]) {
+                const messages = Array.isArray(s.messages) ? s.messages : [];
+                const last = messages[messages.length - 1];
+                const user = s.userId;
+                rows.push({
+                    id: String(s._id),
+                    system: 'BUILDER',
+                    user: user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email || '' : 'Guest',
+                    email: user?.email || '',
+                    title: s.title || '',
+                    lastMessage: last?.content || '',
+                    messageCount: messages.length,
+                    status: s.status || 'active',
+                    startedAt: s.createdAt || null,
+                    timestamp: s.updatedAt || s.createdAt || null,
                 });
             }
 
-            // Stream chunk
-            sendEvent('chunk', {
-                leads: batchLeads,
-                count: batchLeads.length,
-                totalSoFar: generatedSoFar,
-                totalTarget: quantity,
-                progressPercent: Math.round((generatedSoFar / quantity) * 100)
-            });
+            for (const s of minervaSessions as any[]) {
+                const user = s.userId;
+                const count = messageCountOf(String(s._id));
+                const lastOf = minervaMessages.find((m: any) => String(m.chat_session_id) === String(s._id));
+                rows.push({
+                    id: String(s._id),
+                    system: 'MINERVA',
+                    user: user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email || '' : 'Guest',
+                    email: user?.email || '',
+                    title: s.title || '',
+                    lastMessage: lastOf?.content || '',
+                    messageCount: count,
+                    status: s.status || 'active',
+                    startedAt: s.createdAt || null,
+                    timestamp: s.updatedAt || s.createdAt || null,
+                });
+            }
 
-            // Small delay between batches to allow real-time stream effect
-            await new Promise(resolve => setTimeout(resolve, 200));
-        }
+            rows.sort((a: any, b: any) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime());
 
-        if (!closed) {
-            sendEvent('complete', {
+            const totalMessages = rows.reduce((s: number, r: any) => s + r.messageCount, 0);
+            const active = rows.filter((r: any) => r.status === 'active');
+            res.json({
                 success: true,
-                totalLeads: generatedSoFar,
-                message: `✅ Public mobile directory scan completed for ${targetCity}! Found ${generatedSoFar} valid numbers.`
+                sessions: rows,
+                analytics: {
+                    totalSessions: rows.length,
+                    totalMessages,
+                    activeSessions: active.length,
+                    // the average number of messages of a session that really had messages
+                    avgMessagesPerSession: rows.filter((r: any) => r.messageCount > 0).length
+                        ? Math.round((totalMessages / rows.filter((r: any) => r.messageCount > 0).length) * 10) / 10
+                        : 0,
+                    bySystem: {
+                        BUILDER: rows.filter((r: any) => r.system === 'BUILDER').length,
+                        MINERVA: rows.filter((r: any) => r.system === 'MINERVA').length,
+                    },
+                },
             });
-            res.end();
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
         }
+    },
+
+    // The tool calls of the conversations (the tool a message really carries in its metadata).
+    getChatToolCalls: async (req: Request, res: Response) => {
+        try {
+            const messages = await MinervaChatMessage.find({ 'metadata.toolCalls': { $exists: true } })
+                .sort({ createdAt: -1 })
+                .limit(300);
+            const rows: any[] = [];
+            for (const m of messages as any[]) {
+                const calls = Array.isArray(m.metadata?.toolCalls) ? m.metadata.toolCalls : [];
+                for (const c of calls) {
+                    rows.push({
+                        id: String(c.id || m._id),
+                        sessionId: String(m.chat_session_id || ''),
+                        tool: String(c.tool || c.name || ''),
+                        input: c.input || c.arguments || {},
+                        output: c.output || c.result || {},
+                        status: String(c.status || 'success'),
+                        timestamp: m.createdAt || null,
+                    });
+                }
+            }
+            res.json({ success: true, toolCalls: rows });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    getChatSessionMessages: async (req: Request, res: Response) => {
+        try {
+            const session = await Session.findById(req.params.sessionId);
+            if (!session) return res.status(404).json({ success: false, error: 'NOT_FOUND', message: 'That session does not exist.' });
+            const messages = (Array.isArray(session.messages) ? session.messages : []).map((m: any) => ({
+                id: String(m._id || m.content || ''),
+                role: m.role || 'user',
+                content: m.content || '',
+                timestamp: m.timestamp || m.createdAt || null,
+                // a tool call that the message really carries (the array of the message)
+                toolCalls: Array.isArray(m.toolCalls) ? m.toolCalls : [],
+            }));
+            res.json({ success: true, sessionId: String(session._id), messages });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    // ============================================
+    // SECTION: WHICH MODEL SERVES WHICH FEATURE (the configuration of the platform)
+    // ============================================
+    // The mapping is a configuration: which provider and which model answers which feature of
+    // the product. It is kept in the settings of the platform, so the admin screen shows the
+    // mapping that is really in force. A feature that has no mapping says "not configured".
+    getFeatureModelMappings: async (req: Request, res: Response) => {
+        try {
+            const doc = await SystemSettings.findOne({ key: 'FEATURE_MODEL_MAPPINGS' });
+            const mappings = Array.isArray(doc?.value) ? doc.value : [];
+            res.json({ success: true, mappings });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    updateFeatureModelMapping: async (req: Request, res: Response) => {
+        try {
+            const { featureId, primaryModel, secondaryModel, fallbackModel, validationRules, enabled } = req.body || {};
+            if (!featureId) {
+                return res.status(400).json({ success: false, error: 'VALIDATION_FAILED', message: 'featureId is required.', fields: ['featureId'] });
+            }
+            const doc = await SystemSettings.findOne({ key: 'FEATURE_MODEL_MAPPINGS' }).lean();
+            const list: any[] = Array.isArray(doc?.value) ? [...doc.value] : [];
+            const entry = {
+                featureId: String(featureId),
+                primaryModel: primaryModel || null,
+                secondaryModel: secondaryModel || null,
+                fallbackModel: fallbackModel || null,
+                validationRules: Array.isArray(validationRules) ? validationRules : [],
+                enabled: enabled === undefined ? true : Boolean(enabled),
+            };
+            const at = list.findIndex((m: any) => String(m.featureId) === String(featureId));
+            if (at === -1) list.push(entry);
+            else list[at] = { ...list[at], ...entry };
+            await SystemSettings.findOneAndUpdate(
+                { key: 'FEATURE_MODEL_MAPPINGS' },
+                { value: list, description: 'Which model answers which feature of the product' },
+                { upsert: true, new: true }
+            );
+            res.json({ success: true, mapping: entry });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    // ============================================
+    // SECTION: THE HEALTH OF THE AI PROVIDERS
+    // ============================================
+    // The health of a provider is what the platform really knows about it: the key is there or
+    // it is not, the model is set or it is not, and how many calls and tokens the counter of the
+    // provider counted. A latency or an uptime that was never measured is not written here.
+    getAIProviderHealth: async (req: Request, res: Response) => {
+        try {
+            const providerKeys = ['GROQ', 'OPENROUTER', 'NVIDIA', 'GOOGLE', 'HUGGINGFACE', 'TOGETHER', 'FIREWORKS', 'PERPLEXITY', 'COHERE', 'MISTRAL', 'DEEPSEEK', 'QWEN', 'CUSTOM'];
+            const settings = await SystemSettings.find({ key: { $in: providerKeys.flatMap((p) => [`AI_${p}_KEY`, `${p}_MODEL`, `AI_${p}_ACTIVE`]) } });
+            const valueOf = (key: string): any => settings.find((s) => s.key === key)?.value;
+
+            const rows: any[] = [];
+            for (const p of providerKeys) {
+                const hasKey = Boolean(valueOf(`AI_${p}_KEY`) || process.env[`AI_${p}_KEY`]);
+                const model = valueOf(`${p}_MODEL`);
+                const active = valueOf(`AI_${p}_ACTIVE`);
+                // a provider that has no key at all is not configured: it is not a row of health
+                if (!hasKey && !model) continue;
+                const requests = Number(valueOf(`AI_${p}_REQUESTS`) || 0);
+                const tokens = Number(valueOf(`AI_${p}_TOKENS`) || 0);
+                const cost = Number(valueOf(`AI_${p}_COST`) || 0);
+                rows.push({
+                    providerId: p.toLowerCase(),
+                    providerName: p,
+                    configured: hasKey,
+                    active: active === undefined ? hasKey : active === true || active === 'true',
+                    model: model ? String(model) : '',
+                    requests,
+                    tokens,
+                    cost,
+                    // the health is "healthy" when the key is there, "down" when the key is missing
+                    status: hasKey ? 'healthy' : 'down',
+                    lastCheck: new Date().toISOString(),
+                });
+            }
+            res.json({ success: true, providers: rows });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    // ============================================
+    // SECTION: THE ANALYTICS OF THE PLATFORM (counted from the records)
+    // ============================================
+    // Every number of the dashboard is counted from the records of the platform: the visits from
+    // the visitors, the people from the users, the money from the transactions, the work from the
+    // sessions. A number that was never counted is not shown.
+    getPlatformAnalytics: async (req: Request, res: Response) => {
+        try {
+            const days = Math.min(365, Math.max(7, Number(req.query.days) || 30));
+            const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+            const dayKey = (d: Date) => d.toISOString().slice(0, 10);
+
+            const [visitors, users, transactions, sessions] = await Promise.all([
+                Visitor.find({ timestamp: { $gte: since } }).lean(),
+                User.find({ createdAt: { $gte: since } }).select('createdAt lastActiveAt subscriptionTier').lean(),
+                Transaction.find({ timestamp: { $gte: since } }).lean(),
+                Session.find({ updatedAt: { $gte: since } }).lean(),
+            ]);
+
+            // the traffic of every day, split by the channel the visit came from
+            const channelOf = (referrer: string, path: string): string => {
+                const r = String(referrer || '').toLowerCase();
+                if (!r) return 'Direct';
+                if (r.includes('google') || r.includes('bing') || r.includes('duckduckgo')) return 'Organic Search';
+                if (r.includes('facebook') || r.includes('instagram') || r.includes('twitter') || r.includes('linkedin')) return 'Social';
+                if (r.includes('youtube') || r.includes('reddit')) return 'Referral';
+                return 'Referral';
+            };
+            const daysList: string[] = [];
+            for (let i = days - 1; i >= 0; i--) daysList.push(dayKey(new Date(Date.now() - i * 24 * 60 * 60 * 1000)));
+            const trafficMap = new Map<string, { organic: number; paid: number; direct: number; referral: number; social: number }>();
+            for (const d of daysList) trafficMap.set(d, { organic: 0, paid: 0, direct: 0, referral: 0, social: 0 });
+            for (const v of visitors as any[]) {
+                const d = dayKey(new Date(v.timestamp));
+                const bucket = trafficMap.get(d);
+                if (!bucket) continue;
+                const channel = channelOf(v.referrer, v.path);
+                if (channel === 'Organic Search') bucket.organic++;
+                else if (channel === 'Direct') bucket.direct++;
+                else if (channel === 'Social') bucket.social++;
+                else if (channel === 'Referral') bucket.referral++;
+            }
+            const traffic = daysList.map((d) => ({ date: d, ...trafficMap.get(d)! }));
+
+            // the people of every day: the new ones and the ones that came back
+            const peopleMap = new Map<string, { signups: number; active: number; sessions: number }>();
+            for (const d of daysList) peopleMap.set(d, { signups: 0, active: 0, sessions: 0 });
+            for (const u of users as any[]) {
+                const d = dayKey(new Date(u.createdAt));
+                const bucket = peopleMap.get(d);
+                if (bucket) bucket.signups++;
+            }
+            for (const u of users as any[]) {
+                if (!u.lastActiveAt) continue;
+                const d = dayKey(new Date(u.lastActiveAt));
+                const bucket = peopleMap.get(d);
+                if (bucket) bucket.active++;
+            }
+            for (const s of sessions as any[]) {
+                const d = dayKey(new Date(s.updatedAt || s.createdAt));
+                const bucket = peopleMap.get(d);
+                if (bucket) bucket.sessions++;
+            }
+            const people = daysList.map((d) => ({ date: d, ...peopleMap.get(d)! }));
+
+            // the funnel: every step is counted from the records
+            const visitorCount = visitors.length;
+            const signups = users.length;
+            const activated = users.filter((u: any) => !!u.lastActiveAt).length;
+            const buyers = new Set((transactions as any[]).filter((t: any) => t.type === 'PURCHASE').map((t: any) => String(t.userId))).size;
+            const repeatBuyers = new Set(
+              (transactions as any[]).filter((t: any) => t.type === 'PURCHASE').map((t: any) => String(t.userId)).filter((id: string) =>
+                (transactions as any[]).filter((t: any) => t.type === 'PURCHASE' && String(t.userId) === id).length > 1)
+            ).size;
+            const funnel = [
+              { step: 'Visits', count: visitorCount, rate: visitorCount ? 100 : 0 },
+              { step: 'Sign-ups', count: signups, rate: signups ? Math.round((signups / (visitorCount || 1)) * 1000) / 10 : 0 },
+              { step: 'Came back', count: activated, rate: activated ? Math.round((activated / (signups || 1)) * 1000) / 10 : 0 },
+              { step: 'First purchase', count: buyers, rate: buyers ? Math.round((buyers / (activated || 1)) * 1000) / 10 : 0 },
+              { step: 'Repeat purchase', count: repeatBuyers, rate: repeatBuyers ? Math.round((repeatBuyers / (buyers || 1)) * 1000) / 10 : 0 },
+            ];
+
+            // the attribution: the channels of the visits and the buyers of each channel
+            const attributionMap = new Map<string, { visitors: number; conversions: number; revenue: number }>();
+            const buyerIds = new Set((transactions as any[]).filter((t: any) => t.type === 'PURCHASE').map((t: any) => String(t.userId)));
+            const revenueOf = new Map<string, number>();
+            for (const t of transactions as any[]) {
+                if (t.type !== 'PURCHASE') continue;
+                revenueOf.set(String(t.userId), (revenueOf.get(String(t.userId)) || 0) + Number(t.amount || 0));
+            }
+            for (const v of visitors as any[]) {
+                const channel = channelOf(v.referrer, v.path);
+                const bucket = attributionMap.get(channel) || { visitors: 0, conversions: 0, revenue: 0 };
+                bucket.visitors++;
+                attributionMap.set(channel, bucket);
+            }
+            // the buyers are counted once, in the channel of their first recorded visit
+            for (const id of buyerIds) {
+                const firstVisit = (visitors as any[]).find((v: any) => String(v.userId) === id);
+                const channel = firstVisit ? channelOf(firstVisit.referrer, firstVisit.path) : 'Direct';
+                const bucket = attributionMap.get(channel) || { visitors: 0, conversions: 0, revenue: 0 };
+                bucket.conversions++;
+                bucket.revenue += revenueOf.get(id) || 0;
+                attributionMap.set(channel, bucket);
+            }
+            const attribution = [...attributionMap.entries()]
+              .map(([source, b]) => ({
+                source, visitors: b.visitors, conversions: b.conversions, revenue: Math.round(b.revenue * 100) / 100,
+                conversionRate: b.visitors ? Math.round((b.conversions / b.visitors) * 1000) / 10 : 0,
+              }))
+              .sort((a, b) => b.visitors - a.visitors);
+
+            // the cohorts: the month of the sign-up and how many of them came back later
+            const cohortMap = new Map<string, string[]>();
+            for (const u of users as any[]) {
+                const month = new Date(u.createdAt).toISOString().slice(0, 7);
+                const key = String(u._id);
+                if (!cohortMap.has(month)) cohortMap.set(month, []);
+                cohortMap.get(month)!.push(key);
+            }
+            const activeIds = new Set(users.filter((u: any) => !!u.lastActiveAt).map((u: any) => String(u._id)));
+            const cohorts = [...cohortMap.entries()].sort().map(([month, ids]) => ({
+                cohort: month,
+                size: ids.length,
+                retention: ids.map((id) => (activeIds.has(id) ? 100 : 0)),
+            }));
+
+            const totalRevenue = (transactions as any[]).filter((t: any) => t.type === 'PURCHASE').reduce((s: number, t: any) => s + Number(t.amount || 0), 0);
+
+            res.json({
+                success: true,
+                analytics: {
+                    traffic,
+                    people,
+                    funnel,
+                    attribution,
+                    cohorts,
+                    totals: {
+                        visitors: visitorCount,
+                        signups,
+                        activated,
+                        buyers,
+                        repeatBuyers,
+                        sessions: sessions.length,
+                        revenue: Math.round(totalRevenue * 100) / 100,
+                        transactions: (transactions as any[]).filter((t: any) => t.type === 'PURCHASE').length,
+                    },
+                },
+            });
+        } catch (err: any) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    // LEGAL-1: DISABLED - Fake phone-number lead generators create spam/TRAI/DPDP risk
+    scrapeSatelliteGeoLeads: async (req: Request, res: Response) => {
+        return res.status(501).json({
+            success: false,
+            error: 'NOT_CONFIGURED',
+            message: 'LEGAL-1: Lead generation disabled. Synthetic phone numbers create spam risk (TRAI/DPDP). Use only verified, consented leads from real sources with proper opt-in.'
+        });
+    },
+
+    scrapeRandomPublicLeadsStream: async (req: Request, res: Response) => {
+        return res.status(501).json({
+            success: false,
+            error: 'NOT_CONFIGURED',
+            message: 'LEGAL-1: Lead generation disabled. Synthetic phone numbers create spam risk (TRAI/DPDP). Use only verified, consented leads from real sources with proper opt-in.'
+        });
     }
 };
-

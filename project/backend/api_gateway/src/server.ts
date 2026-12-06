@@ -5,7 +5,8 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import dotenv from 'dotenv';
-import { connectDB } from './config/db';
+import { connectDB, connectTestDB, isConnected } from './config/db';
+// PostgreSQL removed - not needed for BRTS Gateway
 import { errorHandler } from './shared/error/error.handler';
 import { logger } from './shared/utils/logger';
 import { initCronJobs } from './jobs/dailyLandingUpdate.cron';
@@ -50,9 +51,23 @@ app.use(globalLimiter);   // L1: DDOS Protection / Rate Limiting
 app.use(securityShield); // L2: Injection & Bot Protection
 app.use(layer7WafSentinel); // L1-L7: Full WAF & Emergency Alert Sentinel (7859822561)
 
-app.use(express.json({ limit: '500mb' }));
-app.use(express.urlencoded({ limit: '500mb', extended: true }));
-app.use(cors());
+// P0-11: Body size limits per route (default 10mb, upload routes can override)
+// rawBody: the exact bytes, needed to check signed ERP webhooks (contract §9.1 / §11.2)
+app.use(express.json({ limit: '10mb', verify: (req: any, _res, buf) => { req.rawBody = buf.toString('utf8'); } }));
+app.use(express.urlencoded({ limit: '10mb', extended: true }));
+
+// P0-6: CORS allow-list (not open). Configure via FRONTEND_URL env or allow-list.
+const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173').split(',').map(s => s.trim());
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error('CORS: Origin not allowed'));
+    }
+  },
+  credentials: true
+}));
 
 // Serve static compiled assets like ZIP and PDF
 import path from 'path';
@@ -137,9 +152,8 @@ console.log('✅ Routes Mounted: /api/tenant & /api/v1/tenant');
 
 import teacherPortalRoutes from './modules/tenant/teacher_portal.routes';
 import { copilotRouter } from './modules/copilot/erp_copilot.controller';
-import { connectErpDB } from './config/erp_db.connection';
-
-connectErpDB();
+// ERP DB connection handled via ERP integration routes
+// connectErpDB() removed - not needed here
 
 app.use('/api/v1/teacher-workspace', teacherPortalRoutes);
 app.use('/api/auth/teacher', teacherPortalRoutes);
@@ -149,6 +163,24 @@ app.use('/api/v1/copilot', copilotRouter);
 app.use('/api/copilot', copilotRouter);
 console.log('✅ Routes Mounted: /api/v1/copilot & /api/copilot (ERP AI Copilot Dual-DB)');
 console.log('✅ Routes Mounted: /api/v1/onboarding & /api/onboarding');
+
+// Phase B: ERP Integration Routes
+import erpIntegrationRoutes from './modules/erp_integration/erp_integration.routes';
+app.use('/api/integrations/erp', erpIntegrationRoutes);
+console.log('✅ Routes Mounted: /api/integrations/erp (ERP Integration P1)');
+
+// School Files Proxy - mounted at /api/school/files for ERP contract compliance
+// ERP Contract §32.2: GET /school/files/download?assignmentId=&file=
+import schoolFilesProxyRouter from './modules/erp_integration/school_files_proxy.service';
+app.use('/api/school/files', schoolFilesProxyRouter);
+console.log('✅ Routes Mounted: /api/school/files (School Files Proxy)');
+
+// The portal of the student: the attendance, the homework, the results, the fees and the timetable
+// of the student who is signed in (from the ERP when the school uses it, from BRTS otherwise).
+import studentPortalRoutes from './modules/student_portal/student_portal.routes';
+app.use('/api/v1/student-portal', studentPortalRoutes);
+app.use('/api/student-portal', studentPortalRoutes);
+console.log('✅ Routes Mounted: /api/v1/student-portal (Student Portal)');
 
 // 🤖 EMBEDDABLE FUTURE AI ASSISTANT WEB SDK FOR SCHOOL ERP INTEGRATION
 app.get('/sdk/future-ai.js', (req, res) => {
@@ -535,8 +567,89 @@ app.patch('/api/admin/inquiries/:id', async (req, res) => {
     }
 });
 
+// ADM-1: Public visitor tracking endpoint (rate-limited, no admin auth)
+import rateLimit from 'express-rate-limit';
+const visitorTrackerLimiter = rateLimit({
+    windowMs: 60 * 1000, // 1 minute
+    max: 30, // 30 requests per minute per IP
+    keyGenerator: (req) => req.ip,
+    message: { success: false, error: 'Rate limit exceeded' },
+    validate: false
+});
+
+app.post('/api/visitor/track', visitorTrackerLimiter, async (req, res) => {
+    try {
+        const Visitor = require('./modules/analytics/visitor.model').default;
+        const data = req.body;
+        const rawIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.ip || req.socket?.remoteAddress || '127.0.0.1';
+        const clientIp = rawIp === '::1' || rawIp === '::ffff:127.0.0.1' ? '127.0.0.1' : rawIp;
+
+        const visitor = new Visitor({
+            ip: clientIp,
+            userAgent: req.headers['user-agent'] || 'Unknown',
+            path: data.path || '/',
+            referrer: data.referrer || '',
+            timestamp: new Date()
+        });
+        await visitor.save();
+        res.json({ success: true });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// P0-19: GET /api/status endpoint for health checks
+app.get('/api/status', (req, res) => {
+    res.json({
+        success: true,
+        status: 'ok',
+        timestamp: new Date().toISOString(),
+        version: process.env.APP_VERSION || 'dev',
+        aiMode: process.env.AI_MODE || 'off',
+        db: {
+            main: isConnected ? 'connected' : 'disconnected',
+        },
+        uptime: process.uptime(),
+        env: process.env.NODE_ENV || 'development'
+    });
+});
+
 // 👉 Global error handler
 app.use(errorHandler);
+
+// P0-19: Seed test users for CI/Phase 0
+async function seedTestUsers() {
+    try {
+        const User = require('./modules/auth/user.model').default;
+        const bcrypt = require('bcryptjs');
+
+        const testUsers = [
+            { email: 'test_student@futurebrts.com', firstName: 'Test', lastName: 'Student', role: 'STUDENT', password: 'Test@12345' },
+            { email: 'test_teacher@futurebrts.com', firstName: 'Test', lastName: 'Teacher', role: 'TEACHER', password: 'Test@12345' },
+            { email: 'test_admin@futurebrts.com', firstName: 'Test', lastName: 'Admin', role: 'admin', password: 'Test@12345' },
+        ];
+
+        for (const u of testUsers) {
+            const existing = await User.findOne({ email: u.email });
+            if (!existing) {
+                const passwordHash = await bcrypt.hash(u.password, 10);
+                await User.create({
+                    firstName: u.firstName,
+                    lastName: u.lastName,
+                    email: u.email,
+                    passwordHash,
+                    role: u.role,
+                    status: 'active',
+                    onboardingCompleted: true,
+                    provider: 'local'
+                });
+                console.log(`🧪 [Seed] Test user created: ${u.email} (${u.role})`);
+            }
+        }
+    } catch (err: any) {
+        console.warn('⚠️ [Seed] Test users seeding error:', err.message);
+    }
+}
 
 // 👉 Server startup logic
 import { createServer } from 'http';
@@ -544,8 +657,31 @@ import { SocketService } from './services/socket.service';
 
 const startServer = async () => {
     try {
+        // P0-10: Check AI_MODE - if not 'off', warn but continue
+        if (process.env.AI_MODE !== 'off') {
+            console.warn(`⚠️ [SECURITY] AI_MODE is '${process.env.AI_MODE}' — should be 'off' for Phase 0.`);
+        }
+
         // 🛡️ DB Connection is non-blocking now: server starts even if MongoDB is down
-        connectDB(); // Fire-and-forget with internal retry loop
+        await connectDB('main'); // Main API database
+
+        // P0-10: Connect worker database separately
+        try {
+            await connectDB('worker');
+        } catch (e) {
+            console.warn('⚠️ [DB] Worker DB connection failed:', (e as Error).message);
+        }
+
+        // P0-19: Connect test databases if in test mode
+        if (process.env.NODE_ENV === 'test' || process.env.SAFE_TEST_MODE === 'true') {
+            try {
+                await connectTestDB();
+            } catch (e) {
+                console.warn('⚠️ [DB] Test DB connection failed:', (e as Error).message);
+            }
+        }
+
+        // PostgreSQL connection removed - not needed for BRTS Gateway
 
         // Seed data only if DB is available (wrapped to prevent startup block)
         try {
@@ -554,9 +690,96 @@ const startServer = async () => {
             console.warn('⚠️ [Seed] Skipping seed data — DB not ready yet:', seedErr.message);
         }
 
+        // P0-19: Seed test users if in test mode
+        if (process.env.NODE_ENV === 'test' || process.env.SAFE_TEST_MODE === 'true') {
+            try {
+                await seedTestUsers();
+            } catch (e) {
+                console.warn('⚠️ [Seed] Test users seeding failed:', (e as Error).message);
+            }
+        }
+
         initCronJobs();
         const { initSrsCronJobs } = require('./jobs/srsReminder.cron');
         initSrsCronJobs();
+
+        // Phase C: Start ERP Outbox Processor (B-6)
+        try {
+            const { erpOutboxService } = require('./modules/erp_integration/erp_outbox.service');
+            erpOutboxService.startProcessor(60000); // Process every 60 seconds
+            console.log('📤 [ERP Outbox] Processor started');
+        } catch (err: any) {
+            console.warn('⚠️ [ERP Outbox] Failed to start processor:', err.message);
+        }
+
+        // Phase C+: Start Curriculum Sync Scheduler (P1)
+        try {
+            const { curriculumSyncScheduler } = require('@future-os/erp/curriculum-sync');
+            curriculumSyncScheduler.start();
+            console.log('📚 [Curriculum Sync] Scheduler started');
+        } catch (err: any) {
+            console.warn('⚠️ [Curriculum Sync] Failed to start scheduler:', err.message);
+        }
+
+        // Phase C+: Start Attendance Sync Service (P1)
+        try {
+            const { attendanceSyncService } = require('@future-os/erp/attendance-sync');
+            // Attendance sync runs as background service, no scheduler needed
+            console.log('📝 [Attendance Sync] Service initialized');
+        } catch (err: any) {
+            console.warn('⚠️ [Attendance Sync] Failed to initialize:', err.message);
+        }
+
+        // Phase C+: Initialize Fees Dashboard Service (P2)
+        try {
+            const { feesDashboardService } = require('@future-os/erp/fees-dashboard');
+            console.log('💰 [Fees Dashboard] Service initialized');
+        } catch (err: any) {
+            console.warn('⚠️ [Fees Dashboard] Failed to initialize:', err.message);
+        }
+
+        // Phase C+: Start Notice & Calendar Sync Schedulers (P2)
+        try {
+            const { noticeCalendarSyncService } = require('@future-os/erp/notices-sync');
+            noticeCalendarSyncService.startNoticeScheduler();
+            noticeCalendarSyncService.startCalendarScheduler();
+            console.log('📢 [Notice & Calendar Sync] Schedulers started');
+        } catch (err: any) {
+            console.warn('⚠️ [Notice & Calendar Sync] Failed to start schedulers:', err.message);
+        }
+
+        // Phase C+: Start Timetable Sync Scheduler (P2)
+        try {
+            const { timetableSyncService } = require('@future-os/erp/timetable-sync');
+            timetableSyncService.startScheduler();
+            console.log('📅 [Timetable Sync] Scheduler started');
+        } catch (err: any) {
+            console.warn('⚠️ [Timetable Sync] Failed to start scheduler:', err.message);
+        }
+
+        // Phase C+: Initialize Parent Deep Links Service (P3)
+        try {
+            const { parentDeepLinksService } = require('@future-os/erp/parent-deep-links');
+            console.log('🔗 [Parent Deep Links] Service initialized');
+        } catch (err: any) {
+            console.warn('⚠️ [Parent Deep Links] Failed to initialize:', err.message);
+        }
+
+        // Phase C+: Initialize Bulk Provisioning Service (P3)
+        try {
+            const { bulkProvisioningService } = require('@future-os/erp/bulk-provisioning');
+            console.log('📦 [Bulk Provisioning] Service initialized');
+        } catch (err: any) {
+            console.warn('⚠️ [Bulk Provisioning] Failed to initialize:', err.message);
+        }
+
+        // Phase C+: Initialize Audit Export Service (P3)
+        try {
+            const { auditExportService } = require('@future-os/erp/audit-export');
+            console.log('📋 [Audit Export] Service initialized');
+        } catch (err: any) {
+            console.warn('⚠️ [Audit Export] Failed to initialize:', err.message);
+        }
 
         const PORT = Number(process.env.PORT) || 7001;
 

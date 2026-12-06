@@ -2,8 +2,10 @@ import { useState } from "react";
 import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { AlertCircle, Lock, CheckCircle, ArrowRight } from "lucide-react";
+import { useI18n } from '@/i18n';
 
 export default function ResetPassword() {
+  const { t } = useI18n();
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
     const token = searchParams.get('token');
@@ -80,7 +82,7 @@ export default function ResetPassword() {
                 ) : (
                     <>
                         <div className="mb-8 space-y-2 text-center md:text-left">
-                            <h1 className="text-2xl font-black tracking-tight text-white">Create New Password</h1>
+                            <h1 className="text-2xl font-black tracking-tight text-white">{t('bt.create.new')} Password</h1>
                             <p className="text-gray-400 text-sm">Secure your workspace with a new key.</p>
                         </div>
 

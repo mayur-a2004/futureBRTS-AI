@@ -14,7 +14,11 @@ copilotRouter.post('/query', async (req: Request, res: Response) => {
   try {
     const { prompt, tenantId, userRole, studentId } = req.body;
 
-    const orgTenant = tenantId || req.headers['x-tenant-org-id'] || 'mount_carmel_school';
+    // the school must be known: there is no demo school to fall back on
+    const orgTenant = String(tenantId || req.headers['x-tenant-org-id'] || '').trim();
+    if (!orgTenant) {
+      return res.status(400).json({ success: false, error: 'TENANT_REQUIRED', message: 'The school is not known: send the school id in the body or in the X-Tenant-Org-ID header.' });
+    }
     const role = userRole || 'PRINCIPAL';
 
     const result = await federatedQueryEngine.executeQuery({
@@ -38,7 +42,10 @@ copilotRouter.post('/query', async (req: Request, res: Response) => {
 copilotRouter.post('/signed-upload-token', async (req: Request, res: Response) => {
   try {
     const { tenantId, category } = req.body;
-    const orgTenant = tenantId || 'mount_carmel_school';
+    const orgTenant = String(tenantId || '').trim();
+    if (!orgTenant) {
+      return res.status(400).json({ success: false, error: 'TENANT_REQUIRED', message: 'The school is not known: send the school id in the body.' });
+    }
     const uploadCategory = category || 'copilot_docs';
 
     const uploadPreset = cloudinaryService.generateSignedUploadPreset(orgTenant, uploadCategory);

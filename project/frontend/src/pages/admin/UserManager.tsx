@@ -18,8 +18,10 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-toastify';
+import { useI18n } from '@/i18n';
 
 export default function UserManager() {
+  const { t } = useI18n();
     const [users, setUsers] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState("");
@@ -164,7 +166,7 @@ export default function UserManager() {
                 <div>
                     <div className="flex items-center gap-2">
                         <span className="text-xl">🚨</span>
-                        <h3 className="text-base font-black tracking-tight uppercase">Emergency Website Lockdown & System Kill Switch</h3>
+                        <h3 className="text-base font-black tracking-tight uppercase">{t('adm.emergency.website.lockdown.system.kill.switch')}</h3>
                     </div>
                     <p className="text-xs text-gray-400 mt-1 font-medium max-w-xl">
                         If hackers or emergency security issues arise, press this button to immediately close access for all non-admin users. Press again to restore 100% normal site operations.
@@ -183,8 +185,8 @@ export default function UserManager() {
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-3xl font-black text-white tracking-tighter">Human Assets Manager</h1>
-                    <p className="text-gray-400 mt-1 font-medium">Coordinate and manage all registered identities with IP & Geo-location tracking.</p>
+                    <h1 className="text-3xl font-black text-white tracking-tighter">{t('adm.human.assets.manager')}</h1>
+                    <p className="text-gray-400 mt-1 font-medium">{t('adm.coordinate.and.manage.all.registered.identities.with.ip.geo.locati')}</p>
                 </div>
                 <button className="flex items-center gap-2 px-6 py-3 bg-white text-black font-black rounded-xl hover:bg-gray-200 transition-all shadow-xl shadow-white/5">
                     <UserPlus size={18} /> Provision New User
@@ -219,17 +221,17 @@ export default function UserManager() {
                     {isLoading ? (
                         <div className="h-64 flex flex-col items-center justify-center gap-4">
                             <Loader2 className="animate-spin text-indigo-500" size={32} />
-                            <p className="text-gray-500 font-bold uppercase tracking-widest text-xs">Accessing User Grid...</p>
+                            <p className="text-gray-500 font-bold uppercase tracking-widest text-xs">{t('adm.accessing.user.grid')}</p>
                         </div>
                     ) : (
                         <table className="w-full text-left">
                             <thead className="bg-white/[0.03] border-b border-white/5">
                                 <tr>
-                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Asset Identity</th>
-                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Authorization</th>
-                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">IP Address & Geo Location</th>
+                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.asset.identity')}</th>
+                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.authorization')}</th>
+                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.ip.address.geo.location')}</th>
                                     <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Token Energy</th>
-                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Registration</th>
+                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.registration')}</th>
                                     <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">State</th>
                                     <th className="px-8 py-5"></th>
                                 </tr>
@@ -321,7 +323,7 @@ export default function UserManager() {
                                     </tr>
                                 )) : (
                                     <tr>
-                                        <td colSpan={6} className="px-8 py-20 text-center text-gray-600 italic font-medium">Zero assets found matching your query.</td>
+                                        <td colSpan={6} className="px-8 py-20 text-center text-gray-600 italic font-medium">{t('adm.zero.assets.found.matching.your.query')}</td>
                                     </tr>
                                 )}
                             </tbody>
@@ -375,7 +377,7 @@ export default function UserManager() {
                                             
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                 <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5 space-y-1">
-                                                    <div className="text-[10px] font-black text-indigo-400 uppercase tracking-wider">School / College</div>
+                                                    <div className="text-[10px] font-black text-indigo-400 uppercase tracking-wider">{t('adm.school.college')}</div>
                                                     <div className="text-xs font-bold text-white truncate">{userDetail?.profile?.school_name || selectedUser?.schoolName || 'Delhi Public School'}</div>
                                                 </div>
                                                 <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5 space-y-1">
@@ -396,36 +398,36 @@ export default function UserManager() {
                                                         </p>
                                                     </div>
                                                 </div>
-                                                <span className="text-[10px] font-black text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-3 py-1 rounded-full uppercase tracking-widest shrink-0">Active Signal</span>
+                                                <span className="text-[10px] font-black text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-3 py-1 rounded-full uppercase tracking-widest shrink-0">{t('adm.active.signal')}</span>
                                             </div>
                                         </div>
 
                                         {/* Activity Counters Grid (Clickable) */}
                                         <div className="space-y-4">
-                                            <h3 className="text-[10px] font-black text-gray-600 uppercase tracking-[0.3em]">System Telemetry Metrics</h3>
+                                            <h3 className="text-[10px] font-black text-gray-600 uppercase tracking-[0.3em]">{t('adm.system.telemetry.metrics')}</h3>
                                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                                                 <div className="p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-center cursor-pointer hover:bg-indigo-500/20 transition-all">
                                                     <p className="text-xl font-black text-indigo-300">{userDetail?.activityCounts?.roadmaps ?? userDetail?.roadmaps?.length ?? 0}</p>
-                                                    <p className="text-[9px] font-bold text-indigo-400 uppercase mt-1">Roadmaps</p>
+                                                    <p className="text-[9px] font-bold text-indigo-400 uppercase mt-1">{t('adm.roadmaps')}</p>
                                                 </div>
                                                 <div className="p-4 rounded-2xl bg-purple-500/10 border border-purple-500/20 text-center cursor-pointer hover:bg-purple-500/20 transition-all">
                                                     <p className="text-xl font-black text-purple-300">{userDetail?.activityCounts?.tasks ?? userDetail?.tasks?.length ?? 0}</p>
-                                                    <p className="text-[9px] font-bold text-purple-400 uppercase mt-1">Tasks</p>
+                                                    <p className="text-[9px] font-bold text-purple-400 uppercase mt-1">{t('adm.tasks')}</p>
                                                 </div>
                                                 <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-center cursor-pointer hover:bg-amber-500/20 transition-all">
                                                     <p className="text-xl font-black text-amber-300">{userDetail?.activityCounts?.quizBattles ?? userDetail?.quizBattles?.length ?? 0}</p>
-                                                    <p className="text-[9px] font-bold text-amber-400 uppercase mt-1">Quiz Battles</p>
+                                                    <p className="text-[9px] font-bold text-amber-400 uppercase mt-1">{t('adm.quiz.battles')}</p>
                                                 </div>
                                                 <div className="p-4 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 text-center cursor-pointer hover:bg-cyan-500/20 transition-all">
                                                     <p className="text-xl font-black text-cyan-300">{userDetail?.activityCounts?.liveExams ?? userDetail?.liveExams?.length ?? 0}</p>
-                                                    <p className="text-[9px] font-bold text-cyan-400 uppercase mt-1">Live Exams</p>
+                                                    <p className="text-[9px] font-bold text-cyan-400 uppercase mt-1">{t('adm.live.exams')}</p>
                                                 </div>
                                             </div>
                                         </div>
 
                                         {/* Activity Units (Roadmaps, Tasks, Exams) */}
                                         <div className="space-y-4">
-                                            <h3 className="text-[10px] font-black text-gray-600 uppercase tracking-[0.3em]">Recent Activity Streams</h3>
+                                            <h3 className="text-[10px] font-black text-gray-600 uppercase tracking-[0.3em]">{t('adm.recent.activity.streams')}</h3>
                                             <div className="space-y-3">
                                                 {userDetail?.roadmaps?.map((r: any) => (
                                                     <div key={r._id} className="p-4 rounded-2xl bg-white/[0.02] border border-white/5 flex items-center justify-between">
@@ -433,7 +435,7 @@ export default function UserManager() {
                                                             <p className="text-xs font-black text-white">🗺️ Roadmap: {r.title || r.subject || r.target_role}</p>
                                                             <p className="text-[10px] text-gray-500 font-bold">{new Date(r.createdAt).toLocaleDateString()}</p>
                                                         </div>
-                                                        <span className="text-[10px] font-bold text-purple-400 bg-purple-950/60 px-2 py-0.5 rounded-md">Roadmap</span>
+                                                        <span className="text-[10px] font-bold text-purple-400 bg-purple-950/60 px-2 py-0.5 rounded-md">{t('adm.roadmap')}</span>
                                                     </div>
                                                 ))}
                                                 {userDetail?.tasks?.map((t: any) => (
@@ -442,7 +444,7 @@ export default function UserManager() {
                                                             <p className="text-xs font-black text-white">🎯 Task: {t.title}</p>
                                                             <p className="text-[10px] text-gray-500 font-bold">{t.subject} • {t.status}</p>
                                                         </div>
-                                                        <span className="text-[10px] font-bold text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded-md">Task</span>
+                                                        <span className="text-[10px] font-bold text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded-md">{t('adm.task')}</span>
                                                     </div>
                                                 ))}
                                                 {userDetail?.quizBattles?.map((b: any) => (
@@ -451,11 +453,11 @@ export default function UserManager() {
                                                             <p className="text-xs font-black text-white">⚔️ Quiz Battle: {b.roomCode} ({b.subject})</p>
                                                             <p className="text-[10px] text-gray-500 font-bold">Status: {b.status}</p>
                                                         </div>
-                                                        <span className="text-[10px] font-bold text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded-md">Quiz Battle</span>
+                                                        <span className="text-[10px] font-bold text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded-md">{t('adm.quiz.battle')}</span>
                                                     </div>
                                                 ))}
                                                 {(!userDetail?.roadmaps?.length && !userDetail?.tasks?.length && !userDetail?.quizBattles?.length) && (
-                                                    <div className="py-6 text-center text-gray-600 italic text-xs">No recent activity logs recorded yet.</div>
+                                                    <div className="py-6 text-center text-gray-600 italic text-xs">{t('adm.no.recent.activity.logs.recorded.yet')}</div>
                                                 )}
                                             </div>
                                         </div>

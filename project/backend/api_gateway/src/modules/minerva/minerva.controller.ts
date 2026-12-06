@@ -1693,6 +1693,79 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
     },
 
     // ──────────────────────────────────────────
+    // 11b. THE PEER GROUP OF AN EXAM
+    // GET /api/minerva/exam/:id/peer-comparison
+    //
+    // The students who took the same paper (the same session) and the rank of
+    // this student among them. Every number is counted from the attempts that
+    // are really in the database; when nobody else took the paper, the answer
+    // says so instead of inventing a percentile.
+    // ──────────────────────────────────────────
+    getExamPeerComparison: async (req: Request | any, res: Response) => {
+        try {
+            const userId = req.user?.id || req.user?._id;
+            const { id } = req.params;
+            const exam = await MinervaExam.findOne({ _id: id, userId }).lean();
+            if (!exam) return res.status(404).json({ success: false, error: 'Exam not found' });
+
+            // the other students who took the same paper
+            const peers = await MinervaExam.find({
+                session_id: exam.session_id,
+                status: { $in: ['submitted', 'graded'] },
+                percentage: { $gt: 0 },
+            })
+                .select('userId percentage total_obtained total_marks')
+                .lean();
+
+            const scores = peers.map((p: any) => Number(p.percentage) || 0).sort((a, b) => b - a);
+            const total = scores.length;
+
+            if (total === 0) {
+                return res.json({
+                    success: true,
+                    peerComparison: {
+                        peers: 0,
+                        rank: null,
+                        percentile: null,
+                        median: null,
+                        aboveMedian: null,
+                        message: 'Nobody else has taken this paper yet, so there is no peer group to compare with.',
+                    },
+                });
+            }
+
+            const mine = Number(exam.percentage) || 0;
+            // the rank: how many took a strictly higher score, plus one
+            const rank = scores.filter((s) => s > mine).length + 1;
+            // the share of the group this student is ahead of
+            const percentile = Math.round(((total - rank + 1) / total) * 1000) / 10;
+            const middle = Math.floor(total / 2);
+            const median = total % 2 === 0
+                ? Math.round(((scores[middle - 1] + scores[middle]) / 2) * 10) / 10
+                : scores[middle];
+
+            // how far this score is from the median of the group
+            const aboveMedian = Math.round((mine - median) * 10) / 10;
+
+            return res.json({
+                success: true,
+                peerComparison: {
+                    peers: total,
+                    rank,
+                    percentile,
+                    median,
+                    aboveMedian,
+                    highest: scores[0],
+                    lowest: scores[scores.length - 1],
+                    message: '',
+                },
+            });
+        } catch (err: any) {
+            return res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    // ──────────────────────────────────────────
     // 11. LIST EXAMS
     // GET /api/minerva/exams
     // ──────────────────────────────────────────
@@ -3741,6 +3814,250 @@ Guidelines:
                 chapters: []
             });
         } catch (err: any) {
+            return res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    // ERP AI Proxy: Get Lab Module
+    // POST /api/integrations/erp/ai/labs-guide -> calls this
+    getLabModule: async (req: Request | any, res: Response) => {
+        try {
+            const { subject, experiment, classLabel, grade, board, language = 'english', includeSafety = true, includeObservations = true, teacherId } = req.body;
+
+            if (!subject || !experiment || !classLabel || !grade || !board) {
+                return res.status(400).json({ success: false, error: 'subject, experiment, classLabel, grade, board required' });
+            }
+
+            const { virtualLabContent } = require('./services/virtual_lab_content.service');
+
+            // Map ERP params to virtualLabContent config
+            const labModule = await virtualLabContent.buildLabModule({
+                board: board.toString(),
+                medium: 'english', // default, could be enhanced
+                class: grade.toString(),
+                subject: subject.toString(),
+                chapter: experiment.toString(),
+                concepts: [experiment.toString()], // Use experiment as concept
+                language: language.toString()
+            });
+
+            return res.json({
+                success: true,
+                data: {
+                    subject: labModule.subject,
+                    experiment: labModule.title,
+                    classLabel: labModule.grade,
+                    grade: parseInt(labModule.grade) || 10,
+                    board: labModule.board,
+                    language: labModule.language,
+                    includeSafety,
+                    includeObservations,
+                    teacherId,
+                    labModule: {
+                        title: labModule.title,
+                        concepts: labModule.concepts,
+                        phetSimulations: labModule.phetSimulations,
+                        sketchfabModels: labModule.sketchfabModels,
+                        videos: labModule.videos,
+                        steps: labModule.steps,
+                        safetyNotes: labModule.safetyNotes,
+                        materialsNeeded: labModule.materialsNeeded,
+                        estimatedDurationMinutes: labModule.estimatedDurationMinutes,
+                        difficulty: labModule.difficulty
+                    }
+                }
+            });
+
+        } catch (err: any) {
+            console.error('[Minerva getLabModule Error]', err);
+            return res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    // ERP AI Proxy: Generate Content (on-demand, no session required)
+    // POST /api/integrations/erp/ai/content -> calls this
+    generateContentOnDemand: async (req: Request | any, res: Response) => {
+        try {
+            const { kind, topic, subject, classLabel, grade, board, medium, language = 'english', parameters = {}, teacherId } = req.body;
+
+            if (!kind || !topic || !subject || !classLabel || !grade || !board) {
+                return res.status(400).json({ success: false, error: 'kind, topic, subject, classLabel, grade, board required' });
+            }
+
+            const { getProviderResponse } = require('../../shared/services/openai.service');
+
+            const difficulty = parameters.difficulty || 'medium';
+            const questionCount = parameters.questionCount || 10;
+            const questionTypes = parameters.questionTypes || ['MCQ', 'SHORT', 'LONG'];
+            const durationMinutes = parameters.durationMinutes || 60;
+            const includeAnswers = parameters.includeAnswers !== false;
+            const bloomLevel = parameters.bloomLevel || ['remember', 'understand', 'apply'];
+
+            let systemPrompt = '';
+            let userPrompt = '';
+            let responseFormat = { type: 'json_object' };
+
+            switch (kind) {
+                case 'quiz':
+                    systemPrompt = `You are an expert ${subject} teacher creating a quiz for ${board} Class ${grade} (${medium} medium). Create a ${difficulty} difficulty quiz on "${topic}".`;
+                    userPrompt = `Generate a ${difficulty} quiz with ${questionCount} questions (${questionTypes.join(', ')}) on "${topic}" for ${board} Class ${grade} ${subject}.
+Include ${includeAnswers ? 'answers and explanations' : 'questions only'}.
+Bloom's taxonomy levels: ${bloomLevel.join(', ')}.
+Duration: ${durationMinutes} minutes.
+Return JSON with: { questions: [{ id, type, question, options?, correctAnswer?, explanation?, marks, bloomLevel, difficulty }], totalMarks, timeLimitMinutes }`;
+                    break;
+                case 'lesson_plan':
+                    systemPrompt = `You are an expert ${subject} teacher creating a lesson plan for ${board} Class ${grade} (${medium} medium).`;
+                    userPrompt = `Create a detailed lesson plan for "${topic}" (${subject}) for ${board} Class ${grade} ${medium} medium.
+Duration: ${durationMinutes} minutes.
+Include: objectives, prerequisites, materials, step-by-step activities, assessment methods, homework, differentiation strategies.
+Return JSON with structured lesson plan.`;
+                    break;
+                case 'worksheet':
+                    systemPrompt = `You are an expert ${subject} teacher creating a worksheet for ${board} Class ${grade} (${medium} medium).`;
+                    userPrompt = `Create a ${difficulty} worksheet on "${topic}" for ${board} Class ${grade} ${subject}.
+Question types: ${questionTypes.join(', ')}. Total questions: ${questionCount}.
+Include ${includeAnswers ? 'answer key' : 'questions only'}.
+Return JSON with: { sections: [{ title, questions: [{ id, type, question, options?, correctAnswer?, explanation?, marks }] }], totalMarks }`;
+                    break;
+                case 'question_paper':
+                    systemPrompt = `You are an exam controller creating a question paper for ${board} Class ${grade} ${subject}.`;
+                    userPrompt = `Generate a question paper on "${topic}" for ${board} Class ${grade} ${subject} (${medium} medium).
+Pattern: ${difficulty} difficulty, ${questionCount} questions (${questionTypes.join(', ')}).
+Bloom's levels: ${bloomLevel.join(', ')}.
+Duration: ${durationMinutes} minutes. Total marks: ${questionCount * 2}.
+Include ${includeAnswers ? 'marking scheme' : 'questions only'}.
+Return JSON with: { paperTitle, instructions, sections: [{ name, questions: [{ id, question, type, marks, answer?, bloomLevel }] }], totalMarks, durationMinutes }`;
+                    break;
+                case 'notes':
+                    systemPrompt = `You are an expert ${subject} teacher creating study notes for ${board} Class ${grade}.`;
+                    userPrompt = `Create comprehensive study notes on "${topic}" for ${board} Class ${grade} ${subject} (${medium} medium).
+Structure: key concepts, definitions, formulas, diagrams (described), examples, summary points, practice questions.
+Language: ${language}.
+Return JSON with: { title, subject, grade, board, sections: [{ heading, content, keyPoints, diagrams?, formulas? }], summary, practiceQuestions }`;
+                    break;
+                case 'flashcards':
+                    systemPrompt = `You are creating flashcards for ${subject} topic "${topic}" for ${board} Class ${grade}.`;
+                    userPrompt = `Generate ${questionCount} flashcards on "${topic}" for ${board} Class ${grade} ${subject}.
+Format: question on front, answer on back.
+Include: concept name, definition, key points, examples where applicable.
+Return JSON with: { flashcards: [{ id, front, back, category, difficulty }] }`;
+                    break;
+                default:
+                    return res.status(400).json({ success: false, error: `Unsupported kind: ${kind}` });
+            }
+
+            const messages = [
+                { role: 'system', content: systemPrompt },
+                { role: 'user', content: userPrompt }
+            ];
+
+            const aiRes = await getProviderResponse(messages, {
+                jsonMode: true,
+                temperature: 0.5,
+                maxTokens: 4000
+            });
+
+            let content = aiRes.choices?.[0]?.message?.content || '{}';
+            let parsedContent;
+            try {
+                parsedContent = JSON.parse(content);
+            } catch {
+                parsedContent = { raw: content };
+            }
+
+            return res.json({
+                success: true,
+                data: {
+                    kind,
+                    topic,
+                    subject,
+                    classLabel,
+                    grade,
+                    board,
+                    medium,
+                    language,
+                    parameters,
+                    teacherId,
+                    content: parsedContent,
+                    generatedAt: new Date().toISOString()
+                }
+            });
+
+        } catch (err: any) {
+            console.error('[Minerva generateContentOnDemand Error]', err);
+            return res.status(500).json({ success: false, error: err.message });
+        }
+    },
+
+    // ERP AI Proxy: Generate Insights Narrative
+    // POST /api/integrations/erp/ai/insights-narrative -> calls this
+    generateInsightsNarrative: async (req: Request | any, res: Response) => {
+        try {
+            const { topic, period, schoolId, dataSummary, language = 'english' } = req.body;
+
+            if (!topic || !period || !schoolId || !dataSummary) {
+                return res.status(400).json({ success: false, error: 'topic, period, schoolId, dataSummary required' });
+            }
+
+            const { getProviderResponse } = require('../../shared/services/openai.service');
+
+            const toneMap: Record<string, string> = {
+                attendance_drop: 'concerned but actionable',
+                performance_trend: 'analytical and encouraging',
+                fee_collection: 'financial and strategic',
+                teacher_workload: 'supportive and practical',
+                student_engagement: 'motivational and insightful',
+                exam_results: 'balanced and constructive',
+                custom: 'professional and clear'
+            };
+
+            const tone = toneMap[topic] || 'professional and clear';
+
+            const systemPrompt = `You are an expert education analyst generating executive insights for school leadership. Write in a ${tone} tone suitable for ${language === 'hi' ? 'Hindi' : 'English'} communication.`;
+
+            const userPrompt = `Generate an insights narrative for "${topic}" for school ${schoolId}.
+Period: ${period.from} to ${period.to}
+Data Summary: ${JSON.stringify(dataSummary, null, 2)}
+
+Structure your response as:
+1. Executive Summary (2-3 sentences)
+2. Key Findings (3-5 bullet points with data)
+3. Root Cause Analysis
+4. Recommended Actions (3-5 specific, actionable items with owners and timelines)
+5. Risk Assessment (what happens if no action taken)
+6. Success Metrics (how to measure improvement)
+
+Language: ${language === 'hi' ? 'Hindi (Devanagari script)' : 'English'}
+Format: Clear headings, bullet points, professional tone.`;
+
+            const messages = [
+                { role: 'system', content: systemPrompt },
+                { role: 'user', content: userPrompt }
+            ];
+
+            const aiRes = await getProviderResponse(messages, {
+                jsonMode: false,
+                temperature: 0.6,
+                maxTokens: 3000
+            });
+
+            const narrative = aiRes.choices?.[0]?.message?.content || 'Unable to generate narrative.';
+
+            return res.json({
+                success: true,
+                data: {
+                    topic,
+                    period,
+                    schoolId,
+                    language,
+                    narrative,
+                    generatedAt: new Date().toISOString()
+                }
+            });
+
+        } catch (err: any) {
+            console.error('[Minerva generateInsightsNarrative Error]', err);
             return res.status(500).json({ success: false, error: err.message });
         }
     }

@@ -13,6 +13,8 @@ router.get('/page', landingController.getPageData);
 router.post('/intent', landingController.saveIntent);
 router.get('/config/:key', landingController.getConfig); // Public Config Fetch
 router.get('/lockdown-status', landingController.getLockdownStatus);
+router.get('/security-manifest', landingController.getSecurityManifest);
+router.get('/stats', landingController.getPublicStats);
 router.post('/visit', landingController.trackVisit);
 
 export default router;

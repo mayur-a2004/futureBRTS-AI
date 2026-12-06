@@ -1,0 +1,123 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: future-os-api
+  namespace: future-os
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: future-os-web
+  namespace: future-os
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: future-os-worker
+  namespace: future-os
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: future-os-api-role
+  namespace: future-os
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps", "secrets", "pods", "services"]
+    verbs: ["get", "list", "watch", "create", "update", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: future-os-api-rolebinding
+  namespace: future-os
+subjects:
+  - kind: ServiceAccount
+    name: future-os-api
+    namespace: future-os
+roleRef:
+  kind: Role
+  name: future-os-api-role
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: future-os-web-role
+  namespace: future-os
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: future-os-web-rolebinding
+  namespace: future-os
+subjects:
+  - kind: ServiceAccount
+    name: future-os-web
+    namespace: future-os
+roleRef:
+  kind: Role
+  name: future-os-web-role
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: future-os-worker-role
+  namespace: future-os
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps", "secrets"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: future-os-worker-rolebinding
+  namespace: future-os
+subjects:
+  - kind: ServiceAccount
+    name: future-os-worker
+    namespace: future-os
+roleRef:
+  kind: Role
+  name: future-os-worker-role
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: future-os-prometheus
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "nodes/metrics", "services", "endpoints", "pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets", "statefulsets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: future-os-prometheus-binding
+subjects:
+  - kind: ServiceAccount
+    name: prometheus
+    namespace: monitoring
+roleRef:
+  kind: ClusterRole
+  name: future-os-prometheus
+  apiGroup: rbac.authorization.k8s.io

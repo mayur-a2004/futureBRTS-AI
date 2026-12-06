@@ -1,8 +1,19 @@
+import { useState, useEffect } from "react"
 import { Target, Cpu, BarChart, GraduationCap, ShieldCheck, Activity, Terminal, Layers, Globe, BookOpen, Check, X, Brain } from "lucide-react"
 import { motion } from "framer-motion"
 import { Button } from "@/components/ui/Button"
 
 export default function Services() {
+  // the real platform numbers, counted by the server
+  const [stats, setStats] = useState<any>(null);
+
+  useEffect(() => {
+    fetch('/api/landing/stats')
+      .then((r) => r.json())
+      .then((d) => { if (d?.success) setStats(d.stats); })
+      .catch(() => setStats(null));
+  }, []);
+
     return (
         <div className="pt-24 pb-16 px-6 max-w-7xl mx-auto space-y-16 md:space-y-20 text-white font-sans overflow-x-hidden relative">
 
@@ -165,11 +176,11 @@ export default function Services() {
                 </div>
             </section>
 
-            {/* --- SECTION 4: SYSTEM STATS --- */}
+            {/* --- SECTION 4: SYSTEM STATS — what the server and this browser measured --- */}
             <section className="grid grid-cols-2 md:grid-cols-4 gap-6 max-w-5xl mx-auto pt-10 border-t border-white/5">
-                <MiniStat label="THROUGHPUT" value="4.2 GB/S" />
-                <MiniStat label="AVAILABILITY" value="99.99%" />
-                <MiniStat label="NODES_LINKED" value="12,042" />
+                <MiniStat label="PEOPLE" value={stats?.people == null ? '—' : stats.people.toLocaleString()} />
+                <MiniStat label="ROADMAPS" value={stats?.roadmaps == null ? '—' : stats.roadmaps.toLocaleString()} />
+                <MiniStat label="STUDY SESSIONS" value={stats?.sessions == null ? '—' : stats.sessions.toLocaleString()} />
                 <MiniStat label="SEC_PRT" value="AES-256" />
             </section>
 

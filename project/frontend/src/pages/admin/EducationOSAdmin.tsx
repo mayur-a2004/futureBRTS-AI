@@ -18,9 +18,11 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import SchoolManagementAdmin from './SchoolManagementAdmin';
+import { useI18n } from '@/i18n';
 
 
 export default function EducationOSAdmin() {
+  const { t } = useI18n();
     const { tab = 'tutor-chats' } = useParams<{ tab: string }>();
     const [loading, setLoading] = useState(true);
     const [data, setData] = useState<any[]>([]);
@@ -372,7 +374,7 @@ export default function EducationOSAdmin() {
                 <div>
                     <div className="flex items-center gap-2.5 text-indigo-400 mb-1">
                         <activeTab.icon size={22} />
-                        <span className="text-xs font-black uppercase tracking-widest">Future Education OS</span>
+                        <span className="text-xs font-black uppercase tracking-widest">{t('adm.future.education.os')}</span>
                     </div>
                     <h1 className="text-4xl font-black text-white tracking-tighter">{activeTab.label} Tracking</h1>
                     <p className="text-gray-400 mt-2 text-sm">{activeTab.description}</p>
@@ -401,23 +403,23 @@ export default function EducationOSAdmin() {
             <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
                 <div className="p-6 rounded-3xl bg-white/[0.02] border border-white/5 relative overflow-hidden">
                     <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/5 blur-2xl rounded-full" />
-                    <p className="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-1">TOTAL SCANNED</p>
+                    <p className="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-1">{t('adm.total.scanned')}</p>
                     <h3 className="text-3xl font-black text-white">{data.length}</h3>
                 </div>
                 <div className="p-6 rounded-3xl bg-white/[0.02] border border-white/5 relative overflow-hidden">
                     <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/5 blur-2xl rounded-full" />
-                    <p className="text-[10px] font-black text-emerald-400 uppercase tracking-widest mb-1">FILTER MATCHES</p>
+                    <p className="text-[10px] font-black text-emerald-400 uppercase tracking-widest mb-1">{t('adm.filter.matches')}</p>
                     <h3 className="text-3xl font-black text-white">{filteredData.length}</h3>
                 </div>
                 <div className="p-6 rounded-3xl bg-white/[0.02] border border-white/5 relative overflow-hidden">
                     <div className="absolute top-0 right-0 w-24 h-24 bg-violet-500/5 blur-2xl rounded-full" />
-                    <p className="text-[10px] font-black text-violet-400 uppercase tracking-widest mb-1">OS COMPONENT</p>
+                    <p className="text-[10px] font-black text-violet-400 uppercase tracking-widest mb-1">{t('adm.os.component')}</p>
                     <h3 className="text-3xl font-black text-white uppercase truncate">{tab.replace('-', ' ')}</h3>
                 </div>
                 <div className="p-6 rounded-3xl bg-white/[0.02] border border-white/5 relative overflow-hidden">
                     <div className="absolute top-0 right-0 w-24 h-24 bg-amber-500/5 blur-2xl rounded-full" />
-                    <p className="text-[10px] font-black text-amber-400 uppercase tracking-widest mb-1">TELEMETRY SYNC</p>
-                    <h3 className="text-3xl font-black text-white">LIVE 🟢</h3>
+                    <p className="text-[10px] font-black text-amber-400 uppercase tracking-widest mb-1">{t('adm.telemetry.sync')}</p>
+                    <h3 className="text-3xl font-black text-white">{t('adm.live')}</h3>
                 </div>
             </div>
 
@@ -428,16 +430,16 @@ export default function EducationOSAdmin() {
                     <div className="flex items-center justify-between">
                         <h2 className="text-xs font-black text-white tracking-wider uppercase flex items-center gap-2">
                             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
-                            <span>Genesis Live IP Surveillance & Traffic Feed</span>
+                            <span>{t('adm.genesis.live.ip.surveillance.traffic.feed')}</span>
                         </h2>
-                        <span className="text-[10px] text-gray-500 font-bold uppercase">Surveillance active</span>
+                        <span className="text-[10px] text-gray-500 font-bold uppercase">{t('adm.surveillance.active')}</span>
                     </div>
 
                     <div className="space-y-3">
                         <div className="text-[10px] text-gray-400 font-black uppercase tracking-wider">Active Visitors ({surveillanceTraffic.length})</div>
                         <div className="space-y-2 max-h-[160px] overflow-y-auto pr-1">
                             {surveillanceTraffic.length === 0 ? (
-                                <p className="text-xs text-gray-650 italic">No active traffic monitored.</p>
+                                <p className="text-xs text-gray-650 italic">{t('adm.no.active.traffic.monitored')}</p>
                             ) : (
                                 surveillanceTraffic.map((v: any, idx: number) => (
                                     <div key={idx} className="flex justify-between items-center p-3 rounded-xl bg-white/[0.01] border border-white/5 text-xs">
@@ -459,10 +461,10 @@ export default function EducationOSAdmin() {
                     </div>
 
                     <div className="space-y-3 border-t border-white/5 pt-4">
-                        <div className="text-[10px] text-gray-400 font-black uppercase tracking-wider">Recent Telemetry Actions</div>
+                        <div className="text-[10px] text-gray-400 font-black uppercase tracking-wider">{t('adm.recent.telemetry.actions')}</div>
                         <div className="space-y-2 max-h-[140px] overflow-y-auto pr-1">
                             {surveillanceLogs.length === 0 ? (
-                                <p className="text-xs text-gray-650 italic">Listening for live operations...</p>
+                                <p className="text-xs text-gray-650 italic">{t('adm.listening.for.live.operations')}</p>
                             ) : (
                                 surveillanceLogs.map((log: any, idx: number) => (
                                     <div key={idx} className="p-2.5 rounded-lg bg-black/40 border border-white/5 text-[11px] leading-relaxed">
@@ -484,13 +486,13 @@ export default function EducationOSAdmin() {
                     <div className="flex items-center justify-between">
                         <h2 className="text-xs font-black text-white tracking-wider uppercase flex items-center gap-2">
                             <span className="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
-                            <span>Topic Intent & Search Keyword Analytics</span>
+                            <span>{t('adm.topic.intent.search.keyword.analytics')}</span>
                         </h2>
-                        <span className="text-[10px] text-gray-500 font-bold uppercase">SEO Keyword Tracking</span>
+                        <span className="text-[10px] text-gray-500 font-bold uppercase">{t('adm.seo.keyword.tracking')}</span>
                     </div>
 
                     <div className="space-y-3">
-                        <div className="text-[10px] text-gray-400 font-black uppercase tracking-wider">Major Student Searches</div>
+                        <div className="text-[10px] text-gray-400 font-black uppercase tracking-wider">{t('adm.major.student.searches')}</div>
                         <div className="flex flex-wrap gap-2">
                             {keywordAnalytics?.keywords && keywordAnalytics.keywords.length > 0 ? (
                                 keywordAnalytics.keywords.map((kw: any, idx: number) => (
@@ -500,21 +502,21 @@ export default function EducationOSAdmin() {
                                     </span>
                                 ))
                             ) : (
-                                <p className="text-xs text-gray-600 italic">No search metrics computed yet.</p>
+                                <p className="text-xs text-gray-600 italic">{t('adm.no.search.metrics.computed.yet')}</p>
                             )}
                         </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-4 border-t border-white/5 pt-4">
                         <div className="p-4 rounded-2xl bg-white/[0.01] border border-white/5">
-                            <span className="text-[10px] text-gray-550 font-black uppercase tracking-wider block mb-2">Top Subject Intent</span>
+                            <span className="text-[10px] text-gray-550 font-black uppercase tracking-wider block mb-2">{t('adm.top.subject.intent')}</span>
                             <span className="text-lg font-black text-white capitalize block truncate">{keywordAnalytics?.topSubject || 'Mathematics'}</span>
                             <span className="text-[10px] text-gray-500 block mt-1">{keywordAnalytics?.subjectCount || 12} distinct query targets</span>
                         </div>
                         <div className="p-4 rounded-2xl bg-white/[0.01] border border-white/5">
-                            <span className="text-[10px] text-gray-550 font-black uppercase tracking-wider block mb-2">Total Queries Tracked</span>
+                            <span className="text-[10px] text-gray-550 font-black uppercase tracking-wider block mb-2">{t('adm.total.queries.tracked')}</span>
                             <span className="text-lg font-black text-emerald-400 block">{keywordAnalytics?.totalQueries || 0} searches</span>
-                            <span className="text-[10px] text-gray-500 block mt-1">Refreshed live in background</span>
+                            <span className="text-[10px] text-gray-500 block mt-1">{t('adm.refreshed.live.in.background')}</span>
                         </div>
                     </div>
                 </div>
@@ -526,7 +528,7 @@ export default function EducationOSAdmin() {
                     <div className="flex items-center justify-between">
                         <h2 className="text-xl font-black text-white tracking-tight flex items-center gap-2">
                             <Users size={20} className="text-indigo-400" />
-                            <span>Teacher Generation Leaderboard</span>
+                            <span>{t('adm.teacher.generation.leaderboard')}</span>
                         </h2>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -556,12 +558,12 @@ export default function EducationOSAdmin() {
 
                     <div className="p-20 text-center text-gray-500">
                         <RefreshCw size={36} className="animate-spin text-indigo-400 mx-auto mb-4" />
-                        <p className="font-bold tracking-tight text-sm">Decoding student telemetry feed...</p>
+                        <p className="font-bold tracking-tight text-sm">{t('adm.decoding.student.telemetry.feed')}</p>
                     </div>
                 ) : filteredData.length === 0 ? (
                     <div className="p-20 text-center text-gray-500">
                         <Info size={36} className="text-gray-600 mx-auto mb-4" />
-                        <p className="font-bold tracking-tight text-sm">No telemetry records match the filters.</p>
+                        <p className="font-bold tracking-tight text-sm">{t('adm.no.telemetry.records.match.the.filters')}</p>
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
@@ -572,26 +574,26 @@ export default function EducationOSAdmin() {
                                         <>
                                             <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">User</th>
                                             <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Role</th>
-                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Token Balance</th>
+                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.token.balance')}</th>
                                             <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Status</th>
-                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Level & XP</th>
+                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.level.xp')}</th>
                                         </>
                                     )}
                                     {tab === 'tutor-chats' && (
                                         <>
                                             <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Student</th>
-                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Topic</th>
-                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Messages</th>
-                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Last Reply</th>
+                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.topic')}</th>
+                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.messages')}</th>
+                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.last.reply')}</th>
                                             <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Date</th>
                                         </>
                                     )}
                                     {tab === 'roadmaps' && (
                                         <>
                                             <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Student</th>
-                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Roadmap Title</th>
-                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Class / Board</th>
-                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Progress</th>
+                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.roadmap.title')}</th>
+                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.class.board')}</th>
+                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.progress')}</th>
                                             <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Date</th>
                                         </>
                                     )}
@@ -608,16 +610,16 @@ export default function EducationOSAdmin() {
                                         <>
                                             <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Room Code</th>
                                             <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Host</th>
-                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Subject & Topic</th>
+                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.subject.topic')}</th>
                                             <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Mode</th>
-                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Winner</th>
+                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.winner')}</th>
                                         </>
                                     )}
                                     {tab === 'builder' && (
                                         <>
                                             <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Student</th>
-                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Project</th>
-                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Domain / Field</th>
+                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.project')}</th>
+                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.domain.field')}</th>
                                             <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Status</th>
                                             <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Date</th>
                                         </>
@@ -625,27 +627,27 @@ export default function EducationOSAdmin() {
                                     {tab === 'exams' && (
                                         <>
                                             <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">User</th>
-                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Exam Title</th>
-                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Score / Graded</th>
-                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Cheating Proctor Logs</th>
+                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.exam.title')}</th>
+                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.score.graded')}</th>
+                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.cheating.proctor.logs')}</th>
                                             <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Date</th>
                                         </>
                                     )}
                                     {tab === 'results' && (
                                         <>
                                             <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Student</th>
-                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Rank & School</th>
+                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.rank.school')}</th>
                                             <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">XP</th>
                                             <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Coins</th>
-                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Class / Board</th>
+                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.class.board')}</th>
                                         </>
                                     )}
                                     {tab === 'parents' && (
                                         <>
                                             <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Student</th>
-                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Parent Email</th>
+                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.parent.email')}</th>
                                             <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Status</th>
-                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Failure Alert</th>
+                                            <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.failure.alert')}</th>
                                             <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Linked</th>
                                         </>
                                     )}
@@ -760,7 +762,7 @@ export default function EducationOSAdmin() {
                                                             </span>
                                                         </div>
                                                     ) : (
-                                                        <span className="text-xs text-gray-500">Not submitted</span>
+                                                        <span className="text-xs text-gray-500">{t('adm.not.submitted')}</span>
                                                     )}
                                                 </td>
                                                 <td className="px-6 py-5">
@@ -834,7 +836,7 @@ export default function EducationOSAdmin() {
                                                 </td>
                                                 <td className="px-6 py-5">
                                                     {item.status === 'generated' ? (
-                                                        <span className="text-xs text-gray-550">N/A (Generated Paper)</span>
+                                                        <span className="text-xs text-gray-550">{t('adm.n.a.generated.paper')}</span>
                                                     ) : (
                                                         <div className="flex gap-2">
                                                             <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${item.tabOutCount > 0 ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' : 'bg-white/5 text-gray-500'}`}>
@@ -934,7 +936,7 @@ export default function EducationOSAdmin() {
                         >
                             <div className="flex justify-between items-start border-b border-white/10 pb-6 mb-6">
                                 <div>
-                                    <h3 className="text-2xl font-black text-white tracking-tight">Record Inspection</h3>
+                                    <h3 className="text-2xl font-black text-white tracking-tight">{t('adm.record.inspection')}</h3>
                                     <p className="text-xs text-indigo-400 font-bold uppercase tracking-widest mt-1">education os telemetry feed</p>
                                 </div>
                                 <button
@@ -950,7 +952,7 @@ export default function EducationOSAdmin() {
                                 {loadingDossier ? (
                                     <div className="flex flex-col items-center justify-center py-12 space-y-3">
                                         <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
-                                        <p className="text-xs text-gray-400 font-bold">Compiling Student Dossier...</p>
+                                        <p className="text-xs text-gray-400 font-bold">{t('adm.compiling.student.dossier')}</p>
                                     </div>
                                 ) : userDossier ? (
                                     <>
@@ -966,24 +968,24 @@ export default function EducationOSAdmin() {
                                                             >
                                                                 ← Back to Dossier
                                                             </button>
-                                                            <span className="text-[10px] text-gray-500 font-black uppercase tracking-widest">Tutor Chat Feed</span>
+                                                            <span className="text-[10px] text-gray-500 font-black uppercase tracking-widest">{t('adm.tutor.chat.feed')}</span>
                                                         </div>
 
                                                         <div className="p-4 rounded-xl bg-white/[0.02] border border-white/5 text-xs">
-                                                            <span className="text-gray-500 font-black uppercase tracking-wider block mb-1">Session Topic</span>
+                                                            <span className="text-gray-500 font-black uppercase tracking-wider block mb-1">{t('adm.session.topic')}</span>
                                                             <span className="text-white font-bold">{nestedDetail.title || 'General doubt session'}</span>
                                                         </div>
 
                                                         <div className="space-y-3">
                                                             <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest flex items-center gap-2">
-                                                                <span>CONVERSATION LOGS</span>
+                                                                <span>{t('adm.conversation.logs')}</span>
                                                                 {nestedLoading && <RefreshCw size={10} className="animate-spin text-indigo-400" />}
                                                             </p>
 
                                                             {nestedLoading ? (
-                                                                <div className="p-10 text-center text-xs text-gray-500 font-bold animate-pulse">Loading dialog feed...</div>
+                                                                <div className="p-10 text-center text-xs text-gray-500 font-bold animate-pulse">{t('adm.loading.dialog.feed')}</div>
                                                             ) : !nestedDetail.messages || nestedDetail.messages.length === 0 ? (
-                                                                <div className="p-5 text-center text-xs text-gray-600 bg-white/[0.01] border border-white/5 rounded-xl">No messages cached.</div>
+                                                                <div className="p-5 text-center text-xs text-gray-600 bg-white/[0.01] border border-white/5 rounded-xl">{t('adm.no.messages.cached')}</div>
                                                             ) : (
                                                                 <div className="space-y-4 max-h-[450px] overflow-y-auto pr-2">
                                                                     {nestedDetail.messages.map((msg: any, index: number) => (
@@ -1012,18 +1014,18 @@ export default function EducationOSAdmin() {
                                                             >
                                                                 ← Back to Dossier
                                                             </button>
-                                                            <span className="text-[10px] text-gray-500 font-black uppercase tracking-widest">Exam Proctoring Report</span>
+                                                            <span className="text-[10px] text-gray-500 font-black uppercase tracking-widest">{t('adm.exam.proctoring.report')}</span>
                                                         </div>
 
                                                         <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/5 space-y-4">
-                                                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">EXAM PROFILE</p>
+                                                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{t('adm.exam.profile')}</p>
                                                             <div className="grid grid-cols-2 gap-4 text-xs">
                                                                 <div>
-                                                                    <span className="text-gray-400 font-semibold block">Exam Title</span>
+                                                                    <span className="text-gray-400 font-semibold block">{t('adm.exam.title')}</span>
                                                                     <span className="text-white font-bold">{nestedDetail.title}</span>
                                                                 </div>
                                                                 <div>
-                                                                    <span className="text-gray-400 font-semibold block">Score Mapped</span>
+                                                                    <span className="text-gray-400 font-semibold block">{t('adm.score.mapped')}</span>
                                                                     <span className="text-emerald-400 font-black">{nestedDetail.score}</span>
                                                                 </div>
                                                                 <div>
@@ -1031,28 +1033,28 @@ export default function EducationOSAdmin() {
                                                                     <span className="text-white font-bold">{nestedDetail.subject || 'General'}</span>
                                                                 </div>
                                                                 <div>
-                                                                    <span className="text-gray-400 font-semibold block">Date Taken</span>
+                                                                    <span className="text-gray-400 font-semibold block">{t('adm.date.taken')}</span>
                                                                     <span className="text-white font-bold">{new Date(nestedDetail.timestamp).toLocaleDateString()}</span>
                                                                 </div>
                                                             </div>
 
                                                             <div className="border-t border-white/5 pt-4 space-y-3">
-                                                                <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">LIVE PROCTORING SCORE</p>
+                                                                <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{t('adm.live.proctoring.score')}</p>
                                                                 <div className="flex gap-4">
                                                                     <div className="flex-1 p-3 bg-rose-500/5 border border-rose-500/10 rounded-xl text-center">
                                                                         <span className="text-rose-400 text-lg font-black block">{nestedDetail.tabOutCount || 0}</span>
-                                                                        <span className="text-[9px] text-gray-500 uppercase font-black">Tab Switches</span>
+                                                                        <span className="text-[9px] text-gray-500 uppercase font-black">{t('adm.tab.switches')}</span>
                                                                     </div>
                                                                     <div className="flex-1 p-3 bg-amber-500/5 border border-amber-500/10 rounded-xl text-center">
                                                                         <span className="text-amber-400 text-lg font-black block">{nestedDetail.copyCount || 0}</span>
-                                                                        <span className="text-[9px] text-gray-500 uppercase font-black">Clipboard Violations</span>
+                                                                        <span className="text-[9px] text-gray-500 uppercase font-black">{t('adm.clipboard.violations')}</span>
                                                                     </div>
                                                                 </div>
                                                             </div>
 
                                                             {nestedDetail.proctoringLogs && nestedDetail.proctoringLogs.length > 0 && (
                                                                 <div className="border-t border-white/5 pt-4 space-y-3">
-                                                                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">VIOLATION TIMELINE LOGS</p>
+                                                                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{t('adm.violation.timeline.logs')}</p>
                                                                     <div className="space-y-3 max-h-60 overflow-y-auto pr-2">
                                                                         {nestedDetail.proctoringLogs.map((log: any, idx: number) => (
                                                                             <div key={idx} className="p-3 bg-white/[0.02] border border-white/5 rounded-xl text-xs space-y-1">
@@ -1079,22 +1081,22 @@ export default function EducationOSAdmin() {
                                                             >
                                                                 ← Back to Dossier
                                                             </button>
-                                                            <span className="text-[10px] text-gray-500 font-black uppercase tracking-widest">Roadmap Details</span>
+                                                            <span className="text-[10px] text-gray-500 font-black uppercase tracking-widest">{t('adm.roadmap.details')}</span>
                                                         </div>
 
                                                         <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/5 space-y-4">
-                                                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">ROADMAP METADATA</p>
+                                                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{t('adm.roadmap.metadata')}</p>
                                                             <div className="grid grid-cols-2 gap-4 text-xs">
                                                                 <div>
-                                                                    <span className="text-gray-400 font-semibold block">Roadmap Title</span>
+                                                                    <span className="text-gray-400 font-semibold block">{t('adm.roadmap.title')}</span>
                                                                     <span className="text-white font-bold">{nestedDetail.title}</span>
                                                                 </div>
                                                                 <div>
-                                                                    <span className="text-gray-400 font-semibold block">Syllabus Subject</span>
+                                                                    <span className="text-gray-400 font-semibold block">{t('adm.syllabus.subject')}</span>
                                                                     <span className="text-white font-bold">{nestedDetail.subject || 'Science'}</span>
                                                                 </div>
                                                                 <div>
-                                                                    <span className="text-gray-400 font-semibold block">Class standard / Board</span>
+                                                                    <span className="text-gray-400 font-semibold block">{t('adm.class.standard.board')}</span>
                                                                     <span className="text-white font-bold uppercase">{nestedDetail.standard || nestedDetail.grade_level || 'Class 10'} | {nestedDetail.board || 'CBSE'}</span>
                                                                 </div>
                                                                 <div>
@@ -1105,7 +1107,7 @@ export default function EducationOSAdmin() {
 
                                                             {nestedDetail.steps && nestedDetail.steps.length > 0 && (
                                                                 <div className="border-t border-white/5 pt-4 space-y-3">
-                                                                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">SYLLABUS STEPS PATHWAYS</p>
+                                                                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{t('adm.syllabus.steps.pathways')}</p>
                                                                     <div className="space-y-3 max-h-[300px] overflow-y-auto pr-2">
                                                                         {nestedDetail.steps.map((step: any, idx: number) => (
                                                                             <div key={idx} className="p-3 bg-white/[0.02] border border-white/5 rounded-xl text-xs flex justify-between items-center">
@@ -1131,10 +1133,10 @@ export default function EducationOSAdmin() {
                                                 {/* Edit User Controls (only on Users Control panel tab) */}
                                                 {tab === 'users' && (
                                                     <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/5 space-y-4">
-                                                        <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">EDIT USER CONTROL</p>
+                                                        <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{t('adm.edit.user.control')}</p>
                                                         <div className="grid grid-cols-3 gap-4">
                                                             <div>
-                                                                <label className="text-[10px] text-gray-400 font-black block mb-1">USER ROLE</label>
+                                                                <label className="text-[10px] text-gray-400 font-black block mb-1">{t('adm.user.role')}</label>
                                                                 <select
                                                                     value={editRole}
                                                                     onChange={(e) => setEditRole(e.target.value)}
@@ -1146,18 +1148,18 @@ export default function EducationOSAdmin() {
                                                                 </select>
                                                             </div>
                                                             <div>
-                                                                <label className="text-[10px] text-gray-400 font-black block mb-1">ACCOUNT STATUS</label>
+                                                                <label className="text-[10px] text-gray-400 font-black block mb-1">{t('adm.account.status')}</label>
                                                                 <select
                                                                     value={editStatus}
                                                                     onChange={(e) => setEditStatus(e.target.value)}
                                                                     className="w-full bg-zinc-900 border border-white/10 rounded-xl px-4 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
                                                                 >
                                                                     <option value="active">Active</option>
-                                                                    <option value="inactive">Suspended</option>
+                                                                    <option value="inactive">{t('adm.suspended')}</option>
                                                                 </select>
                                                             </div>
                                                             <div>
-                                                                <label className="text-[10px] text-gray-400 font-black block mb-1">TOKENS BALANCE</label>
+                                                                <label className="text-[10px] text-gray-400 font-black block mb-1">{t('adm.tokens.balance')}</label>
                                                                 <input
                                                                     type="number"
                                                                     value={editTokens}
@@ -1184,25 +1186,25 @@ export default function EducationOSAdmin() {
                                                 {/* Onboarding & School Info */}
                                                 <div className="grid grid-cols-2 gap-4 p-5 rounded-2xl bg-white/[0.02] border border-white/5 text-xs">
                                                     <div>
-                                                        <span className="text-gray-500 font-black uppercase tracking-wider block mb-1">Standard / Board</span>
+                                                        <span className="text-gray-500 font-black uppercase tracking-wider block mb-1">{t('adm.standard.board')}</span>
                                                         <span className="text-white font-bold">
                                                             Class {userDossier.educationOS?.studentProfile?.grade_level?.replace('class_', '') || 'N/A'} | {userDossier.educationOS?.studentProfile?.board?.toUpperCase() || 'N/A'}
                                                         </span>
                                                     </div>
                                                     <div>
-                                                        <span className="text-gray-500 font-black uppercase tracking-wider block mb-1">School / City</span>
+                                                        <span className="text-gray-500 font-black uppercase tracking-wider block mb-1">{t('adm.school.city')}</span>
                                                         <span className="text-white font-bold truncate block">
                                                             {userDossier.educationOS?.studentProfile?.school_name || 'N/A'} ({userDossier.educationOS?.studentProfile?.state || 'N/A'})
                                                         </span>
                                                     </div>
                                                     <div>
-                                                        <span className="text-gray-500 font-black uppercase tracking-wider block mb-1">XP / Coins</span>
+                                                        <span className="text-gray-500 font-black uppercase tracking-wider block mb-1">{t('adm.xp.coins')}</span>
                                                         <span className="text-amber-400 font-black">
                                                             {userDossier.educationOS?.studentProfile?.xp || userDossier.user?.xp || 0} XP | {userDossier.educationOS?.studentProfile?.coins || userDossier.user?.level || 0} Coins 🪙
                                                         </span>
                                                     </div>
                                                     <div>
-                                                        <span className="text-gray-500 font-black uppercase tracking-wider block mb-1">Premium Level</span>
+                                                        <span className="text-gray-500 font-black uppercase tracking-wider block mb-1">{t('adm.premium.level')}</span>
                                                         <span className="text-indigo-400 font-black">
                                                             {userDossier.user?.isPremium ? 'Premium Plan Member ⭐' : 'Free Tier'}
                                                         </span>
@@ -1217,8 +1219,8 @@ export default function EducationOSAdmin() {
                                                             <table className="w-full text-left text-xs border-collapse">
                                                                 <thead>
                                                                     <tr className="bg-white/5 text-gray-400 uppercase text-[9px] font-black tracking-widest border-b border-white/5">
-                                                                        <th className="px-4 py-2">Session Topic</th>
-                                                                        <th className="px-4 py-2">Messages</th>
+                                                                        <th className="px-4 py-2">{t('adm.session.topic')}</th>
+                                                                        <th className="px-4 py-2">{t('adm.messages')}</th>
                                                                         <th className="px-4 py-2">Action</th>
                                                                     </tr>
                                                                 </thead>
@@ -1241,7 +1243,7 @@ export default function EducationOSAdmin() {
                                                             </table>
                                                         </div>
                                                     ) : (
-                                                        <p className="text-xs text-gray-600 italic pl-2">No tutor chat sessions found.</p>
+                                                        <p className="text-xs text-gray-600 italic pl-2">{t('adm.no.tutor.chat.sessions.found')}</p>
                                                     )}
                                                 </div>
 
@@ -1253,7 +1255,7 @@ export default function EducationOSAdmin() {
                                                             <table className="w-full text-left text-xs border-collapse">
                                                                 <thead>
                                                                     <tr className="bg-white/5 text-gray-400 uppercase text-[9px] font-black tracking-widest border-b border-white/5">
-                                                                        <th className="px-4 py-2">Roadmap</th>
+                                                                        <th className="px-4 py-2">{t('adm.roadmap')}</th>
                                                                         <th className="px-4 py-2">Status</th>
                                                                         <th className="px-4 py-2">Action</th>
                                                                     </tr>
@@ -1277,7 +1279,7 @@ export default function EducationOSAdmin() {
                                                             </table>
                                                         </div>
                                                     ) : (
-                                                        <p className="text-xs text-gray-600 italic pl-2">No roadmaps generated yet.</p>
+                                                        <p className="text-xs text-gray-600 italic pl-2">{t('adm.no.roadmaps.generated.yet')}</p>
                                                     )}
                                                 </div>
 
@@ -1289,9 +1291,9 @@ export default function EducationOSAdmin() {
                                                             <table className="w-full text-left text-xs border-collapse">
                                                                 <thead>
                                                                     <tr className="bg-white/5 text-gray-400 uppercase text-[9px] font-black tracking-widest border-b border-white/5">
-                                                                        <th className="px-4 py-2">Exam Title</th>
-                                                                        <th className="px-4 py-2">Score</th>
-                                                                        <th className="px-4 py-2">Violations</th>
+                                                                        <th className="px-4 py-2">{t('adm.exam.title')}</th>
+                                                                        <th className="px-4 py-2">{t('adm.score')}</th>
+                                                                        <th className="px-4 py-2">{t('adm.violations')}</th>
                                                                         <th className="px-4 py-2">Action</th>
                                                                     </tr>
                                                                 </thead>
@@ -1306,7 +1308,7 @@ export default function EducationOSAdmin() {
                                                                                         Tabs: {e.tabOutCount || 0} | Copy: {e.copyCount || 0} ⚠️
                                                                                     </span>
                                                                                 ) : (
-                                                                                    <span className="text-gray-550 text-[10px] font-bold">Clean Run ✅</span>
+                                                                                    <span className="text-gray-550 text-[10px] font-bold">{t('adm.clean.run')}</span>
                                                                                 )}
                                                                             </td>
                                                                             <td className="px-4 py-2">
@@ -1323,7 +1325,7 @@ export default function EducationOSAdmin() {
                                                             </table>
                                                         </div>
                                                     ) : (
-                                                        <p className="text-xs text-gray-600 italic pl-2">No practice exams completed yet.</p>
+                                                        <p className="text-xs text-gray-600 italic pl-2">{t('adm.no.practice.exams.completed.yet')}</p>
                                                     )}
                                                 </div>
 
@@ -1335,8 +1337,8 @@ export default function EducationOSAdmin() {
                                                             <table className="w-full text-left text-xs border-collapse">
                                                                 <thead>
                                                                     <tr className="bg-white/5 text-gray-400 uppercase text-[9px] font-black tracking-widest border-b border-white/5">
-                                                                        <th className="px-4 py-2">Project</th>
-                                                                        <th className="px-4 py-2">Category</th>
+                                                                        <th className="px-4 py-2">{t('adm.project')}</th>
+                                                                        <th className="px-4 py-2">{t('adm.category')}</th>
                                                                         <th className="px-4 py-2">Status</th>
                                                                     </tr>
                                                                 </thead>
@@ -1356,7 +1358,7 @@ export default function EducationOSAdmin() {
                                                             </table>
                                                         </div>
                                                     ) : (
-                                                        <p className="text-xs text-gray-600 italic pl-2">No projects built yet.</p>
+                                                        <p className="text-xs text-gray-600 italic pl-2">{t('adm.no.projects.built.yet')}</p>
                                                     )}
                                                 </div>
                                             </div>
@@ -1368,14 +1370,14 @@ export default function EducationOSAdmin() {
                                         {tab === 'tutor-chats' && (
                                             <div className="space-y-6">
                                                 <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/5 space-y-3">
-                                                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">METADATA</p>
+                                                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{t('adm.metadata')}</p>
                                                     <div className="grid grid-cols-2 gap-4 text-xs">
                                                         <div>
                                                             <span className="text-gray-400 font-semibold block">Student</span>
                                                             <span className="text-white font-bold">{selectedItem.user || 'Unknown Student'}</span>
                                                         </div>
                                                         <div>
-                                                            <span className="text-gray-400 font-semibold block">Session Topic</span>
+                                                            <span className="text-gray-400 font-semibold block">{t('adm.session.topic')}</span>
                                                             <span className="text-white font-bold">{selectedItem.title}</span>
                                                         </div>
                                                     </div>
@@ -1386,10 +1388,10 @@ export default function EducationOSAdmin() {
                                         {tab === 'roadmaps' && (
                                             <div className="space-y-6">
                                                 <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/5 space-y-4">
-                                                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">ROADMAP TELEMETRY</p>
+                                                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{t('adm.roadmap.telemetry')}</p>
                                                     <div className="grid grid-cols-2 gap-4 text-xs">
                                                         <div>
-                                                            <span className="text-gray-400 font-semibold block">Syllabus Title</span>
+                                                            <span className="text-gray-400 font-semibold block">{t('adm.syllabus.title')}</span>
                                                             <span className="text-white font-bold">{selectedItem.title}</span>
                                                         </div>
                                                         <div>
@@ -1404,7 +1406,7 @@ export default function EducationOSAdmin() {
                                         {tab === 'tasks' && (
                                             <div className="space-y-6">
                                                 <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/5 space-y-4">
-                                                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">ASSIGNED PROMPT</p>
+                                                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{t('adm.assigned.prompt')}</p>
                                                     <p className="text-xs text-white bg-black/40 p-4 border border-white/5 rounded-xl font-medium">{selectedItem.prompt}</p>
                                                 </div>
                                             </div>
@@ -1413,10 +1415,10 @@ export default function EducationOSAdmin() {
                                         {tab === 'exams' && (
                                             <div className="space-y-6">
                                                 <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/5 space-y-4">
-                                                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">EXAM PROFILE</p>
+                                                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{t('adm.exam.profile')}</p>
                                                     <div className="grid grid-cols-2 gap-4 text-xs">
                                                         <div>
-                                                            <span className="text-gray-400 font-semibold block">Exam Title</span>
+                                                            <span className="text-gray-400 font-semibold block">{t('adm.exam.title')}</span>
                                                             <span className="text-white font-bold">{selectedItem.title}</span>
                                                         </div>
                                                     </div>
@@ -1474,22 +1476,22 @@ export default function EducationOSAdmin() {
                         <div className="flex-1 overflow-y-auto px-6 pb-6 space-y-6">
                             {/* Academic Profile */}
                             <div className="space-y-3">
-                                <h4 className="text-xs font-black text-gray-500 uppercase tracking-widest border-b border-white/5 pb-2">Academic Institution details</h4>
+                                <h4 className="text-xs font-black text-gray-500 uppercase tracking-widest border-b border-white/5 pb-2">{t('adm.academic.institution.details')}</h4>
                                 <div className="grid grid-cols-2 gap-4 text-xs">
                                     <div className="bg-white/[0.01] p-3 rounded-xl border border-white/5">
-                                        <span className="text-gray-500 font-semibold block mb-1">School Name</span>
+                                        <span className="text-gray-500 font-semibold block mb-1">{t('adm.school.name')}</span>
                                         <span className="text-white font-bold">{profileModalUser.educationOS?.studentProfile?.school_name || 'Not Provided'}</span>
                                     </div>
                                     <div className="bg-white/[0.01] p-3 rounded-xl border border-white/5">
-                                        <span className="text-gray-500 font-semibold block mb-1">City / Location</span>
+                                        <span className="text-gray-500 font-semibold block mb-1">{t('adm.city.location')}</span>
                                         <span className="text-white font-bold">{profileModalUser.educationOS?.studentProfile?.city || profileModalUser.educationOS?.studentProfile?.state || 'Not Provided'}</span>
                                     </div>
                                     <div className="bg-white/[0.01] p-3 rounded-xl border border-white/5">
-                                        <span className="text-gray-500 font-semibold block mb-1">Board / Standard</span>
+                                        <span className="text-gray-500 font-semibold block mb-1">{t('adm.board.standard')}</span>
                                         <span className="text-white font-bold uppercase">{profileModalUser.educationOS?.studentProfile?.board || 'N/A'} | Class {profileModalUser.educationOS?.studentProfile?.grade_level?.replace('class_', '') || 'N/A'}</span>
                                     </div>
                                     <div className="bg-white/[0.01] p-3 rounded-xl border border-white/5">
-                                        <span className="text-gray-500 font-semibold block mb-1">Medium of Instruction</span>
+                                        <span className="text-gray-500 font-semibold block mb-1">{t('adm.medium.of.instruction')}</span>
                                         <span className="text-white font-bold capitalize">{profileModalUser.educationOS?.studentProfile?.medium || 'English'}</span>
                                     </div>
                                 </div>
@@ -1497,20 +1499,20 @@ export default function EducationOSAdmin() {
 
                             {/* Learning Style & Subjects */}
                             <div className="space-y-3">
-                                <h4 className="text-xs font-black text-gray-500 uppercase tracking-widest border-b border-white/5 pb-2">Learning Analytics</h4>
+                                <h4 className="text-xs font-black text-gray-500 uppercase tracking-widest border-b border-white/5 pb-2">{t('adm.learning.analytics')}</h4>
                                 <div className="grid grid-cols-3 gap-4 text-xs">
                                     <div className="bg-white/[0.01] p-3 rounded-xl border border-white/5 col-span-3">
-                                        <span className="text-gray-500 font-semibold block mb-1">Cognitive Learning Style</span>
+                                        <span className="text-gray-500 font-semibold block mb-1">{t('adm.cognitive.learning.style')}</span>
                                         <span className="text-indigo-400 font-black text-sm capitalize">{profileModalUser.educationOS?.studentProfile?.learning_style || 'Conceptual & Visual learner'}</span>
                                     </div>
                                     <div className="bg-emerald-500/[0.02] p-3 rounded-xl border border-emerald-500/10 col-span-1">
-                                        <span className="text-emerald-500/70 font-semibold block mb-1">Strong Subjects</span>
+                                        <span className="text-emerald-500/70 font-semibold block mb-1">{t('adm.strong.subjects')}</span>
                                         <span className="text-emerald-400 font-bold">
                                             {profileModalUser.educationOS?.studentProfile?.strong_subjects?.join(', ') || 'Mathematics, Science'}
                                         </span>
                                     </div>
                                     <div className="bg-rose-500/[0.02] p-3 rounded-xl border border-rose-500/10 col-span-2">
-                                        <span className="text-rose-500/70 font-semibold block mb-1">Target Improvement Subjects</span>
+                                        <span className="text-rose-500/70 font-semibold block mb-1">{t('adm.target.improvement.subjects')}</span>
                                         <span className="text-rose-450 font-bold">
                                             {profileModalUser.educationOS?.studentProfile?.weak_subjects?.join(', ') || 'Languages'}
                                         </span>
@@ -1520,20 +1522,20 @@ export default function EducationOSAdmin() {
 
                             {/* Onboarding process */}
                             <div className="space-y-3">
-                                <h4 className="text-xs font-black text-gray-550 uppercase tracking-widest border-b border-white/5 pb-2">Onboarding Process Goals</h4>
+                                <h4 className="text-xs font-black text-gray-550 uppercase tracking-widest border-b border-white/5 pb-2">{t('adm.onboarding.process.goals')}</h4>
                                 <div className="bg-white/[0.01] p-4 rounded-xl border border-white/5 text-xs space-y-3">
                                     <div>
-                                        <span className="text-gray-500 font-semibold block mb-1">Academic Category Interests</span>
+                                        <span className="text-gray-500 font-semibold block mb-1">{t('adm.academic.category.interests')}</span>
                                         <div className="flex flex-wrap gap-2 mt-1">
                                             {profileModalUser.onboarding?.category?.map((cat: string, index: number) => (
                                                 <span key={index} className="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-300 font-bold uppercase text-[9px]">
                                                     {cat}
                                                 </span>
-                                            )) || <span className="text-gray-400 italic">No categories selected</span>}
+                                            )) || <span className="text-gray-400 italic">{t('adm.no.categories.selected')}</span>}
                                         </div>
                                     </div>
                                     <div>
-                                        <span className="text-gray-500 font-semibold block mb-1">Academic Learning Goal</span>
+                                        <span className="text-gray-500 font-semibold block mb-1">{t('adm.academic.learning.goal')}</span>
                                         <p className="text-white font-medium italic">"{profileModalUser.onboarding?.goal || 'Excel in board exams and learn code'}"</p>
                                     </div>
                                 </div>

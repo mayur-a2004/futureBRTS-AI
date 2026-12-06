@@ -1,0 +1,240 @@
+// ── THE STUDENT PORTAL: the answers of the server for one student ─────────────
+// Every route here answers with the data of the student who is signed in. The id of the student
+// is never taken from the query: it comes from the token (contract §8 and the tenant rules).
+//
+// A student of an ERP school reads the ERP (the ERP owns the attendance, the marks, the fees and
+// the homework). A student of a BRTS-only school reads what BRTS really stored for that school.
+// Fees of a BRTS-only school are not connected anywhere: the route says so instead of showing 0.
+
+import { Request, Response } from 'express';
+import { isErpLinked, erpClientFor, erpFailed, noErpLogin } from '../tenant/erp_bridge';
+import { cleanTenantOrgId } from '../tenant/teacher_portal.service';
+import {
+  classIdOf, pendingHomework, handedHomework, attendanceOf, timetableOf, resultsOf,
+} from './student_portal.service';
+
+const orgOf = (req: Request): string => {
+  const u: any = (req as any).user;
+  if (!u || u.isGuest) return '';
+  return String(u.tenantOrgId || (u.schoolName ? cleanTenantOrgId(u.schoolName) : '') || '');
+};
+const userIdOf = (req: Request): string => {
+  const u: any = (req as any).user;
+  return u && !u.isGuest ? String(u._id || u.id || '') : '';
+};
+const nameOf = (req: Request): string => {
+  const u: any = (req as any).user;
+  if (!u) return '';
+  return `${u.firstName || ''} ${u.lastName || ''}`.trim() || String(u.name || u.email || '');
+};
+const noSchool = (res: Response) => res.status(403).json({ success: false, error: 'NO_SCHOOL', message: 'Your login is not linked to a school.' });
+const notConnected = (res: Response, what: string) =>
+  res.status(501).json({ success: false, error: 'NOT_CONNECTED', message: `${what} are not connected for this account.` });
+
+const sendErr = (res: Response, err: any) => {
+  const status = Number(err?.status) || 500;
+  res.status(status).json({
+    success: false,
+    error: err?.code || (status === 500 ? 'SERVER_ERROR' : 'REQUEST_FAILED'),
+    message: status === 500 ? 'Something went wrong.' : String(err?.message || ''),
+  });
+};
+
+export class StudentPortalController {
+
+  /** The profile of the student (the name, the class, the roll number of the login). */
+  static async profile(req: Request, res: Response): Promise<void> {
+    try {
+      const u: any = (req as any).user;
+      if (!u || u.isGuest) { res.status(401).json({ success: false, error: 'Unauthorized' }); return; }
+      if (isErpLinked(u)) {
+        const erp = await erpClientFor(u);
+        if (!erp) { noErpLogin(res); return; }
+        try {
+          const r: any = await erp.getProfile();
+          res.json({ success: true, source: 'ERP', profile: r?.data || null });
+        } catch (e) { erpFailed(res, e); }
+        return;
+      }
+      res.json({
+        success: true,
+        source: 'BRTS',
+        profile: {
+          name: nameOf(req),
+          email: u.email || '',
+          classId: classIdOf(u),
+          standard: u.standard || '',
+          section: u.section || '',
+          board: u.board || '',
+          medium: u.medium || '',
+          rollNumber: u.rollNumber || '',
+          enrollmentNo: u.enrollmentNo || '',
+          schoolName: u.schoolName || '',
+        },
+      });
+    } catch (err: any) { sendErr(res, err); }
+  }
+
+  /** The attendance of the student. */
+  static async attendance(req: Request, res: Response): Promise<void> {
+    try {
+      const u: any = (req as any).user;
+      if (!u || u.isGuest) { res.status(401).json({ success: false, error: 'Unauthorized' }); return; }
+      if (isErpLinked(u)) {
+        const erp = await erpClientFor(u);
+        if (!erp) { noErpLogin(res); return; }
+        const to = new Date();
+        const from = new Date(to.getTime() - 365 * 24 * 3600 * 1000);
+        try {
+          const r: any = await erp.getAttendance(from.toISOString().slice(0, 10), to.toISOString().slice(0, 10));
+          const mine: any = (Array.isArray(r?.data) ? r.data : [])[0] || null;
+          res.json({
+            success: true,
+            source: 'ERP',
+            attendance: {
+              records: (mine?.days || []).map((d: any) => ({ date: d.date, status: d.present ? 'PRESENT' : 'ABSENT' })),
+              workingDays: Number(mine?.workingDays) || 0,
+              presentDays: Number(mine?.daysPresent) || 0,
+              absentDays: Math.max(0, (Number(mine?.workingDays) || 0) - (Number(mine?.daysPresent) || 0)),
+              lateDays: 0,
+              leaveDays: 0,
+              rate: mine?.overallPercentage ?? null,
+            },
+          });
+        } catch (e) { erpFailed(res, e); }
+        return;
+      }
+      const orgId = orgOf(req);
+      if (!orgId) { noSchool(res); return; }
+      const attendance = await attendanceOf(orgId, classIdOf(u), userIdOf(req));
+      res.json({ success: true, source: 'BRTS', attendance });
+    } catch (err: any) { sendErr(res, err); }
+  }
+
+  /** The homework of the student: what is open and what was handed in. */
+  static async homework(req: Request, res: Response): Promise<void> {
+    try {
+      const u: any = (req as any).user;
+      if (!u || u.isGuest) { res.status(401).json({ success: false, error: 'Unauthorized' }); return; }
+      if (isErpLinked(u)) {
+        const erp = await erpClientFor(u);
+        if (!erp) { noErpLogin(res); return; }
+        try {
+          const r: any = await erp.getHomework('all');
+          const rows: any[] = Array.isArray(r?.data) ? r.data : [];
+          const pending = rows.filter((h: any) => !(h.mySubmissions || []).length).map((h: any) => ({
+            id: h.id || h.assignmentId, title: h.title || '', subject: h.subjectName || '',
+            chapter: h.chapterTitle || '', dueDate: h.dueDate || null,
+            maxScore: Number(h.maxMarks) || 0, teacherName: h.uploadedByTeacher || '', status: 'PENDING',
+          }));
+          const submitted = rows.flatMap((h: any) => (h.mySubmissions || []).map((s: any) => ({
+            id: s.submissionId, assignmentId: h.id || h.assignmentId, title: h.title || '', subject: h.subjectName || '',
+            submittedAt: s.submittedAt || null, status: s.status || 'SUBMITTED',
+            score: s.teacherScore ?? null, maxScore: Number(h.maxMarks) || 0,
+            feedback: s.feedback || '', teacherRemarks: '',
+          })));
+          res.json({ success: true, source: 'ERP', pending, submitted });
+        } catch (e) { erpFailed(res, e); }
+        return;
+      }
+      const orgId = orgOf(req);
+      if (!orgId) { noSchool(res); return; }
+      const studentId = userIdOf(req);
+      const pending = await pendingHomework(orgId, classIdOf(u), studentId);
+      const submitted = await handedHomework(studentId);
+      res.json({ success: true, source: 'BRTS', pending, submitted });
+    } catch (err: any) { sendErr(res, err); }
+  }
+
+  /** The results of the student: the marks that were really given. */
+  static async results(req: Request, res: Response): Promise<void> {
+    try {
+      const u: any = (req as any).user;
+      if (!u || u.isGuest) { res.status(401).json({ success: false, error: 'Unauthorized' }); return; }
+      if (isErpLinked(u)) {
+        const erp = await erpClientFor(u);
+        if (!erp) { noErpLogin(res); return; }
+        try {
+          const r: any = await erp.getResults();
+          const rows: any[] = Array.isArray(r?.data) ? r.data : [];
+          res.json({
+            success: true,
+            source: 'ERP',
+            results: rows.map((m: any) => {
+              const score = Number(m.marksObtained ?? m.score ?? m.marks ?? 0);
+              const max = Number(m.totalMarks ?? m.maxMarks ?? 0);
+              return {
+                id: m.recordId || m.id || '', kind: 'EXAM', title: m.examTerm || m.examName || '',
+                subject: m.subjectName || '', score, maxScore: max,
+                percentage: max ? Math.round((score / max) * 1000) / 10 : null,
+                publishedAt: m.publishedAt || m.createdAt || null, teacherRemarks: m.remarks || '',
+              };
+            }),
+          });
+        } catch (e) { erpFailed(res, e); }
+        return;
+      }
+      const orgId = orgOf(req);
+      if (!orgId) { noSchool(res); return; }
+      const results = await resultsOf(orgId, userIdOf(req));
+      res.json({ success: true, source: 'BRTS', results });
+    } catch (err: any) { sendErr(res, err); }
+  }
+
+  /** The fees of the student (the ERP keeps them). */
+  static async fees(req: Request, res: Response): Promise<void> {
+    try {
+      const u: any = (req as any).user;
+      if (!u || u.isGuest) { res.status(401).json({ success: false, error: 'Unauthorized' }); return; }
+      if (!isErpLinked(u)) { notConnected(res, 'Fees'); return; }
+      const erp = await erpClientFor(u);
+      if (!erp) { noErpLogin(res); return; }
+      try {
+        const r: any = await erp.getFees();
+        const rows: any[] = Array.isArray(r?.data) ? r.data : (r?.data ? [r.data] : []);
+        res.json({
+          success: true,
+          source: 'ERP',
+          fees: rows.map((f: any) => ({
+            studentId: f.studentId || '',
+            total: Number(f.total) || 0, paid: Number(f.paid) || 0, due: Number(f.due) || 0,
+            installments: (f.installments || []).map((i: any) => ({
+              num: i.num, title: i.title || '', amount: Number(i.amount) || 0,
+              dueDate: i.dueDate || null, status: i.status || '', paidAmount: Number(i.paidAmount) || 0,
+            })),
+          })),
+        });
+      } catch (e) { erpFailed(res, e); }
+    } catch (err: any) { sendErr(res, err); }
+  }
+
+  /** The timetable of the student's class. */
+  static async timetable(req: Request, res: Response): Promise<void> {
+    try {
+      const u: any = (req as any).user;
+      if (!u || u.isGuest) { res.status(401).json({ success: false, error: 'Unauthorized' }); return; }
+      if (isErpLinked(u)) {
+        const erp = await erpClientFor(u);
+        if (!erp) { noErpLogin(res); return; }
+        try {
+          const r: any = await erp.getTimetable();
+          const rows: any[] = Array.isArray(r?.data) ? r.data : [];
+          res.json({
+            success: true,
+            source: 'ERP',
+            timetable: rows.map((t: any) => ({
+              id: t.slotId || t.id || '', day: t.dayOfWeek || t.day || '', period: Number(t.periodNumber ?? t.period ?? 0),
+              startTime: t.timeSlot || [t.startTime, t.endTime].filter(Boolean).join(' - '), endTime: t.endTime || '',
+              subject: t.subjectName || t.subject || '', teacherName: t.teacherName || '', room: t.roomNumber || t.room || '',
+            })),
+          });
+        } catch (e) { erpFailed(res, e); }
+        return;
+      }
+      const orgId = orgOf(req);
+      if (!orgId) { noSchool(res); return; }
+      const timetable = await timetableOf(orgId, classIdOf(u));
+      res.json({ success: true, source: 'BRTS', timetable });
+    } catch (err: any) { sendErr(res, err); }
+  }
+}

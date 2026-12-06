@@ -1,0 +1,17 @@
+{
+  "name": "@future-os/analytics",
+  "version": "1.0.0",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch"
+  },
+  "dependencies": {
+    "@future-os/db": "file:../db",
+    "@future-os/shared": "file:../shared"
+  },
+  "devDependencies": {
+    "typescript": "^5.3.3"
+  }
+}

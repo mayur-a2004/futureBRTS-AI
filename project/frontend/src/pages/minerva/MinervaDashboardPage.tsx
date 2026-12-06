@@ -6,8 +6,10 @@ import { ChevronLeft, BookOpen, Star, Flame, Trophy, CheckSquare, Zap, Hammer, M
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip } from 'recharts';
 import { AnimatePresence } from 'framer-motion';
 import { AIMemoryCompanionWidget } from '@/components/education/AIMemoryCompanionWidget';
+import { useI18n } from '@/i18n';
 
 const MinervaDashboardPage: React.FC = () => {
+  const { t } = useI18n();
     const { user, token } = useAuth() as any;
     const navigate = useNavigate();
 
@@ -440,7 +442,7 @@ const MinervaDashboardPage: React.FC = () => {
                                         </button>
                                     ))
                                 ) : (
-                                    <div className="text-center py-6 text-xs text-gray-500 italic">Complete exams to map syllabus strengths.</div>
+                                    <div className="text-center py-6 text-xs text-gray-500 italic">{t('bt.complete')} exams to map syllabus strengths.</div>
                                 )}
                             </div>
                         </div>

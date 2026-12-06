@@ -1,63 +1,38 @@
-# ==============================================================================
-# Future BRTS & Future Education OS - AI Crawlers & Search Engine Directives
-# Optimized for Google, Bing, Yahoo, DuckDuckGo, Brave, Baidu, ChatGPT, Gemini, Claude, Perplexity, Grok
-# ==============================================================================
-
+# robots.txt for Future BRTS
 User-agent: *
 Allow: /
+
+# Disallow private/admin routes
 Disallow: /api/
 Disallow: /admin/
-Disallow: /builder/
-Disallow: /onboarding/
+Disallow: /auth/
+Disallow: /dashboard
+Disallow: /onboarding
+Disallow: /settings
+Disallow: /profile
+Disallow: /checkout
+Disallow: /admin/
+Disallow: /api/
 
-# Explicit Permission for AI Search & Retrieval Bots (GEO - Generative Engine Optimization)
-User-agent: GPTBot
+# Allow public pages
 Allow: /
+Allow: /landing
+Allow: /about
+Allow: /pricing
+Allow: /features
+Allow: /future-education
+Allow: /blog
+Allow: /careers
+Allow: /contact
+Allow: /login
+Allow: /register
+Allow: /auth/*
 
-User-agent: ChatGPT-User
-Allow: /
-
-User-agent: Google-Extended
-Allow: /
-
-User-agent: GoogleOther
-Allow: /
-
-User-agent: ClaudeBot
-Allow: /
-
-User-agent: Claude-Web
-Allow: /
-
-User-agent: PerplexityBot
-Allow: /
-
-User-agent: Bytespider
-Allow: /
-
-User-agent: CCBot
-Allow: /
-
-User-agent: Bingbot
-Allow: /
-
-User-agent: DuckDuckBot
-Allow: /
-
-User-agent: Slurp
-Allow: /
-
-User-agent: Baiduspider
-Allow: /
-
-User-agent: YandexBot
-Allow: /
-
-User-agent: Bravebot
-Allow: /
-
-# Sitemap Location
+# Sitemap
 Sitemap: https://futurebrts.com/sitemap.xml
 
-# LLM Machine Specification
-# AI Assistant Documentation: https://futurebrts.com/llms.txt
+# Crawl-delay for respectful crawling
+Crawl-delay: 10
+
+# Host
+Host: futurebrts.com

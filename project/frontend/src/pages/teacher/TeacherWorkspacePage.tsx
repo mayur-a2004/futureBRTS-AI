@@ -9,6 +9,7 @@ import { BOARDS, STANDARDS, STANDARD_SUBJECTS_MAP, SUBJECTS, isSchoolStandard, I
 import { SYLLABUS_CATALOG } from '../minerva/MinervaExamListPage';
 import MinervaWhiteboardCanvas from '../../components/chat/MinervaWhiteboardCanvas';
 import html2pdf from 'html2pdf.js';
+import { useI18n } from '@/i18n';
 
 // Complete Explicit List of All Standards (1 to 12, Streams, College & Competitive)
 export const ALL_STANDARDS_CATALOG = [
@@ -198,6 +199,7 @@ export const HIGHER_ED_SUBJECTS_CATALOG: Record<string, Record<string, string[]>
 };
 
 export const TeacherWorkspacePage: React.FC = () => {
+  const { t } = useI18n();
   // Dynamic Teacher Profile Session (State-driven for live updates)
   const [currentTeacherUser, setCurrentTeacherUser] = useState<any>(() => {
     const storedUser = localStorage.getItem('fbrts_teacher_user') || localStorage.getItem('fbrts_user');
@@ -208,7 +210,7 @@ export const TeacherWorkspacePage: React.FC = () => {
   const teacherName = teacherUser ? `${teacherUser.firstName || ''} ${teacherUser.lastName || ''}`.trim() || teacherUser.name || 'Faculty Teacher' : 'Faculty Teacher';
   const teacherId = teacherUser?.teacherDetails?.teacherId || teacherUser?.teacherId || teacherUser?._id || 'TCH-101';
   const tenantOrgId = teacherUser?.teacherDetails?.schoolName?.toLowerCase().replace(/\s+/g, '_') || teacherUser?.schoolName?.toLowerCase().replace(/\s+/g, '_') || 'mount_carmel_school';
-  const schoolName = teacherUser?.teacherDetails?.schoolName || teacherUser?.schoolName || 'Mount Carmel High School';
+  const schoolName = teacherUser?.teacherDetails?.schoolName || teacherUser?.schoolName || '';
 
   // Fetch latest teacher profile from backend on mount to guarantee registration/edit profile sync
   useEffect(() => {
@@ -414,43 +416,9 @@ export const TeacherWorkspacePage: React.FC = () => {
   const [timetableSubTab, setTimetableSubTab] = useState<'routine' | 'yearly_calendar' | 'exam_matrix' | 'ai_proxy'>('routine');
   const [contingencyEventMode, setContingencyEventMode] = useState<'normal' | 'sports_day' | 'exam_lock' | 'emergency_holiday'>('normal');
 
-// 🗓️ 365-Day Exhaustive Master Academic Calendar Dataset (2026 - 2027 Session)
-const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
-  { id: 'ev-1', title: '🎂 Student Birthday Spotlight: Rahul Sharma (Class 10-A)', date: '2026-08-04', category: 'STUDENT_BIRTHDAY', scope: 'Class 10-A', status: 'CELEBRATION', impact: '5-Min Morning Spotlight & Special Badge' },
-  { id: 'ev-2', title: '🎂 Faculty Birthday: Prof. Anjali Mehta (Maths Head)', date: '2026-08-06', category: 'STAFF_BIRTHDAY', scope: 'ALL_STAFF', status: 'CELEBRATION', impact: 'Faculty Lounge Wishes & Celebration' },
-  { id: 'ev-3', title: '🎂 Student Birthday: Priya Patel (Class 11 Commerce)', date: '2026-08-10', category: 'STUDENT_BIRTHDAY', scope: 'Class 11 Commerce', status: 'CELEBRATION', impact: 'Morning Assembly Birthday Badge' },
-  { id: 'ev-4', title: '🇮🇳 Independence Day Celebration & Flag Hoisting', date: '2026-08-15', category: 'NATIONAL_FESTIVAL', scope: 'ALL_SCHOOL', status: 'GOVT_HOLIDAY', impact: 'Morning Assembly Flag Hoisting & Cultural Fest' },
-  { id: 'ev-5', title: '🦚 Raksha Bandhan Festival', date: '2026-08-28', category: 'FESTIVAL', scope: 'ALL_SCHOOL', status: 'HOLIDAY', impact: 'School Holiday' },
-  { id: 'ev-6', title: '🦚 Shri Krishna Janmashtami Mahotsav', date: '2026-09-04', category: 'FESTIVAL', scope: 'ALL_SCHOOL', status: 'HOLIDAY', impact: 'School Holiday & Dahi Handi Program' },
-  { id: 'ev-7', title: '👩‍🏫 National Teachers\' Day & Student Governance Day', date: '2026-09-05', category: 'SCHOOL_EVENT', scope: 'ALL_SCHOOL', status: 'CELEBRATION', impact: 'Student Conducted Classes & Faculty Honors' },
-  { id: 'ev-8', title: '🎂 Student Birthday: Aarav Sharma (Class 10-A)', date: '2026-09-12', category: 'STUDENT_BIRTHDAY', scope: 'Class 10-A', status: 'CELEBRATION', impact: 'Birthday Wish Badge' },
-  { id: 'ev-9', title: '🐘 Ganesh Chaturthi Sthapana & Festivities', date: '2026-09-14', category: 'FESTIVAL', scope: 'ALL_SCHOOL', status: 'HOLIDAY', impact: 'School Holiday' },
-  { id: 'ev-10', title: '🌙 Eid-e-Milad / Milad-un-Nabi Festival', date: '2026-09-25', category: 'FESTIVAL', scope: 'ALL_SCHOOL', status: 'GOVT_HOLIDAY', impact: 'Govt & School Holiday' },
-  { id: 'ev-11', title: '🇮🇳 Mahatma Gandhi Jayanti & Swachhta Diwas', date: '2026-10-02', category: 'NATIONAL_FESTIVAL', scope: 'ALL_SCHOOL', status: 'GOVT_HOLIDAY', impact: 'National Holiday' },
-  { id: 'ev-12', title: '📝 Half-Yearly Board Model Examination Block', date: '2026-10-05', category: 'EXAM', scope: 'ALL_SCHOOL', status: 'EXAM_LOCK', impact: '10 Days Mid-Term Board Test Series' },
-  { id: 'ev-13', title: '💃 Navratri Garba Celebration Night', date: '2026-10-15', category: 'FESTIVAL', scope: 'ALL_SCHOOL', status: 'CELEBRATION', impact: 'Half-Day Special Traditional Garba' },
-  { id: 'ev-14', title: '🏹 Vijayadashami / Dussehra Festival', date: '2026-10-20', category: 'FESTIVAL', scope: 'ALL_SCHOOL', status: 'HOLIDAY', impact: 'Dussehra Holiday' },
-  { id: 'ev-15', title: '🎂 Faculty Birthday: Dr. S. K. Joshi (Physics)', date: '2026-11-05', category: 'STAFF_BIRTHDAY', scope: 'ALL_STAFF', status: 'CELEBRATION', impact: 'Faculty Lounge Wishes' },
-  { id: 'ev-16', title: '🪔 Diwali Festival & Gujarati Vikram Samvat 2083 New Year', date: '2026-11-08', category: 'FESTIVAL', scope: 'ALL_SCHOOL', status: 'HOLIDAY_BLOCK', impact: '12 Days Diwali Vacation Block (Nov 08 - Nov 19)' },
-  { id: 'ev-17', title: '👦 National Children\'s Day & Fun Carnival', date: '2026-11-14', category: 'SCHOOL_EVENT', scope: 'ALL_SCHOOL', status: 'CELEBRATION', impact: 'Sports & Games Stalls' },
-  { id: 'ev-18', title: 'ੴ Guru Nanak Jayanti / Gurpurab', date: '2026-11-24', category: 'FESTIVAL', scope: 'ALL_SCHOOL', status: 'GOVT_HOLIDAY', impact: 'School Holiday' },
-  { id: 'ev-19', title: '🏆 Annual Sports Meet & Athletic Championship', date: '2026-12-15', category: 'SCHOOL_EVENT', scope: 'ALL_SCHOOL', status: 'CELEBRATION', impact: 'Track & Field Events' },
-  { id: 'ev-20', title: '🎄 Christmas Eve & Winter Vacation Carnival', date: '2026-12-25', category: 'INTERNATIONAL_FESTIVAL', scope: 'ALL_SCHOOL', status: 'GOVT_HOLIDAY', impact: 'Winter Vacation Block (Dec 25 - Dec 31)' },
-  { id: 'ev-21', title: '🎉 International New Year 2027 Welcome', date: '2027-01-01', category: 'INTERNATIONAL_FESTIVAL', scope: 'ALL_SCHOOL', status: 'GOVT_HOLIDAY', impact: 'New Year Holiday' },
-  { id: 'ev-22', title: '🪁 Uttarayan / Makar Sankranti Kite Festival', date: '2027-01-14', category: 'FESTIVAL', scope: 'ALL_SCHOOL', status: 'GOVT_HOLIDAY', impact: '2 Days Uttarayan Vacation (Jan 14-15)' },
-  { id: 'ev-23', title: '🇮🇳 India Republic Day & Grand Parade', date: '2027-01-26', category: 'NATIONAL_FESTIVAL', scope: 'ALL_SCHOOL', status: 'GOVT_HOLIDAY', impact: 'Flag Hoisting & March Past' },
-  { id: 'ev-24', title: '🌸 Vasant Panchami & Saraswati Puja', date: '2027-02-12', category: 'FESTIVAL', scope: 'ALL_SCHOOL', status: 'CELEBRATION', impact: 'Morning Assembly Saraswati Vandana' },
-  { id: 'ev-25', title: '🏫 Grand School Foundation & 25th Anniversary Gala', date: '2027-02-15', category: 'SCHOOL_ANNIVERSARY', scope: 'ALL_SCHOOL', status: 'CELEBRATION', impact: 'Annual Cultural Function & Exhibition' },
-  { id: 'ev-26', title: '🔬 National Science Day & STEM Project Fair', date: '2027-02-28', category: 'SCHOOL_EVENT', scope: 'ALL_SCHOOL', status: 'CELEBRATION', impact: 'Robotics & Science Model Expo' },
-  { id: 'ev-27', title: '🔱 Maha Shivratri Fast & Festival', date: '2027-03-06', category: 'FESTIVAL', scope: 'ALL_SCHOOL', status: 'HOLIDAY', impact: 'School Holiday' },
-  { id: 'ev-28', title: '📝 Final Board Annual Examinations Block', date: '2027-03-10', category: 'EXAM', scope: 'ALL_SCHOOL', status: 'EXAM_LOCK', impact: '15 Days Final Annual Examination Block' },
-  { id: 'ev-29', title: '🎨 Holi & Dhuleti Festival of Colors', date: '2027-03-22', category: 'FESTIVAL', scope: 'ALL_SCHOOL', status: 'GOVT_HOLIDAY', impact: '2 Days Festival Holiday' },
-  { id: 'ev-30', title: '✝️ Good Friday & Easter Festival', date: '2027-03-26', category: 'INTERNATIONAL_FESTIVAL', scope: 'ALL_SCHOOL', status: 'GOVT_HOLIDAY', impact: 'School Holiday' },
-  { id: 'ev-31', title: '🌙 Eid-ul-Fitr (Ramzan Eid)', date: '2027-03-30', category: 'FESTIVAL', scope: 'ALL_SCHOOL', status: 'GOVT_HOLIDAY', impact: 'Holiday Block' },
-  { id: 'ev-32', title: '🏹 Shri Rama Navami Festival', date: '2027-04-15', category: 'FESTIVAL', scope: 'ALL_SCHOOL', status: 'HOLIDAY', impact: 'School Holiday' },
-  { id: 'ev-33', title: '☸️ Mahavir Jayanti Celebration', date: '2027-04-19', category: 'FESTIVAL', scope: 'ALL_SCHOOL', status: 'GOVT_HOLIDAY', impact: 'School Holiday' },
-  { id: 'ev-34', title: '🎉 New Academic Session Commencement (2027-2028)', date: '2027-04-26', category: 'SCHOOL_EVENT', scope: 'ALL_SCHOOL', status: 'CELEBRATION', impact: 'Orientation & Welcome Assembly' }
-];
+// The academic calendar starts empty: the school adds its own events, and the
+// events that come back from the server are the only ones shown.
+const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
 
   // 🗓️ 1-Year Academic Calendar Events (National/International Festivals, Birthdays, Exams)
   const [academicYearCalendarEvents, setAcademicYearCalendarEvents] = useState<any[]>(FULL_YEAR_MASTER_CALENDAR_EVENTS);
@@ -1108,7 +1076,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
       <body>
         <div class="header">
           <h1>${board.includes('GSEB') || board.includes('Gujarat') ? 'ગુજરાત માધ્યમિક અને ઉચ્ચતર માધ્યમિક શિક્ષણ બોર્ડ (GSEB - GUJARAT)' : `${board} Educational Board Official Curriculum`}</h1>
-          <h2>Official Board Approved Textbook & Examination Study Guide</h2>
+          <h2>{t('tw.official.board.approved.textbook.examination.study.guide')}</h2>
         </div>
         <div class="meta">
           <span>📖 ${className} • ${subject}</span>
@@ -1117,12 +1085,12 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
         </div>
         <div class="chapter-title">${ch.title}</div>
         
-        <div class="section-title">📑 Official Textbook Subtopics Index & Syllabus Map</div>
+        <div class="section-title">📑 {t('tw.official.textbook.subtopics.index.syllabus.map')}</div>
         <ol class="subtopics-list">
           ${(ch.subtopics || []).map((s: string) => `<li>${s}</li>`).join('')}
         </ol>
 
-        <div class="section-title">💡 Core Theory Summary & Board Exam Points</div>
+        <div class="section-title">💡 {t('tw.core.theory.summary.board.exam.points')}</div>
         <div class="theory-box">
           <p><strong>૧. મુખ્ય વ્યાખ્યા અને સિદ્ધાંત:</strong> આ પાઠ પાઠ્યપુસ્તકના સત્તાવાર અભ્યાસક્રમ મુજબ ચકાસાયેલ છે.</p>
           <p><strong>૨. મહત્વપૂર્ણ સૂત્રો અને પરિણામો:</strong> તમામ મહત્વપૂર્ણ સૂત્રો અને બોર્ડ પરીક્ષા લક્ષી પ્રશ્નો સમાવિષ્ટ છે.</p>
@@ -1340,6 +1308,8 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
 
   // 5. Live Quiz Battle Host Room State
   const [activeQuizLobby, setActiveQuizLobby] = useState<any | null>(null);
+  // the real battle counts of this teacher (counted from the rooms the server returns)
+  const [battleCounts, setBattleCounts] = useState<{ hosted: number | null; completed: number | null }>({ hosted: null, completed: null });
   const [quizQuestions, setQuizQuestions] = useState<number>(10);
   const [quizDuration, setQuizDuration] = useState<number>(15);
   const [quizDifficulty, setQuizDifficulty] = useState<string>('Mix All');
@@ -1420,7 +1390,29 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
     fetchAttendance();
     fetchAssignments();
     fetchTimetable();
+    fetchBattleCounts();
   }, [selectedClass, selectedSubject]);
+
+  // --- THE REAL BATTLE COUNTS OF THIS TEACHER ---
+  // The rooms the server returns are counted here: every room the teacher hosted,
+  // and the ones that reached the FINISHED state. Nothing is written in the page.
+  const fetchBattleCounts = async () => {
+    try {
+      const token = localStorage.getItem('fbrts_token') || localStorage.getItem('token') || localStorage.getItem('minerva_token');
+      const res = await fetch('/api/future-education/battle/teacher/rooms', {
+        headers: { ...(token ? { 'Authorization': `Bearer ${token}` } : {}) }
+      });
+      const data = await res.json();
+      if (!data?.success || !Array.isArray(data.rooms)) return;
+      const rooms = data.rooms as any[];
+      setBattleCounts({
+        hosted: rooms.length,
+        completed: rooms.filter((r: any) => r?.status === 'FINISHED').length,
+      });
+    } catch (err) {
+      // the server is not reachable: the card keeps showing a dash
+    }
+  };
 
   // --- FETCH ATTENDANCE REPORT ---
   const fetchAttendance = async (targetDate?: string) => {
@@ -1533,7 +1525,15 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
       showToast('Please enter Student Name', 'error');
       return;
     }
-    const stuId = newStudentId.trim() || `STU-${Math.floor(10000 + Math.random() * 90000)}`;
+    // the id of the student is what the teacher types, or what the server already has for that
+    // name in the roster. It is never made up here.
+    const typedId = newStudentId.trim();
+    const existing = attendanceRecords.find((r: any) => String(r.studentName || '').toLowerCase() === newStudentName.trim().toLowerCase());
+    const stuId = typedId || String(existing?.studentId || '');
+    if (!stuId) {
+      showToast('Enter the student id (it must match the school record)', 'error');
+      return;
+    }
     const newRecord = {
       studentId: stuId,
       studentName: newStudentName.trim(),
@@ -2252,7 +2252,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
 
           {/* MULTI-CLASS & MULTI-SUBJECT FACULTY SWITCHER DROPDOWN */}
           <div className="bg-black/60 border border-white/10 p-4 rounded-2xl space-y-3 max-w-full">
-            <span className="text-[10px] font-black uppercase text-purple-400 tracking-wider block">Faculty Class & Subject Switcher</span>
+            <span className="text-[10px] font-black uppercase text-purple-400 tracking-wider block">{t('tw.faculty.class.subject.switcher')}</span>
             <div className="flex items-center gap-2.5 flex-wrap">
               {/* CLASS DROPDOWN — shows unique class bases (11-A, 10-A etc) grouped */}
               <select
@@ -2330,12 +2330,12 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
         {/* STICKY TOP WORKSPACE NAVIGATION TABS */}
         <div className="flex items-center gap-2 overflow-x-auto mt-6 pt-6 border-t border-white/10">
           {[
-            { id: 'attendance', label: '📅 Class Attendance Marker', icon: UserCheck },
-            { id: 'homework', label: '📝 Vision AI Homework Auto-Grader', icon: FileText },
-            { id: 'timetable', label: '🗓️ Period Timetable Routine & Analytics', icon: Clock },
-            { id: 'exam', label: '📄 1-Click AI Exam Generator', icon: Cpu },
-            { id: 'quiz', label: '⚔️ Live Quiz Battle Host', icon: Flame },
-            { id: 'roadmap', label: '🗺️ Dynamic Curriculum Roadmap & Smart Board', icon: BookOpen }
+            { id: 'attendance', label: `📅 ${t('teacher.tab.attendance')}`, icon: UserCheck },
+            { id: 'homework', label: `📝 ${t('teacher.tab.homework')}`, icon: FileText },
+            { id: 'timetable', label: `🗓️ ${t('teacher.tab.timetable')}`, icon: Clock },
+            { id: 'exam', label: `📄 ${t('teacher.tab.exam')}`, icon: Cpu },
+            { id: 'quiz', label: `⚔️ ${t('teacher.tab.quiz')}`, icon: Flame },
+            { id: 'roadmap', label: `🗺️ ${t('teacher.tab.roadmap')}`, icon: BookOpen }
           ].map(t => {
             const Icon = t.icon;
             return (
@@ -2360,9 +2360,9 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h2 className="text-xl font-black text-white flex items-center gap-2">
-                <UserCheck size={22} className="text-emerald-400" /> Daily Class Attendance Roster
+                <UserCheck size={22} className="text-emerald-400" /> {t('teacher.h.attendance')}
               </h2>
-              <p className="text-xs text-gray-400 mt-1">Mark daily student attendance for {selectedClass} ({selectedSubject}). Click status pills to toggle.</p>
+              <p className="text-xs text-gray-400 mt-1">{t('teacher.h.attendanceDesc')}</p>
             </div>
 
             <div className="flex items-center gap-3">
@@ -2416,7 +2416,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
           {/* Attendance Roster Filter Buttons */}
           <div className="flex items-center justify-between gap-4 flex-wrap bg-zinc-950 p-3 rounded-2xl border border-white/10">
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-black uppercase text-gray-400 mr-2">Filter Roster:</span>
+              <span className="text-[10px] font-black uppercase text-gray-400 mr-2">{t('tw.filter.roster')}</span>
               {[
                 { id: 'ALL', label: 'All Students' },
                 { id: 'PRESENT', label: '✅ Present' },
@@ -2443,19 +2443,19 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
           {/* Attendance KPI Summary Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
             <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5">
-              <span className="text-[10px] font-black text-gray-400 uppercase tracking-wider block mb-1">TOTAL ENROLLED</span>
+              <span className="text-[10px] font-black text-gray-400 uppercase tracking-wider block mb-1">{t('tw.total.enrolled')}</span>
               <div className="text-2xl font-black text-white">{attendanceReport?.totalStudents || attendanceRecords.length}</div>
             </div>
             <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
-              <span className="text-[10px] font-black text-emerald-400 uppercase tracking-wider block mb-1">PRESENT STUDENTS</span>
+              <span className="text-[10px] font-black text-emerald-400 uppercase tracking-wider block mb-1">{t('tw.present.students')}</span>
               <div className="text-2xl font-black text-emerald-400">{attendanceReport?.presentCount || attendanceRecords.filter(r => r.status === 'PRESENT').length}</div>
             </div>
             <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20">
-              <span className="text-[10px] font-black text-rose-400 uppercase tracking-wider block mb-1">ABSENT STUDENTS</span>
+              <span className="text-[10px] font-black text-rose-400 uppercase tracking-wider block mb-1">{t('tw.absent.students')}</span>
               <div className="text-2xl font-black text-rose-400">{attendanceReport?.absentCount || attendanceRecords.filter(r => r.status === 'ABSENT').length}</div>
             </div>
             <div className="p-4 rounded-2xl bg-purple-500/10 border border-purple-500/20">
-              <span className="text-[10px] font-black text-purple-400 uppercase tracking-wider block mb-1">ATTENDANCE RATE</span>
+              <span className="text-[10px] font-black text-purple-400 uppercase tracking-wider block mb-1">{t('tw.attendance.rate')}</span>
               <div className="text-2xl font-black text-purple-300">{attendanceRecords.length > 0 ? `${Math.round((attendanceRecords.filter(r => r.status === 'PRESENT').length / attendanceRecords.length) * 100)}%` : '0%'}</div>
             </div>
           </div>
@@ -2465,7 +2465,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
             {attendanceRecords.length === 0 ? (
               <div className="p-12 text-center space-y-3">
                 <Users className="w-12 h-12 text-indigo-400 mx-auto opacity-50" />
-                <h3 className="text-base font-bold text-white">No Students in Roster Yet</h3>
+                <h3 className="text-base font-bold text-white">{t('tw.no.students.in.roster.yet')}</h3>
                 <p className="text-xs text-gray-400 max-w-sm mx-auto">Add your class students to mark daily attendance, view performance audit timeline, and track homework submission.</p>
                 <button
                   onClick={() => setShowAddStudentModal(true)}
@@ -2479,10 +2479,10 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="bg-white/5 text-gray-400 uppercase text-[10px] font-black tracking-widest border-b border-white/5">
-                    <th className="px-6 py-4">Student ID & Name</th>
+                    <th className="px-6 py-4">{t('tw.student.id.name')}</th>
                     <th className="px-6 py-4">Current Status {attendanceReport?.isLocked ? '(🔒 Locked)' : '(Click to Toggle)'}</th>
-                    <th className="px-6 py-4">Marked Date</th>
-                    <th className="px-6 py-4 text-right">Action</th>
+                    <th className="px-6 py-4">{t('tw.marked.date')}</th>
+                    <th className="px-6 py-4 text-right">{t('tw.action')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5 font-mono">
@@ -2541,7 +2541,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h2 className="text-xl font-black text-white flex items-center gap-2">
-                <FileText size={22} className="text-purple-400" /> Homework Assignments & Vision AI Checker
+                <FileText size={22} className="text-purple-400" /> {t('teacher.h.homework')}
               </h2>
               <p className="text-xs text-gray-400 mt-1">Post assignments to {selectedClass}. Vision AI automatically checks handwritten student notebook uploads!</p>
             </div>
@@ -2617,10 +2617,10 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
             <div className="p-6 rounded-3xl bg-zinc-950 border border-purple-500/30 space-y-6 mt-8">
               <div className="flex items-center justify-between border-b border-white/10 pb-4">
                 <div>
-                  <span className="text-xs font-black text-purple-400 uppercase tracking-widest">Vision AI Student Notebook Feed</span>
+                  <span className="text-xs font-black text-purple-400 uppercase tracking-widest">{t('tw.vision.ai.student.notebook.feed')}</span>
                   <h3 className="text-xl font-black text-white">{selectedAssignment.title}</h3>
                 </div>
-                <button onClick={() => setSelectedAssignment(null)} className="text-xs text-gray-400 hover:text-white">Close ✕</button>
+                <button onClick={() => setSelectedAssignment(null)} className="text-xs text-gray-400 hover:text-white">{t('tw.close')}</button>
               </div>
 
               {/* Submissions Filter Toolbar & Dynamic Counts */}
@@ -2637,7 +2637,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                   <>
                     <div className="flex items-center justify-between bg-black/60 p-3 rounded-2xl border border-white/10">
                       <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-black uppercase text-gray-400 mr-2">Filter Submissions:</span>
+                        <span className="text-[10px] font-black uppercase text-gray-400 mr-2">{t('tw.filter.submissions')}</span>
                         {[
                           { id: 'ALL', label: `All Enrolled Students (${totalStudentsCount})` },
                           { id: 'SUBMITTED', label: `✅ Submitted & Checked (${(submissionsList || []).length})` },
@@ -2688,7 +2688,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                             {sub.imageUrl && (sub.imageUrl.toLowerCase().includes('.pdf') || sub.imageUrl.startsWith('data:application/pdf')) ? (
                               <div className="w-full h-full flex flex-col items-center justify-center bg-purple-950/40 text-purple-300 gap-2 p-3 text-center">
                                 <FileText size={32} className="text-purple-400 animate-pulse" />
-                                <span className="text-xs font-bold text-white block">Handwritten PDF Solution Uploaded</span>
+                                <span className="text-xs font-bold text-white block">{t('tw.handwritten.pdf.solution.uploaded')}</span>
                                 <span className="text-[10px] text-emerald-400 font-mono bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
                                   Vision AI Graded • Click to Inspect
                                 </span>
@@ -2733,7 +2733,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                             <p>{sub.feedback}</p>
                             {sub.doubtRemark && (
                               <div className="pt-2 border-t border-purple-500/20 text-amber-300">
-                                <strong>⚠️ Teacher Doubt Remark:</strong> {sub.doubtRemark}
+                                <strong>⚠️ {t('tw.teacher.doubt.remark')}</strong> {sub.doubtRemark}
                               </div>
                             )}
                           </div>
@@ -2784,7 +2784,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h2 className="text-xl font-black text-white flex items-center gap-2">
-                <Clock size={22} className="text-indigo-400" /> AI Smart Academic Year Master Timetable & Calendar Engine
+                <Clock size={22} className="text-indigo-400" /> {t('teacher.h.timetable')}
               </h2>
               <p className="text-xs text-gray-400 mt-1">
                 Autonomous 1-Year Academic Schedule, Multi-Standard Exam Matrix, AI Festival & Birthday Sync for {formatClassName(selectedClass)}.
@@ -2877,8 +2877,8 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                   <div className="flex items-center gap-2">
                     <span className="text-xl">🏆</span>
                     <div>
-                      <strong className="text-amber-300 font-bold block">ACTIVE EVENT MODE: Sports Day Micro-Periods (30 Mins Each)</strong>
-                      <span>All 45-min periods auto-scaled to 30 mins. Zero class cancellations!</span>
+                      <strong className="text-amber-300 font-bold block">{t('tw.active.event.mode.sports.day.micro.periods.30.mins.each')}</strong>
+                      <span>{t('bt.all.45.min.periods.auto.scaled.to.30.mins.zero.class.cancellations')}</span>
                     </div>
                   </div>
                   <button
@@ -2896,23 +2896,23 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               {/* Workload Balance Header */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="p-4 rounded-2xl bg-black/60 border border-indigo-500/30 space-y-1">
-                  <span className="text-[10px] font-black text-indigo-400 uppercase">WEEKLY ROUTINE LECTURES</span>
-                  <div className="text-2xl font-black text-white">{timetableList.length} Active Periods</div>
-                  <p className="text-[10px] text-emerald-400">100% Synced with Board Syllabus Roadmap</p>
+                  <span className="text-[10px] font-black text-indigo-400 uppercase">{t('tw.weekly.routine.lectures')}</span>
+                  <div className="text-2xl font-black text-white">{timetableList.length} {t('teacher.h.activePeriods')}</div>
+                  <p className="text-[10px] text-emerald-400">{t('bt.100.synced.with.board.syllabus.roadmap')}</p>
                 </div>
 
                 <div className="p-4 rounded-2xl bg-black/60 border border-purple-500/30 space-y-1">
-                  <span className="text-[10px] font-black text-purple-400 uppercase">ROADMAP SYNCED CHAPTER</span>
+                  <span className="text-[10px] font-black text-purple-400 uppercase">{t('tw.roadmap.synced.chapter')}</span>
                   <div className="text-base font-black text-purple-200 truncate">
                     {roadmapChapters[0]?.title || 'Chapter 1: Core Unit'}
                   </div>
-                  <p className="text-[10px] text-gray-400">Click any period to open 📖 Chapter Study Hub</p>
+                  <p className="text-[10px] text-gray-400">{t('tw.click.any.period.to.open.chapter.study.hub')}</p>
                 </div>
 
                 <div className="p-4 rounded-2xl bg-black/60 border border-pink-500/30 space-y-1">
-                  <span className="text-[10px] font-black text-pink-400 uppercase">ACTIVE CLASSROOM & ROOM</span>
+                  <span className="text-[10px] font-black text-pink-400 uppercase">{t('tw.active.classroom.room')}</span>
                   <div className="text-2xl font-black text-pink-200">Room 101 • Main Wing</div>
-                  <p className="text-[10px] text-gray-400">Smart Interactive Panel Active</p>
+                  <p className="text-[10px] text-gray-400">{t('tw.smart.interactive.panel.active')}</p>
                 </div>
               </div>
 
@@ -2936,15 +2936,15 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="bg-white/5 text-gray-400 uppercase text-[10px] font-black tracking-widest border-b border-white/5">
-                        <th className="px-6 py-4">Day</th>
-                        <th className="px-6 py-4">Period</th>
-                        <th className="px-6 py-4">Time Window</th>
-                        <th className="px-6 py-4">Subject</th>
-                        <th className="px-6 py-4">Assigned Faculty</th>
-                        <th className="px-6 py-4">Roadmap Chapter Link</th>
-                        <th className="px-6 py-4">Topic Progress & Remarks</th>
-                        <th className="px-6 py-4 text-right">Classroom</th>
-                        <th className="px-6 py-4 text-right">Actions</th>
+                        <th className="px-6 py-4">{t('tw.day')}</th>
+                        <th className="px-6 py-4">{t('tw.period')}</th>
+                        <th className="px-6 py-4">{t('tw.time.window')}</th>
+                        <th className="px-6 py-4">{t('tw.subject')}</th>
+                        <th className="px-6 py-4">{t('tw.assigned.faculty')}</th>
+                        <th className="px-6 py-4">{t('tw.roadmap.chapter.link')}</th>
+                        <th className="px-6 py-4">{t('tw.topic.progress.remarks')}</th>
+                        <th className="px-6 py-4 text-right">{t('tw.classroom')}</th>
+                        <th className="px-6 py-4 text-right">{t('tw.actions')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/5 font-mono">
@@ -3149,13 +3149,13 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               {/* 7-DAY VISUAL CALENDAR GRID (31 DAYS) */}
               <div className="rounded-3xl border border-white/10 bg-black/60 overflow-hidden shadow-2xl p-4 space-y-3">
                 <div className="grid grid-cols-7 gap-2 text-center text-[10px] font-black text-gray-400 uppercase tracking-widest border-b border-white/10 pb-2">
-                  <span>MON</span>
-                  <span>TUE</span>
-                  <span>WED</span>
-                  <span>THU</span>
-                  <span>FRI</span>
-                  <span>SAT</span>
-                  <span>SUN</span>
+                  <span>{t('bt.mon')}</span>
+                  <span>{t('bt.tue')}</span>
+                  <span>{t('bt.wed')}</span>
+                  <span>{t('bt.thu')}</span>
+                  <span>{t('bt.fri')}</span>
+                  <span>{t('bt.sat')}</span>
+                  <span>{t('bt.sun')}</span>
                 </div>
 
                 <div className="grid grid-cols-7 gap-2">
@@ -3251,8 +3251,8 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                       <h4 className="text-sm font-black text-white">{ev.title}</h4>
 
                       <div className="p-3 rounded-xl bg-black/60 border border-white/10 text-xs text-gray-300 space-y-1">
-                        <div><strong className="text-indigo-300">Scope:</strong> {ev.scope}</div>
-                        <div><strong className="text-amber-300">Routine Impact:</strong> {ev.impact}</div>
+                        <div><strong className="text-indigo-300">{t('tw.scope')}</strong> {ev.scope}</div>
+                        <div><strong className="text-amber-300">{t('tw.routine.impact')}</strong> {ev.impact}</div>
                       </div>
                     </div>
                   ))}
@@ -3299,7 +3299,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                 {examSchedulesList.length === 0 ? (
                   <div className="p-12 text-center space-y-3">
                     <FileText className="w-12 h-12 text-rose-400 mx-auto opacity-50" />
-                    <h3 className="text-base font-bold text-white">No Exam Schedules Configured Yet</h3>
+                    <h3 className="text-base font-bold text-white">{t('tw.no.exam.schedules.configured.yet')}</h3>
                     <p className="text-xs text-gray-400 max-w-sm mx-auto">
                       Create multi-standard exam routines, assigned seating halls, and invigilator supervisor duties for your classes.
                     </p>
@@ -3314,13 +3314,13 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="bg-white/5 text-gray-400 uppercase text-[10px] font-black tracking-widest border-b border-white/5">
-                        <th className="px-6 py-4">Standard & Stream</th>
-                        <th className="px-6 py-4">Exam Type</th>
-                        <th className="px-6 py-4">Subject</th>
-                        <th className="px-6 py-4">Exam Date & Time</th>
-                        <th className="px-6 py-4">Assigned Hall</th>
-                        <th className="px-6 py-4">Invigilator Teacher</th>
-                        <th className="px-6 py-4 text-right">Action</th>
+                        <th className="px-6 py-4">{t('tw.standard.stream')}</th>
+                        <th className="px-6 py-4">{t('tw.exam.type')}</th>
+                        <th className="px-6 py-4">{t('tw.subject')}</th>
+                        <th className="px-6 py-4">{t('tw.exam.date.time')}</th>
+                        <th className="px-6 py-4">{t('tw.assigned.hall')}</th>
+                        <th className="px-6 py-4">{t('tw.invigilator.teacher')}</th>
+                        <th className="px-6 py-4 text-right">{t('tw.action')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/5 font-mono">
@@ -3372,9 +3372,9 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                     }}
                     className="p-4 rounded-2xl bg-black/60 border border-amber-500/30 hover:border-amber-400 text-left space-y-1 transition-all"
                   >
-                    <div className="text-lg">🏆 Sports Day Mode</div>
-                    <div className="text-xs text-amber-300 font-bold">30-Min Micro Periods</div>
-                    <p className="text-[10px] text-gray-400">Scale periods down to allow 2 hours practice without cancelling classes.</p>
+                    <div className="text-lg">🏆 {t('tw.sports.day.mode')}</div>
+                    <div className="text-xs text-amber-300 font-bold">{t('tw.30.min.micro.periods')}</div>
+                    <p className="text-[10px] text-gray-400">{t('bt.scale.periods.down.to.allow.2.hours.practice.without.cancelling.cla')}</p>
                   </button>
 
                   <button
@@ -3385,7 +3385,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                       <span>🤖 Autonomous Proxy Assign</span>
                       <span className="text-xs px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 font-bold">+ New Proxy</span>
                     </div>
-                    <div className="text-xs text-purple-300 font-bold">Zero-Overlap Substitute & Absence Reasons</div>
+                    <div className="text-xs text-purple-300 font-bold">{t('bt.zero.overlap.substitute.absence.reasons')}</div>
                     <p className="text-[10px] text-gray-400">Instantly assigns free teacher with leave reason notes (Medical, Board Duty, Emergency).</p>
                   </button>
 
@@ -3397,8 +3397,8 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                     className="p-4 rounded-2xl bg-black/60 border border-rose-500/30 hover:border-rose-400 text-left space-y-1 transition-all"
                   >
                     <div className="text-lg">🌧️ Rain Holiday Recalculator</div>
-                    <div className="text-xs text-rose-300 font-bold">Syllabus Velocity Pacing</div>
-                    <p className="text-[10px] text-gray-400">Auto-reallocates lost teaching days so exam syllabus stays 100% on track.</p>
+                    <div className="text-xs text-rose-300 font-bold">{t('bt.syllabus.velocity.pacing')}</div>
+                    <p className="text-[10px] text-gray-400">{t('bt.auto.reallocates.lost.teaching.days.so.exam.syllabus.stays.100.on.t')}</p>
                   </button>
                 </div>
               </div>
@@ -3446,14 +3446,14 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                           <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono text-[9px] font-bold">
                             {px.reasonCategory || 'LEAVE'}
                           </span>
-                          <strong className="text-amber-200">Reason for Absence:</strong>
+                          <strong className="text-amber-200">{t('tw.reason.for.absence')}</strong>
                         </div>
                         <p className="text-gray-300 italic">{px.reasonNote || 'Official leave request approved.'}</p>
                       </div>
 
                       <div className="p-3 rounded-xl bg-black/60 border border-white/10 text-[11px] text-gray-300 space-y-1">
-                        <div><strong className="text-indigo-300">Period & Class:</strong> Period {px.periodNumber} • {px.className} ({px.subject})</div>
-                        <div><strong className="text-purple-300">Classroom Activity:</strong> {px.activityDone || px.worksheetAttached || 'Self-study & revision supervised.'}</div>
+                        <div><strong className="text-indigo-300">{t('tw.period.class')}</strong> Period {px.periodNumber} • {px.className} ({px.subject})</div>
+                        <div><strong className="text-purple-300">{t('tw.classroom.activity')}</strong> {px.activityDone || px.worksheetAttached || 'Self-study & revision supervised.'}</div>
                       </div>
                     </div>
                   ))}
@@ -3476,7 +3476,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
             <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center text-white">
               <FileText size={18} />
             </div>
-            <h2 className="text-xl font-black text-white tracking-tight">Exams & Assessments</h2>
+            <h2 className="text-xl font-black text-white tracking-tight">{t('teacher.h.exams')}</h2>
           </div>
 
           {/* 3 TOP NAVIGATION SUB-TABS (MATCHING USER SCREENSHOT) */}
@@ -3547,11 +3547,11 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                       onChange={(e) => setExamFormat(e.target.value)}
                       className="w-full bg-black/60 border border-white/10 rounded-2xl px-4 py-3 text-xs font-bold text-white focus:outline-none focus:border-purple-500"
                     >
-                      <option value="Chapter Formative Assessment">Chapter Formative Assessment</option>
-                      <option value="Topic Diagnostic Test">Topic Diagnostic Test</option>
-                      <option value="Mid-Term Mock Exam">Mid-Term Mock Exam</option>
-                      <option value="Weekly Checkpoint Quiz">Weekly Checkpoint Quiz</option>
-                      <option value="Grand Finale Exam">Grand Finale Exam</option>
+                      <option value="Chapter Formative Assessment">{t('tw.chapter.formative.assessment')}</option>
+                      <option value="Topic Diagnostic Test">{t('tw.topic.diagnostic.test')}</option>
+                      <option value="Mid-Term Mock Exam">{t('tw.mid.term.mock.exam')}</option>
+                      <option value="Weekly Checkpoint Quiz">{t('tw.weekly.checkpoint.quiz')}</option>
+                      <option value="Grand Finale Exam">{t('tw.grand.finale.exam')}</option>
                     </select>
                   </div>
 
@@ -3565,12 +3565,12 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                       onChange={(e) => setExamWeightage(Number(e.target.value))}
                       className="w-full bg-black/60 border border-white/10 rounded-2xl px-4 py-3 text-xs font-bold text-white focus:outline-none focus:border-purple-500 font-mono"
                     >
-                      <option value={50}>50 Marks Paper</option>
-                      <option value={25}>25 Marks Paper</option>
+                      <option value={50}>{t('bt.50.marks')} Paper</option>
+                      <option value={25}>{t('bt.25.marks')} Paper</option>
                       <option value={30}>30 Marks Paper</option>
                       <option value={70}>70 Marks Paper</option>
-                      <option value={80}>80 Marks Paper</option>
-                      <option value={100}>100 Marks Full Board Paper</option>
+                      <option value={80}>{t('bt.80.marks')} Paper</option>
+                      <option value={100}>{t('bt.100.marks.full.board.paper')}</option>
                     </select>
                   </div>
 
@@ -3617,7 +3617,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                 {/* Generation Goal & Input Source Toggles */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-b border-white/10 pb-4">
                   <div>
-                    <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider block mb-1.5">GENERATION GOAL</label>
+                    <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider block mb-1.5">{t('tw.generation.goal')}</label>
                     <div className="flex gap-2 bg-black/60 p-1 rounded-xl border border-white/10">
                       <button
                         type="button"
@@ -3641,7 +3641,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider block mb-1.5">INPUT SOURCE</label>
+                    <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider block mb-1.5">{t('tw.input.source')}</label>
                     <div className="flex gap-2 bg-black/60 p-1 rounded-xl border border-white/10">
                       <button
                         type="button"
@@ -3668,7 +3668,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                 {/* Standard, Board, Degree, Semester, Subject */}
                 <div className={`grid grid-cols-1 md:${isSchoolStandard(customStandard) ? 'grid-cols-3' : isHigherEdStandard(customStandard) ? 'grid-cols-4' : 'grid-cols-2'} gap-4`}>
                   <div>
-                    <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider block mb-1">STANDARD / CATEGORY*</label>
+                    <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider block mb-1">{t('bt.standard.category')}</label>
                     <select
                       value={customStandard}
                       onChange={(e) => {
@@ -3696,7 +3696,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
 
                   {isSchoolStandard(customStandard) && (
                     <div>
-                      <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider block mb-1">BOARD*</label>
+                      <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider block mb-1">{t('bt.board')}</label>
                       <select
                         value={customBoard}
                         onChange={(e) => setCustomBoard(e.target.value)}
@@ -3714,7 +3714,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                   {isHigherEdStandard(customStandard) && (
                     <>
                       <div>
-                        <label className="text-[10px] font-black uppercase text-purple-400 tracking-wider block mb-1">DEGREE / COURSE BRANCH*</label>
+                        <label className="text-[10px] font-black uppercase text-purple-400 tracking-wider block mb-1">{t('bt.degree.course.branch')}</label>
                         <select
                           value={customDegree}
                           onChange={(e) => {
@@ -3736,7 +3736,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                       </div>
 
                       <div>
-                        <label className="text-[10px] font-black uppercase text-cyan-400 tracking-wider block mb-1">SEMESTER / YEAR*</label>
+                        <label className="text-[10px] font-black uppercase text-cyan-400 tracking-wider block mb-1">{t('bt.semester.year')}</label>
                         <select
                           value={customSemester}
                           onChange={(e) => {
@@ -3756,7 +3756,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                   )}
 
                   <div>
-                    <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider block mb-1">SUBJECT*</label>
+                    <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider block mb-1">{t('bt.subject')}</label>
                     <select
                       value={customSubjectIsOther ? 'OTHER' : customSubject}
                       onChange={(e) => {
@@ -3800,7 +3800,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                 {/* Chapter & Topic optional inputs */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider block mb-1">SELECT CHAPTER (OR TYPE CUSTOM)</label>
+                    <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider block mb-1">{t('bt.select.chapter.or.type.custom')}</label>
                     {(() => {
                       const chObjs = getSubjectChaptersCatalog(customStandard, customSubject);
                       const chList = chObjs.map((c: any) => c.chapter);
@@ -3864,7 +3864,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider block mb-1">SELECT SPECIFIC TOPIC (OR TYPE CUSTOM)</label>
+                    <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider block mb-1">{t('bt.select.specific.topic.or.type.custom')}</label>
                     {(() => {
                       const chObjs = getSubjectChaptersCatalog(customStandard, customSubject);
                       const chObj = chObjs.find((c: any) => c.chapter === customChapter);
@@ -3907,35 +3907,35 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                 {/* Marks, Difficulty, Language */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div>
-                    <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider block mb-1">MARKS*</label>
+                    <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider block mb-1">{t('bt.marks')}</label>
                     <select
                       value={customMarks}
                       onChange={(e) => setCustomMarks(Number(e.target.value))}
                       className="w-full bg-black/60 border border-white/10 rounded-2xl px-4 py-3 text-xs font-bold text-white focus:outline-none focus:border-purple-500 font-mono"
                     >
-                      <option value={50}>50 Marks</option>
-                      <option value={25}>25 Marks</option>
+                      <option value={50}>{t('bt.50.marks')}</option>
+                      <option value={25}>{t('bt.25.marks')}</option>
                       <option value={30}>30 Marks</option>
-                      <option value={80}>80 Marks</option>
-                      <option value={100}>100 Marks</option>
+                      <option value={80}>{t('bt.80.marks')}</option>
+                      <option value={100}>{t('bt.100.marks')}</option>
                     </select>
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider block mb-1">DIFFICULTY</label>
+                    <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider block mb-1">{t('tw.difficulty')}</label>
                     <select
                       value={customDifficulty}
                       onChange={(e) => setCustomDifficulty(e.target.value)}
                       className="w-full bg-black/60 border border-white/10 rounded-2xl px-4 py-3 text-xs font-bold text-white focus:outline-none focus:border-purple-500"
                     >
-                      <option value="Easy">Easy</option>
-                      <option value="Medium">Medium</option>
-                      <option value="Hard">Hard (HOTS)</option>
+                      <option value="Easy">{t('tw.easy')}</option>
+                      <option value="Medium">{t('tw.medium')}</option>
+                      <option value="Hard">{t('tw.hard.hots')}</option>
                     </select>
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider block mb-1">LANGUAGE MEDIUM*</label>
+                    <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider block mb-1">{t('bt.language.medium')}</label>
                     <select
                       value={customLanguage}
                       onChange={(e) => setCustomLanguage(e.target.value)}
@@ -3970,7 +3970,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                   {customizeBlueprint && (
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 pt-3 border-t border-white/10">
                       <div>
-                        <label className="block text-[9px] text-gray-400 mb-1">MCQs</label>
+                        <label className="block text-[9px] text-gray-400 mb-1">{t('tw.mcqs')}</label>
                         <input
                           type="number"
                           min="0"
@@ -3980,7 +3980,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                         />
                       </div>
                       <div>
-                        <label className="block text-[9px] text-gray-400 mb-1">True/False</label>
+                        <label className="block text-[9px] text-gray-400 mb-1">{t('tw.true.false')}</label>
                         <input
                           type="number"
                           min="0"
@@ -3990,7 +3990,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                         />
                       </div>
                       <div>
-                        <label className="block text-[9px] text-gray-400 mb-1">Fill Blanks</label>
+                        <label className="block text-[9px] text-gray-400 mb-1">{t('tw.fill.blanks')}</label>
                         <input
                           type="number"
                           min="0"
@@ -4000,7 +4000,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                         />
                       </div>
                       <div>
-                        <label className="block text-[9px] text-gray-400 mb-1">Very Short (1m)</label>
+                        <label className="block text-[9px] text-gray-400 mb-1">{t('tw.very.short.1m')}</label>
                         <input
                           type="number"
                           min="0"
@@ -4010,7 +4010,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                         />
                       </div>
                       <div>
-                        <label className="block text-[9px] text-gray-400 mb-1">Short (2m)</label>
+                        <label className="block text-[9px] text-gray-400 mb-1">{t('tw.short.2m')}</label>
                         <input
                           type="number"
                           min="0"
@@ -4030,7 +4030,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                         />
                       </div>
                       <div>
-                        <label className="block text-[9px] text-gray-400 mb-1">Long (4m)</label>
+                        <label className="block text-[9px] text-gray-400 mb-1">{t('tw.long.4m')}</label>
                         <input
                           type="number"
                           min="0"
@@ -4040,7 +4040,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                         />
                       </div>
                       <div>
-                        <label className="block text-[9px] text-gray-400 mb-1">Essay (5m)</label>
+                        <label className="block text-[9px] text-gray-400 mb-1">{t('tw.essay.5m')}</label>
                         <input
                           type="number"
                           min="0"
@@ -4120,12 +4120,12 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                   <h3 className="text-lg font-black text-cyan-300 flex items-center gap-2 uppercase tracking-wider">
                     <Users size={20} className="text-cyan-400" /> Live Group Exam Arena
                   </h3>
-                  <p className="text-xs text-gray-400 mt-0.5">Real-time synchronized multi-student exam hall & live rank analytics</p>
+                  <p className="text-xs text-gray-400 mt-0.5">{t('tw.real.time.synchronized.multi.student.exam.hall.live.rank.ana')}</p>
                 </div>
 
                 {/* Arena Mode Selector */}
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase text-gray-400 tracking-wider block">SELECT EXAM ARENA MODE</label>
+                  <label className="text-[10px] font-black uppercase text-gray-400 tracking-wider block">{t('tw.select.exam.arena.mode')}</label>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     {[
                       { key: 'PEER_GROUP', title: '👥 Peer Group Test', desc: 'Challenge friends & classmates live' },
@@ -4151,8 +4151,8 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                 {/* Exam Scope & Configuration */}
                 <div className="p-5 rounded-2xl bg-black/40 border border-white/10 space-y-4">
                   <div className="flex items-center justify-between text-xs font-black text-cyan-300 uppercase tracking-wider">
-                    <span>🎯 EXAM SCOPE & SYLLABUS CONFIGURATION</span>
-                    <span className="text-[9px] text-gray-500 font-normal">DYNAMIC CURRICULUM CATALOG</span>
+                    <span>🎯 {t('tw.exam.scope.syllabus.configuration')}</span>
+                    <span className="text-[9px] text-gray-500 font-normal">{t('tw.dynamic.curriculum.catalog')}</span>
                   </div>
 
                   {/* Scope Selector */}
@@ -4192,7 +4192,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                       <div className="space-y-3">
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                           <div>
-                            <label className="text-[10px] font-black uppercase text-gray-400 tracking-wider block mb-1">CLASS / STANDARD</label>
+                            <label className="text-[10px] font-black uppercase text-gray-400 tracking-wider block mb-1">{t('tw.class.standard')}</label>
                             <select
                               value={arenaStandard}
                               onChange={(e) => {
@@ -4223,7 +4223,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                           </div>
 
                           <div>
-                            <label className="text-[10px] font-black uppercase text-gray-400 tracking-wider block mb-1">BOARD</label>
+                            <label className="text-[10px] font-black uppercase text-gray-400 tracking-wider block mb-1">{t('tw.board')}</label>
                             <select
                               value={arenaBoard}
                               onChange={(e) => setArenaBoard(e.target.value)}
@@ -4278,7 +4278,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                         {arenaScope !== 'FULL_SUBJECT' && (
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                              <label className="text-[10px] font-black uppercase text-gray-400 tracking-wider block mb-1">SELECT CHAPTER (OR TYPE CUSTOM)</label>
+                              <label className="text-[10px] font-black uppercase text-gray-400 tracking-wider block mb-1">{t('bt.select.chapter.or.type.custom')}</label>
                               <select
                                 value={arenaChapterIsOther ? 'OTHER' : arenaChapter}
                                 onChange={(e) => {
@@ -4337,7 +4337,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
 
                             {arenaScope === 'TOPIC' && (
                               <div>
-                                <label className="text-[10px] font-black uppercase text-gray-400 tracking-wider block mb-1">SELECT SPECIFIC TOPIC (OR TYPE CUSTOM)</label>
+                                <label className="text-[10px] font-black uppercase text-gray-400 tracking-wider block mb-1">{t('bt.select.specific.topic.or.type.custom')}</label>
                                 <select
                                   value={arenaTopicIsOther ? 'OTHER' : arenaTopic}
                                   onChange={(e) => {
@@ -4373,7 +4373,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
 
                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                     <div>
-                      <label className="text-[10px] font-black uppercase text-gray-400 tracking-wider block mb-1">TOTAL QUESTIONS</label>
+                      <label className="text-[10px] font-black uppercase text-gray-400 tracking-wider block mb-1">{t('tw.total.questions')}</label>
                       <select
                         value={arenaQuestions}
                         onChange={(e) => setArenaQuestions(Number(e.target.value))}
@@ -4392,7 +4392,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                     </div>
 
                     <div>
-                      <label className="text-[10px] font-black uppercase text-gray-400 tracking-wider block mb-1">DIFFICULTY LEVEL</label>
+                      <label className="text-[10px] font-black uppercase text-gray-400 tracking-wider block mb-1">{t('tw.difficulty.level')}</label>
                       <select
                         value={arenaDifficulty}
                         onChange={(e) => setArenaDifficulty(e.target.value)}
@@ -4406,7 +4406,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                     </div>
 
                     <div>
-                      <label className="text-[10px] font-black uppercase text-gray-400 tracking-wider block mb-1">TIME DURATION</label>
+                      <label className="text-[10px] font-black uppercase text-gray-400 tracking-wider block mb-1">{t('tw.time.duration')}</label>
                       <select
                         value={arenaDuration}
                         onChange={(e) => setArenaDuration(Number(e.target.value))}
@@ -4417,12 +4417,12 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                         <option value={45}>45 Minutes</option>
                         <option value={60}>60 Minutes</option>
                         <option value={90}>90 Minutes</option>
-                        <option value={120}>120 Minutes (2 Hours)</option>
+                        <option value={120}>{t('bt.120.minutes.2.hours')}</option>
                       </select>
                     </div>
 
                     <div>
-                      <label className="text-[10px] font-black uppercase text-gray-400 tracking-wider block mb-1">EXAM MEDIUM / LANGUAGE*</label>
+                      <label className="text-[10px] font-black uppercase text-gray-400 tracking-wider block mb-1">{t('bt.exam.medium.language')}</label>
                       <select
                         value={arenaLanguage}
                         onChange={(e) => setArenaLanguage(e.target.value)}
@@ -4456,12 +4456,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                       language: arenaLanguage,
                       difficulty: arenaDifficulty,
                       status: 'WAITING',
-                      students: [
-                        { name: 'Aarav Sharma', id: 'STU-10492', status: 'ONLINE 🟢', progress: '80%', score: `16/${arenaQuestions}`, answers: [{ qId: 1, type: 'MCQ', text: 'Option A (V=IR formula)', isCorrect: true, score: 2 }] },
-                        { name: 'Priya Patel', id: 'STU-10493', status: 'ONLINE 🟢', progress: '65%', score: `13/${arenaQuestions}`, answers: [{ qId: 1, type: 'MCQ', text: 'Option A (V=IR formula)', isCorrect: true, score: 2 }] },
-                        { name: 'Rohan Verma', id: 'STU-10494', status: 'ONLINE 🟢', progress: '90%', score: `18/${arenaQuestions}`, answers: [{ qId: 1, type: 'HOTS', text: 'Calculated resistance using R = ρL/A', isCorrect: true, score: 5 }] },
-                        { name: 'tst 1', id: 'STU-99001', status: 'ONLINE 🟢', progress: '100%', score: `19/${arenaQuestions}`, answers: [{ qId: 1, type: 'MCQ', text: 'Option A (Correct answer)', isCorrect: true, score: 2 }] }
-                      ]
+                      students: []
                     };
                     setActiveExamLobby(roomData);
                     try {
@@ -4482,7 +4477,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                   <h4 className="text-xs font-black text-cyan-300 uppercase tracking-widest flex items-center gap-2">
                     <Users size={16} /> JOIN LIVE EXAM ROOM
                   </h4>
-                  <p className="text-[10px] text-gray-400">Got a Room Code from your teacher or friend? Enter it below to join the live lobby!</p>
+                  <p className="text-[10px] text-gray-400">{t('tw.got.a.room.code.from.your.teacher.or.friend.enter.it.below.t')}</p>
                   <input
                     type="text"
                     value={arenaRoomInput}
@@ -4545,11 +4540,11 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                     </li>
                     <li className="flex items-start gap-2">
                       <span className="text-purple-400 font-bold">📊</span>
-                      <span><strong>Live Monitor:</strong> Teacher inspects individual student answers live as they type.</span>
+                      <span><strong>{t('bt.live.monitor')}</strong> Teacher inspects individual student answers live as they type.</span>
                     </li>
                     <li className="flex items-start gap-2">
                       <span className="text-amber-400 font-bold">🏆</span>
-                      <span><strong>Winner Podium:</strong> Instant winner announcement (1st, 2nd, 3rd place) upon completion.</span>
+                      <span><strong>{t('bt.winner.podium')}</strong> Instant winner announcement (1st, 2nd, 3rd place) upon completion.</span>
                     </li>
                   </ul>
                 </div>
@@ -4681,7 +4676,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                       <h2 className="text-2xl md:text-3xl font-black text-white tracking-wide">
                         🎉 Live Exam Completed & Winner Declared!
                       </h2>
-                      <p className="text-xs text-gray-300">Host Teacher Dashboard Final Scoreboard & Performance Standings</p>
+                      <p className="text-xs text-gray-300">{t('bt.host.teacher.dashboard.final.scoreboard.performance.standings')}</p>
                     </div>
 
                     {/* TOP 3 PODIUM DISPLAY */}
@@ -4704,7 +4699,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                               <div className="w-12 h-12 mx-auto rounded-full bg-slate-500/20 border-2 border-slate-300 flex items-center justify-center text-xl font-bold text-slate-200">
                                 🥈
                               </div>
-                              <span className="text-[10px] font-black tracking-widest text-slate-300 uppercase block">2nd Place Winner</span>
+                              <span className="text-[10px] font-black tracking-widest text-slate-300 uppercase block">{t('bt.2nd.place.winner')}</span>
                               <h4 className="text-base font-black text-white truncate">{second.name}</h4>
                               <div className="px-3 py-1 rounded-xl bg-slate-800/80 border border-slate-600 text-slate-200 font-mono font-bold text-xs inline-block">
                                 Score: {second.score}
@@ -4735,7 +4730,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                               <div className="w-12 h-12 mx-auto rounded-full bg-amber-800/20 border-2 border-amber-600 flex items-center justify-center text-xl font-bold text-amber-400">
                                 🥉
                               </div>
-                              <span className="text-[10px] font-black tracking-widest text-amber-400 uppercase block">3rd Place Winner</span>
+                              <span className="text-[10px] font-black tracking-widest text-amber-400 uppercase block">{t('bt.3rd.place.winner')}</span>
                               <h4 className="text-base font-black text-white truncate">{third.name}</h4>
                               <div className="px-3 py-1 rounded-xl bg-amber-950/80 border border-amber-800 text-amber-300 font-mono font-bold text-xs inline-block">
                                 Score: {third.score}
@@ -4782,7 +4777,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                         <div className="p-3 rounded-xl bg-purple-950/40 border border-purple-500/20 text-xs text-purple-200 space-y-1">
                           <div className="flex items-center justify-between">
                             <span className="text-[10px] font-black uppercase text-purple-400">{st.status || 'ONLINE 🟢'}</span>
-                            <span className="text-[9px] text-cyan-400 font-bold underline">Inspect Paper 🔍</span>
+                            <span className="text-[9px] text-cyan-400 font-bold underline">{t('bt.inspect.paper')}</span>
                           </div>
                           <p className="font-mono text-[11px] text-gray-300 truncate">
                             {st.answers && st.answers.length > 0 ? `Latest: Q${st.answers[st.answers.length - 1].qId} -> ${st.answers[st.answers.length - 1].text}` : 'Awaiting student responses...'}
@@ -4837,7 +4832,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
             <div className="p-8 rounded-3xl bg-zinc-950 border border-emerald-500/30 space-y-6 shadow-2xl">
               <div className="border-b border-white/10 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <span className="text-xs font-black text-emerald-400 uppercase tracking-widest">OFFICIAL BOARD QUESTION PAPER FORMAT</span>
+                  <span className="text-xs font-black text-emerald-400 uppercase tracking-widest">{t('bt.official.board.question.paper.format')}</span>
                   <h3 className="text-2xl font-black text-white">{generatedExamPaper.examTitle}</h3>
                   <p className="text-xs text-gray-400">Subject: {generatedExamPaper.subject} | Total Marks: {generatedExamPaper.totalMarks} | Time: {generatedExamPaper.durationMinutes} Mins</p>
                 </div>
@@ -4860,30 +4855,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                       setActiveExamLobby({
                         examCode,
                         durationMinutes: generatedExamPaper.durationMinutes,
-                        students: [
-                          {
-                            name: 'Aarav Sharma', id: 'STU-10492', status: 'ONLINE 🟢', progress: '80%', score: '16/20',
-                            answers: [
-                              { qId: 1, type: 'MCQ', text: 'Option B (Discriminant = 4)', isCorrect: true, score: 1 },
-                              { qId: 2, type: 'SAQ', text: 'Roots x = (-b ± √(b²-4ac))/2a => x = -2, 3', isCorrect: true, score: 3 },
-                              { qId: 3, type: 'HOTS', text: 'Let speed be x km/h. Equation: 360/x - 360/(x+5) = 1. Solving x = 40 km/h', isCorrect: true, score: 5 }
-                            ]
-                          },
-                          {
-                            name: 'Priya Patel', id: 'STU-10493', status: 'ONLINE 🟢', progress: '60%', score: '12/20',
-                            answers: [
-                              { qId: 1, type: 'MCQ', text: 'Option A (Incorrect sign applied)', isCorrect: false, score: 0 },
-                              { qId: 2, type: 'SAQ', text: 'Roots x = 1, 4 (Minor factor oversight)', isCorrect: false, score: 2 }
-                            ]
-                          },
-                          {
-                            name: 'Rohan Verma', id: 'STU-10494', status: 'SUBMITTED ✅', progress: '100%', score: '19/20',
-                            answers: [
-                              { qId: 1, type: 'MCQ', text: 'Option B (Correct)', isCorrect: true, score: 1 },
-                              { qId: 2, type: 'SAQ', text: 'Perfect step-by-step factorization', isCorrect: true, score: 3 }
-                            ]
-                          }
-                        ]
+                        students: []
                       });
                       showToast(`🚀 Live Online Exam Hall ${examCode} Opened! Invites broadcasted to all students of ${selectedClass}.`, 'success');
                     }}
@@ -5075,10 +5047,10 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                     <div className="p-6 rounded-2xl bg-gradient-to-r from-emerald-950 via-zinc-950 to-indigo-950 border border-emerald-500/40 text-left space-y-3 animate-in fade-in">
                       <h4 className="text-sm font-black text-emerald-400 uppercase tracking-widest">🏆 PRACTICE EXAM AUTO SCORECARD SUMMARY</h4>
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs font-mono">
-                        <div><span className="text-gray-400">Questions Attempted:</span> <strong className="text-white">{practiceScorecard.totalAttempted} / {practiceScorecard.totalQuestions}</strong></div>
-                        <div><span className="text-gray-400">Total Score:</span> <strong className="text-emerald-300">{practiceScorecard.score}</strong></div>
-                        <div><span className="text-gray-400">Accuracy Rate:</span> <strong className="text-purple-300">{practiceScorecard.accuracy}</strong></div>
-                        <div><span className="text-gray-400">Status:</span> <strong className="text-emerald-400">PASSED EXCELLENT ✅</strong></div>
+                        <div><span className="text-gray-400">{t('bt.questions.attempted')}</span> <strong className="text-white">{practiceScorecard.totalAttempted} / {practiceScorecard.totalQuestions}</strong></div>
+                        <div><span className="text-gray-400">{t('bt.total.score')}</span> <strong className="text-emerald-300">{practiceScorecard.score}</strong></div>
+                        <div><span className="text-gray-400">{t('bt.accuracy.rate')}</span> <strong className="text-purple-300">{practiceScorecard.accuracy}</strong></div>
+                        <div><span className="text-gray-400">Status:</span> <strong className="text-emerald-400">{t('bt.passed.excellent')}</strong></div>
                       </div>
                     </div>
                   )}
@@ -5099,14 +5071,34 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                       </span>
                       <button
                         onClick={() => {
+                          // the result sheet is computed from the students who are really in the room
+                          const scored = (activeExamLobby.students || [])
+                            .map((s: any) => {
+                              const parts = String(s.score || '').split('/');
+                              const got = Number(parts[0]);
+                              const max = Number(parts[1]);
+                              return Number.isFinite(got) && Number.isFinite(max) && max > 0 ? { s, got, max } : null;
+                            })
+                            .filter(Boolean) as Array<{ s: any; got: number; max: number }>;
+
+                          if (scored.length === 0) {
+                            showToast('No student has submitted an answer yet, so there is no result to publish.', 'info');
+                            return;
+                          }
+
+                          const max = scored[0].max;
+                          const best = scored.reduce((a, b) => (b.got > a.got ? b : a));
+                          const avg = scored.reduce((sum, r) => sum + r.got, 0) / scored.length;
+                          const passPct = Math.round((scored.filter(r => r.got / r.max >= 0.4).length / scored.length) * 100);
+
                           setExamResultSheet({
                             classId: selectedClass,
                             examTitle: generatedExamPaper.examTitle,
-                            topScorer: 'Rohan Verma (19/20)',
-                            averageScore: '15.6 / 20',
-                            passPercentage: '100%'
+                            topScorer: `${best.s.name} (${best.got}/${best.max})`,
+                            averageScore: `${avg.toFixed(1)} / ${max}`,
+                            passPercentage: `${passPct}%`
                           });
-                          showToast('📊 Exam Completed! Result sheet & report cards published.', 'success');
+                          showToast('📊 Exam completed. The result sheet is published.', 'success');
                         }}
                         className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow"
                       >
@@ -5133,7 +5125,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
 
                           {/* Live Submitted Answer Snippet */}
                           <div className="p-3 rounded-xl bg-purple-950/30 border border-purple-500/20 text-xs text-purple-200 space-y-1">
-                            <span className="text-[10px] font-black uppercase text-purple-400">Live Drafted Answer Feed</span>
+                            <span className="text-[10px] font-black uppercase text-purple-400">{t('bt.live.drafted.answer.feed')}</span>
                             <p className="font-mono text-[11px] text-gray-300 truncate">{st.answers[st.answers.length - 1]?.text || 'Writing Q3...'}</p>
                           </div>
 
@@ -5155,9 +5147,9 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                       <h4 className="text-sm font-black text-emerald-400 uppercase tracking-widest">🏆 CLASS OFFICIAL EXAM RESULT SHEET PUBLISHED</h4>
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs font-mono">
                         <div><span className="text-gray-400">Class:</span> <strong className="text-white">{examResultSheet.classId}</strong></div>
-                        <div><span className="text-gray-400">Top Scorer:</span> <strong className="text-emerald-300">{examResultSheet.topScorer}</strong></div>
-                        <div><span className="text-gray-400">Class Avg:</span> <strong className="text-purple-300">{examResultSheet.averageScore}</strong></div>
-                        <div><span className="text-gray-400">Pass Rate:</span> <strong className="text-emerald-400">{examResultSheet.passPercentage}</strong></div>
+                        <div><span className="text-gray-400">{t('bt.top.scorer')}</span> <strong className="text-emerald-300">{examResultSheet.topScorer}</strong></div>
+                        <div><span className="text-gray-400">{t('bt.class.avg')}</span> <strong className="text-purple-300">{examResultSheet.averageScore}</strong></div>
+                        <div><span className="text-gray-400">{t('bt.pass.rate')}</span> <strong className="text-emerald-400">{examResultSheet.passPercentage}</strong></div>
                       </div>
                     </div>
                   )}
@@ -5212,8 +5204,8 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-left mb-2">
               <div className="p-4 rounded-2xl bg-black/60 border border-white/10 flex flex-col justify-between">
                 <div>
-                  <span className="text-[10px] font-black uppercase tracking-wider text-rose-400">JOIN EXISTING QUIZ ROOM</span>
-                  <p className="text-[11px] text-gray-400 mt-1 leading-tight">Track student progress inside live room code:</p>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-rose-400">{t('tw.join.existing.quiz.room')}</span>
+                  <p className="text-[11px] text-gray-400 mt-1 leading-tight">{t('bt.track.student.progress.inside.live.room.code')}</p>
                 </div>
                 <div className="flex flex-col gap-2 mt-3">
                   <input
@@ -5267,17 +5259,17 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               </div>
 
               <div className="p-4 rounded-2xl bg-black/60 border border-white/10 text-center flex flex-col justify-center">
-                <span className="text-[10px] font-black uppercase text-gray-400 block mb-1">TOURNAMENTS HOSTED</span>
-                <div className="text-3xl font-black text-white">12</div>
+                <span className="text-[10px] font-black uppercase text-gray-400 block mb-1">{t('tw.tournaments.hosted')}</span>
+                <div className="text-3xl font-black text-white">{battleCounts.hosted ?? '—'}</div>
               </div>
 
               <div className="p-4 rounded-2xl bg-black/60 border border-white/10 text-center flex flex-col justify-center">
-                <span className="text-[10px] font-black uppercase text-gray-400 block mb-1">COMPLETED BATTLES</span>
-                <div className="text-3xl font-black text-white">10</div>
+                <span className="text-[10px] font-black uppercase text-gray-400 block mb-1">{t('tw.completed.battles')}</span>
+                <div className="text-3xl font-black text-white">{battleCounts.completed ?? '—'}</div>
               </div>
 
               <div className="p-4 rounded-2xl bg-black/60 border border-white/10 text-center flex flex-col justify-center">
-                <span className="text-[10px] font-black uppercase text-rose-400 block mb-1">RUNNING BATTLES</span>
+                <span className="text-[10px] font-black uppercase text-rose-400 block mb-1">{t('tw.running.battles')}</span>
                 <div className="text-3xl font-black text-rose-400">{activeQuizLobby ? 1 : 0}</div>
               </div>
             </div>
@@ -5323,7 +5315,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
 
             {/* 2. ROOM TYPE SELECTION */}
             <div className="text-left space-y-2">
-              <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">ROOM TYPE</div>
+              <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">{t('tw.room.type')}</div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <button
                   type="button"
@@ -5334,7 +5326,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                       : 'border-slate-800 bg-[#090b14]/70 hover:border-slate-700'
                   }`}
                 >
-                  <div className="font-black text-xs text-white">⚔️ Open Arena</div>
+                  <div className="font-black text-xs text-white">⚔️ {t('tw.open.arena')}</div>
                   <div className="text-[10px] text-slate-400 mt-1">Anyone can join. Each student gets their own board-specific questions.</div>
                 </button>
 
@@ -5360,7 +5352,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                       : 'border-slate-800 bg-[#090b14]/70 hover:border-slate-700'
                   }`}
                 >
-                  <div className="font-black text-xs text-white">📚 Classroom Quiz (Teacher)</div>
+                  <div className="font-black text-xs text-white">📚 {t('tw.classroom.quiz.teacher')}</div>
                   <div className="text-[10px] text-slate-400 mt-1">Invited students only. Everyone gets identical questions matching teacher's board.</div>
                 </button>
               </div>
@@ -5370,7 +5362,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-left">
               <div>
                 <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5 flex items-center justify-between">
-                  <span>EXAM BOARD</span><span className="text-rose-400 font-bold">*</span>
+                  <span>{t('tw.exam.board')}</span><span className="text-rose-400 font-bold">*</span>
                 </div>
                 <select
                   value={arenaBoard}
@@ -5385,7 +5377,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               </div>
 
               <div>
-                <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">CLASS / STANDARD</div>
+                <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">{t('tw.class.standard')}</div>
                 <select
                   value={arenaStandard}
                   onChange={(e) => {
@@ -5402,7 +5394,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               </div>
 
               <div>
-                <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">SUBJECT / COURSE</div>
+                <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">{t('tw.subject.course')}</div>
                 <select
                   value={quizSubject}
                   onChange={(e) => setQuizSubject(e.target.value)}
@@ -5438,7 +5430,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
             {/* 4. TOPIC / CHAPTER FOCUS INPUT WITH AI NORMALIZER & SUGGESTIONS */}
             <div className="text-left">
               <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5 flex items-center justify-between">
-                <span>TOPIC / CHAPTER FOCUS</span><span className="text-rose-400 font-bold">* REQUIRED</span>
+                <span>{t('tw.topic.chapter.focus')}</span><span className="text-rose-400 font-bold">* REQUIRED</span>
               </div>
               <div className="relative">
                 <input
@@ -5483,7 +5475,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
 
             {/* 5. DIFFICULTY SELECTOR */}
             <div className="text-left space-y-1.5">
-              <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">DIFFICULTY</div>
+              <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">{t('tw.difficulty')}</div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {['Easy', 'Medium', 'Hard', 'Mix All'].map((d) => (
                   <button
@@ -5504,7 +5496,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
 
             {/* 6. QUIZ LANGUAGE */}
             <div className="text-left space-y-1.5">
-              <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">QUIZ LANGUAGE</div>
+              <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">{t('tw.quiz.language')}</div>
               <select
                 value={quizLanguage}
                 onChange={(e) => setQuizLanguage(e.target.value)}
@@ -5519,7 +5511,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
             {/* 7. TOTAL MATCH ROUNDS / QUESTIONS RANGE SLIDER (5 to 100 Qs) */}
             <div className="text-left bg-[#080a13] border border-slate-850 rounded-2xl p-4 space-y-2">
               <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 flex justify-between">
-                <span>TOTAL MATCH ROUNDS / QUESTIONS</span>
+                <span>{t('bt.total.match.rounds.questions')}</span>
                 <span className="text-indigo-400 font-bold font-mono">{quizQuestions} QUESTIONS</span>
               </div>
               <input
@@ -5542,7 +5534,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
 
             {/* 8. BATTLE STYLE SELECTOR */}
             <div className="text-left space-y-2">
-              <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">BATTLE STYLE</div>
+              <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">{t('tw.battle.style')}</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
                   type="button"
@@ -5555,7 +5547,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                 >
                   {arenaScope === 'FULL_SUBJECT' && <div className="absolute top-2 right-2 w-2 h-2 rounded-full bg-amber-400 animate-pulse" />}
                   <div className="text-2xl mb-1">⚡</div>
-                  <div className="font-black text-sm text-white">Speed Race</div>
+                  <div className="font-black text-sm text-white">{t('tw.speed.race')}</div>
                   <div className="text-[10px] text-slate-400 mt-1">Both answer at once — first correct answer wins the round instantly!</div>
                   <div className="text-[9px] font-mono text-amber-400 mt-2 font-bold uppercase">⏱️ 15S SHARED TIMER</div>
                 </button>
@@ -5571,7 +5563,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                 >
                   {arenaScope === 'TOPIC' && <div className="absolute top-2 right-2 w-2 h-2 rounded-full bg-indigo-400 animate-pulse" />}
                   <div className="text-2xl mb-1">⚔️</div>
-                  <div className="font-black text-sm text-white">Alternating Turn</div>
+                  <div className="font-black text-sm text-white">{t('tw.alternating.turn')}</div>
                   <div className="text-[10px] text-slate-400 mt-1">One player attacks, then the other defends — strategic chess-style duels!</div>
                   <div className="text-[9px] font-mono text-indigo-400 mt-2 font-bold uppercase">⏱️ 15S ATTACK / 10S DEFENSE</div>
                 </button>
@@ -5600,12 +5592,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                   language: quizLanguage,
                   difficulty: quizDifficulty,
                   status: 'WAITING',
-                  students: [
-                    { name: 'Aarav Sharma', id: 'STU-10492', status: 'ONLINE 🟢', progress: '80%', score: `16/${quizQuestions}`, answers: [{ qId: 1, type: 'MCQ', text: 'Option A (Correct)', isCorrect: true, score: 2 }] },
-                    { name: 'Priya Patel', id: 'STU-10493', status: 'ONLINE 🟢', progress: '65%', score: `13/${quizQuestions}`, answers: [{ qId: 1, type: 'MCQ', text: 'Option A (Correct)', isCorrect: true, score: 2 }] },
-                    { name: 'Rohan Verma', id: 'STU-10494', status: 'ONLINE 🟢', progress: '90%', score: `18/${quizQuestions}`, answers: [{ qId: 1, type: 'HOTS', text: 'Correct formula answer', isCorrect: true, score: 5 }] },
-                    { name: 'tst 1', id: 'STU-99001', status: 'ONLINE 🟢', progress: '100%', score: `19/${quizQuestions}`, answers: [{ qId: 1, type: 'MCQ', text: 'Option A (Correct)', isCorrect: true, score: 2 }] }
-                  ]
+                  students: []
                 };
                 setActiveQuizLobby(roomData);
                 try {
@@ -5743,7 +5730,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                       <h2 className="text-2xl md:text-3xl font-black text-white tracking-wide">
                         🎉 Live Quiz Battle Completed & Champions Declared!
                       </h2>
-                      <p className="text-xs text-gray-300">Host Teacher Dashboard Quiz Leaderboard & Performance Standings</p>
+                      <p className="text-xs text-gray-300">{t('bt.host.teacher.dashboard.quiz.leaderboard.performance.standings')}</p>
                     </div>
 
                     {/* TOP 3 PODIUM DISPLAY */}
@@ -5766,7 +5753,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                               <div className="w-12 h-12 mx-auto rounded-full bg-slate-500/20 border-2 border-slate-300 flex items-center justify-center text-xl font-bold text-slate-200">
                                 🥈
                               </div>
-                              <span className="text-[10px] font-black tracking-widest text-slate-300 uppercase block">2nd Place Runner-up</span>
+                              <span className="text-[10px] font-black tracking-widest text-slate-300 uppercase block">{t('bt.2nd.place.runner.up')}</span>
                               <h4 className="text-base font-black text-white truncate">{second.name || second.studentName}</h4>
                               <div className="px-3 py-1 rounded-xl bg-slate-800/80 border border-slate-600 text-slate-200 font-mono font-bold text-xs inline-block">
                                 Score: {second.score || `${second.points} PTS`}
@@ -5797,7 +5784,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                               <div className="w-12 h-12 mx-auto rounded-full bg-amber-800/20 border-2 border-amber-600 flex items-center justify-center text-xl font-bold text-amber-400">
                                 🥉
                               </div>
-                              <span className="text-[10px] font-black tracking-widest text-amber-400 uppercase block">3rd Place Winner</span>
+                              <span className="text-[10px] font-black tracking-widest text-amber-400 uppercase block">{t('bt.3rd.place.winner')}</span>
                               <h4 className="text-base font-black text-white truncate">{third.name || third.studentName}</h4>
                               <div className="px-3 py-1 rounded-xl bg-amber-950/80 border border-amber-800 text-amber-300 font-mono font-bold text-xs inline-block">
                                 Score: {third.score || `${third.points} PTS`}
@@ -5844,7 +5831,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                         <div className="p-3 rounded-xl bg-purple-950/40 border border-purple-500/20 text-xs text-purple-200 space-y-1">
                           <div className="flex items-center justify-between">
                             <span className="text-[10px] font-black uppercase text-rose-400">{st.status || 'ONLINE 🟢'}</span>
-                            <span className="text-[9px] text-rose-300 font-bold underline">Inspect Quiz 🔍</span>
+                            <span className="text-[9px] text-rose-300 font-bold underline">{t('bt.inspect.quiz')}</span>
                           </div>
                           <p className="font-mono text-[11px] text-gray-300 truncate">
                             {st.answers && st.answers.length > 0 ? `Latest: Q${st.answers[st.answers.length - 1].qId} -> ${st.answers[st.answers.length - 1].text}` : 'Awaiting quiz responses...'}
@@ -5925,7 +5912,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
             {savedRoadmapsList.length === 0 ? (
               <div className="p-8 text-center rounded-2xl bg-black/40 border border-dashed border-purple-500/30 space-y-2">
                 <div className="text-3xl">🗺️</div>
-                <h4 className="font-bold text-sm text-white">No Saved Roadmaps Yet</h4>
+                <h4 className="font-bold text-sm text-white">{t('tw.no.saved.roadmaps.yet')}</h4>
                 <p className="text-xs text-gray-400 max-w-md mx-auto">
                   You have deleted all course roadmaps. Click below to assemble a new official board curriculum roadmap with AI.
                 </p>
@@ -6221,7 +6208,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               {/* Cascading Selectors: Board, Standard, Subject */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">BOARD</label>
+                  <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">{t('tw.board')}</label>
                   <select
                     value={hwBoard}
                     onChange={(e) => setHwBoard(e.target.value)}
@@ -6298,7 +6285,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                 return (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">OFFICIAL TEXTBOOK CHAPTER</label>
+                      <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">{t('tw.official.textbook.chapter')}</label>
                       <select
                         value={hwChapter}
                         onChange={(e) => {
@@ -6318,7 +6305,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                     </div>
 
                     <div>
-                      <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">OFFICIAL SUB-TOPIC</label>
+                      <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">{t('tw.official.sub.topic')}</label>
                       <select
                         value={hwTopic}
                         onChange={(e) => setHwTopic(e.target.value)}
@@ -6376,7 +6363,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
 
               {/* 22 Scheduled Indian Languages Selection */}
               <div>
-                <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">HOMEWORK MEDIUM / LANGUAGE*</label>
+                <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">{t('bt.homework.medium.language')}</label>
                 <select
                   value={hwLanguage}
                   onChange={(e) => setHwLanguage(e.target.value)}
@@ -6390,7 +6377,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
 
               {/* Homework Title */}
               <div>
-                <label className="text-xs font-bold text-gray-300 block mb-1">Homework Title*</label>
+                <label className="text-xs font-bold text-gray-300 block mb-1">{t('tw.homework.title')}</label>
                 <input
                   type="text"
                   required
@@ -6456,7 +6443,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               {/* Model Rubric Text */}
               <div>
                 <label className="text-[10px] font-black uppercase text-purple-400 block mb-1">
-                  OFFICIAL MODEL ANSWER KEY & GRADING RUBRIC <span className="text-gray-500 font-normal">[Auto-Graded by Vision AI]</span>
+                  OFFICIAL MODEL ANSWER KEY & GRADING RUBRIC <span className="text-gray-500 font-normal">[{t('tw.auto.graded.by.vision.ai')}]</span>
                 </label>
                 <input
                   type="text"
@@ -6494,7 +6481,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
             
             <div className="flex items-center justify-between border-b border-white/10 pb-4">
               <div>
-                <span className="text-[10px] font-black uppercase text-purple-400 tracking-wider">OFFICIAL VISION AI SUBMISSION REVIEW</span>
+                <span className="text-[10px] font-black uppercase text-purple-400 tracking-wider">{t('bt.official.vision.ai.submission.review')}</span>
                 <h3 className="text-xl font-black text-white flex items-center gap-2 mt-0.5">
                   <CheckCircle size={20} className="text-emerald-400" /> Student: {selectedSubmissionForGrade.studentName} ({selectedSubmissionForGrade.studentId || 'STU-10492'})
                 </h3>
@@ -6512,7 +6499,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Student Upload Preview */}
               <div className="space-y-2">
-                <label className="text-[10px] font-black uppercase text-gray-400 block">HANDWRITTEN NOTEBOOK SCAN / PDF</label>
+                <label className="text-[10px] font-black uppercase text-gray-400 block">{t('tw.handwritten.notebook.scan.pdf')}</label>
                 <div className="h-64 rounded-2xl overflow-hidden border border-white/10 bg-black relative group">
                   <img src={selectedSubmissionForGrade.imageUrl} alt="Student Work" className="w-full h-full object-contain" />
                   <a
@@ -6529,7 +6516,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               {/* Vision AI Grading Results */}
               <div className="space-y-3 p-4 rounded-2xl bg-purple-950/20 border border-purple-500/20 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-purple-300">Vision AI Score:</span>
+                  <span className="font-bold text-purple-300">{t('tw.vision.ai.score')}</span>
                   <span className="font-mono font-black text-emerald-400 text-sm">
                     {selectedSubmissionForGrade.scoreObtained}/{selectedSubmissionForGrade.maxScore || 100} ({selectedSubmissionForGrade.percentageGrade || '95'}%)
                   </span>
@@ -6555,7 +6542,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
             <div className="space-y-4 pt-2 border-t border-white/10">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">OVERRIDE SCORE (OUT OF 100)</label>
+                  <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">{t('bt.override.score.out.of.100')}</label>
                   <input
                     type="number"
                     value={editScore}
@@ -6565,7 +6552,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">ATTACH TEACHER MEDIA (PHOTO / PDF / VIDEO URL)</label>
+                  <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">{t('bt.attach.teacher.media.photo.pdf.video.url')}</label>
                   <input
                     type="url"
                     placeholder="https://example.com/teacher_solution.pdf"
@@ -6577,7 +6564,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               </div>
 
               <div>
-                <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">TEACHER REMARKS & FEEDBACK TO STUDENT</label>
+                <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">{t('tw.teacher.remarks.feedback.to.student')}</label>
                 <textarea
                   rows={3}
                   placeholder="Excellent problem-solving effort! Make sure to write unit labels explicitly in final answers."
@@ -6632,7 +6619,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
             <h3 className="text-xl font-black text-white flex items-center gap-2">
               <Plus size={20} className="text-purple-400" /> Add New Classes & Subjects
             </h3>
-            <p className="text-xs text-gray-400">Select Standard, Sections (A-Z), Stream, and Subjects dynamically:</p>
+            <p className="text-xs text-gray-400">{t('bt.select.standard.sections.a.z.stream.and.subjects.dynamically')}</p>
             
             <form onSubmit={(e) => {
               e.preventDefault();
@@ -6675,7 +6662,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               
               {/* 1. STANDARD / GRADE DROPDOWN */}
               <div>
-                <label className="text-xs font-bold text-gray-300 block mb-1">1. Standard / Grade*</label>
+                <label className="text-xs font-bold text-gray-300 block mb-1">{t('bt.1.standard.grade')}</label>
                 <select
                   value={newStandard}
                   onChange={(e) => {
@@ -6695,7 +6682,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               {/* 2. STREAM SELECTOR (Only for Class 11 & Class 12) */}
               {(newStandard === 'Class 11' || newStandard === 'Class 12') && (
                 <div>
-                  <label className="text-xs font-bold text-purple-400 block mb-1">2. Senior Secondary Stream*</label>
+                  <label className="text-xs font-bold text-purple-400 block mb-1">{t('bt.2.senior.secondary.stream')}</label>
                   <div className="grid grid-cols-2 gap-2">
                     {[
                       { id: 'PCM', label: '🧪 Science (PCM)' },
@@ -6811,7 +6798,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
             {/* Header & Mode Switcher */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/10">
               <div>
-                <span className="text-[10px] font-black uppercase tracking-widest text-purple-400">STUDENT NOTEBOOK EVALUATION & ACTION MANAGER</span>
+                <span className="text-[10px] font-black uppercase tracking-widest text-purple-400">{t('bt.student.notebook.evaluation.action.manager')}</span>
                 <h3 className="text-xl font-black text-white flex items-center gap-2">
                   {selectedSubmissionForGrade.studentName}
                   <span className="text-xs font-mono text-indigo-400 font-normal">({selectedSubmissionForGrade.studentId})</span>
@@ -6865,7 +6852,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                 {/* Score & Status Inputs */}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-xs font-bold text-gray-300 block mb-1">Marks / Score (Out of 10)*</label>
+                    <label className="text-xs font-bold text-gray-300 block mb-1">{t('bt.marks.score.out.of.10')}</label>
                     <input
                       type="number"
                       step="0.5"
@@ -6879,7 +6866,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                   </div>
 
                   <div>
-                    <label className="text-xs font-bold text-gray-300 block mb-1">Evaluation Status*</label>
+                    <label className="text-xs font-bold text-gray-300 block mb-1">{t('bt.evaluation.status')}</label>
                     <select
                       value={editStatus}
                       onChange={(e) => setEditStatus(e.target.value)}
@@ -6985,7 +6972,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
           <div className="flex items-center justify-between p-4 bg-zinc-950 rounded-2xl border border-white/10 mb-4">
             <div className="flex items-center gap-2">
               <FileText size={20} className="text-purple-400" />
-              <span className="text-sm font-bold text-white">Document & Student Notebook Solution Viewer</span>
+              <span className="text-sm font-bold text-white">{t('bt.document.student.notebook.solution.viewer')}</span>
             </div>
             <div className="flex items-center gap-3">
               <a
@@ -7028,12 +7015,12 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
           <div className="bg-[#0B0915] border border-emerald-500/40 rounded-3xl p-6 md:p-8 max-w-md w-full space-y-4 shadow-2xl animate-in zoom-in-95 my-auto">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div>
-                <span className="text-[10px] font-black uppercase text-emerald-400 tracking-wider">TEACHER TOPIC REMARK & AI PACING</span>
+                <span className="text-[10px] font-black uppercase text-emerald-400 tracking-wider">{t('bt.teacher.topic.remark.ai.pacing')}</span>
                 <h3 className="text-lg font-black text-white flex items-center gap-2">
                   ✍️ Topic Remark: Period {selectedPeriodForRemark.periodNumber} ({selectedPeriodForRemark.subject})
                 </h3>
               </div>
-              <button onClick={() => setSelectedPeriodForRemark(null)} className="text-xs text-gray-400 hover:text-white">Close ✕</button>
+              <button onClick={() => setSelectedPeriodForRemark(null)} className="text-xs text-gray-400 hover:text-white">{t('tw.close')}</button>
             </div>
 
             <form
@@ -7055,7 +7042,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               className="space-y-4 text-xs"
             >
               <div>
-                <label className="text-gray-300 font-bold block mb-1">Topic Progress Status*</label>
+                <label className="text-gray-300 font-bold block mb-1">{t('tw.topic.progress.status')}</label>
                 <div className="grid grid-cols-3 gap-2">
                   {[
                     { id: 'COMPLETED', label: '✅ Completed', color: 'bg-emerald-600 border-emerald-400 text-white' },
@@ -7077,7 +7064,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               </div>
 
               <div>
-                <label className="text-gray-300 font-bold block mb-1">Topic Details & Teacher Remark Note*</label>
+                <label className="text-gray-300 font-bold block mb-1">{t('tw.topic.details.teacher.remark.note')}</label>
                 <textarea
                   required
                   rows={3}
@@ -7121,12 +7108,12 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
           <div className="bg-[#0B0915] border border-amber-500/40 rounded-3xl p-6 md:p-8 max-w-lg w-full space-y-4 shadow-2xl animate-in zoom-in-95 my-auto max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div>
-                <span className="text-[10px] font-black uppercase text-amber-400 tracking-wider">AUTONOMOUS ABSENTEE PROXY ASSIGNMENT</span>
+                <span className="text-[10px] font-black uppercase text-amber-400 tracking-wider">{t('bt.autonomous.absentee.proxy.assignment')}</span>
                 <h3 className="text-lg font-black text-white flex items-center gap-2">
                   🤖 Assign Teacher Proxy with Absence Reason
                 </h3>
               </div>
-              <button onClick={() => setShowProxyAssignModal(false)} className="text-xs text-gray-400 hover:text-white">Close ✕</button>
+              <button onClick={() => setShowProxyAssignModal(false)} className="text-xs text-gray-400 hover:text-white">{t('tw.close')}</button>
             </div>
 
             <form
@@ -7153,7 +7140,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
             >
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-gray-300 font-bold block mb-1">1. Absent Teacher Name*</label>
+                  <label className="text-gray-300 font-bold block mb-1">{t('bt.1.absent.teacher.name')}</label>
                   <input
                     type="text"
                     required
@@ -7163,7 +7150,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                   />
                 </div>
                 <div>
-                  <label className="text-gray-300 font-bold block mb-1">2. Assigned Substitute Teacher*</label>
+                  <label className="text-gray-300 font-bold block mb-1">{t('bt.2.assigned.substitute.teacher')}</label>
                   <input
                     type="text"
                     required
@@ -7190,7 +7177,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               </div>
 
               <div>
-                <label className="text-gray-300 font-bold block mb-1">4. Detailed Reason Explanation Note*</label>
+                <label className="text-gray-300 font-bold block mb-1">4. {t('tw.detailed.reason.explanation.note')}</label>
                 <textarea
                   required
                   rows={2}
@@ -7203,7 +7190,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="text-gray-300 font-bold block mb-1">Class*</label>
+                  <label className="text-gray-300 font-bold block mb-1">{t('bt.class')}</label>
                   <input
                     type="text"
                     value={newProxyClass}
@@ -7212,7 +7199,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                   />
                 </div>
                 <div>
-                  <label className="text-gray-300 font-bold block mb-1">Period #*</label>
+                  <label className="text-gray-300 font-bold block mb-1">{t('bt.period')}</label>
                   <input
                     type="number"
                     min="1"
@@ -7234,7 +7221,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               </div>
 
               <div>
-                <label className="text-gray-300 font-bold block mb-1">5. Proxy Class Activity / Quiz Attached*</label>
+                <label className="text-gray-300 font-bold block mb-1">{t('bt.5.proxy.class.activity.quiz.attached')}</label>
                 <input
                   type="text"
                   value={newProxyActivity}
@@ -7272,7 +7259,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               <h3 className="text-lg font-black text-white flex items-center gap-2">
                 <Bell size={18} className="text-purple-400" /> Broadcast AI Push Notice
               </h3>
-              <button onClick={() => setShowBroadcastNoticeModal(false)} className="text-xs text-gray-400 hover:text-white">Close ✕</button>
+              <button onClick={() => setShowBroadcastNoticeModal(false)} className="text-xs text-gray-400 hover:text-white">{t('tw.close')}</button>
             </div>
 
             <form
@@ -7296,7 +7283,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               className="space-y-4 text-xs"
             >
               <div>
-                <label className="text-gray-300 font-bold block mb-1">Target Recipient Audience*</label>
+                <label className="text-gray-300 font-bold block mb-1">{t('bt.target.recipient.audience')}</label>
                 <select
                   value={newNoticeRole}
                   onChange={(e) => setNewNoticeRole(e.target.value)}
@@ -7310,7 +7297,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               </div>
 
               <div>
-                <label className="text-gray-300 font-bold block mb-1">Notice Title*</label>
+                <label className="text-gray-300 font-bold block mb-1">{t('tw.notice.title')}</label>
                 <input
                   type="text"
                   required
@@ -7322,7 +7309,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               </div>
 
               <div>
-                <label className="text-gray-300 font-bold block mb-1">Notice Content Message*</label>
+                <label className="text-gray-300 font-bold block mb-1">{t('tw.notice.content.message')}</label>
                 <textarea
                   required
                   rows={3}
@@ -7361,7 +7348,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               <h3 className="text-lg font-black text-white flex items-center gap-2">
                 <Calendar size={18} className="text-indigo-400" /> Add Academic Calendar Event
               </h3>
-              <button onClick={() => setShowAddEventModal(false)} className="text-xs text-gray-400 hover:text-white">Close ✕</button>
+              <button onClick={() => setShowAddEventModal(false)} className="text-xs text-gray-400 hover:text-white">{t('tw.close')}</button>
             </div>
 
             <form
@@ -7384,7 +7371,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               className="space-y-4 text-xs"
             >
               <div>
-                <label className="text-gray-300 font-bold block mb-1">Event Category*</label>
+                <label className="text-gray-300 font-bold block mb-1">{t('tw.event.category')}</label>
                 <select
                   value={newEventCategory}
                   onChange={(e) => setNewEventCategory(e.target.value)}
@@ -7400,7 +7387,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-gray-300 font-bold block mb-1">Event Date*</label>
+                  <label className="text-gray-300 font-bold block mb-1">{t('tw.event.date')}</label>
                   <input
                     type="date"
                     required
@@ -7410,7 +7397,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                   />
                 </div>
                 <div>
-                  <label className="text-gray-300 font-bold block mb-1">Target Scope*</label>
+                  <label className="text-gray-300 font-bold block mb-1">{t('tw.target.scope')}</label>
                   <input
                     type="text"
                     value={newEventScope}
@@ -7422,7 +7409,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               </div>
 
               <div>
-                <label className="text-gray-300 font-bold block mb-1">Event Title*</label>
+                <label className="text-gray-300 font-bold block mb-1">{t('tw.event.title')}</label>
                 <input
                   type="text"
                   required
@@ -7434,7 +7421,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               </div>
 
               <div>
-                <label className="text-gray-300 font-bold block mb-1">Routine Impact*</label>
+                <label className="text-gray-300 font-bold block mb-1">{t('tw.routine.impact')}</label>
                 <input
                   type="text"
                   value={newEventImpact}
@@ -7470,14 +7457,14 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
           <div className="bg-[#0B0915] border border-indigo-500/40 rounded-3xl p-6 md:p-8 max-w-lg w-full space-y-4 shadow-2xl animate-in zoom-in-95 my-auto">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div>
-                <span className="text-[10px] font-black uppercase text-indigo-400 tracking-wider">ACADEMIC DAY SCHEDULE INSPECTOR</span>
+                <span className="text-[10px] font-black uppercase text-indigo-400 tracking-wider">{t('bt.academic.day.schedule.inspector')}</span>
                 <h3 className="text-lg font-black text-white">🗓️ Day Schedule: {selectedDateDetail.dateStr}</h3>
               </div>
-              <button onClick={() => setSelectedDateDetail(null)} className="text-xs text-gray-400 hover:text-white">Close ✕</button>
+              <button onClick={() => setSelectedDateDetail(null)} className="text-xs text-gray-400 hover:text-white">{t('tw.close')}</button>
             </div>
 
             <div className="space-y-3 text-xs">
-              <span className="text-gray-300 font-bold block">Events & Celebrations Marked for this Date:</span>
+              <span className="text-gray-300 font-bold block">{t('bt.events.celebrations.marked.for.this.date')}</span>
               {selectedDateDetail.events && selectedDateDetail.events.length > 0 ? (
                 selectedDateDetail.events.map((ev: any, idx: number) => (
                   <div key={idx} className="p-3.5 rounded-xl bg-black/60 border border-indigo-500/30 space-y-1">
@@ -7485,7 +7472,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                       {ev.category}
                     </span>
                     <strong className="text-white block">{ev.title}</strong>
-                    <div className="text-gray-400 text-[11px]">Scope: {ev.scope} • Impact: {ev.impact}</div>
+                    <div className="text-gray-400 text-[11px]">{t('bt.scope')} {ev.scope} • Impact: {ev.impact}</div>
                   </div>
                 ))
               ) : (
@@ -7545,7 +7532,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
             >
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-bold text-gray-300 block mb-1">Period Number</label>
+                  <label className="text-xs font-bold text-gray-300 block mb-1">{t('tw.period.number')}</label>
                   <input
                     type="number"
                     min="1"
@@ -7556,7 +7543,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-gray-300 block mb-1">Classroom</label>
+                  <label className="text-xs font-bold text-gray-300 block mb-1">{t('tw.classroom')}</label>
                   <input
                     type="text"
                     value={newPeriodRoom}
@@ -7568,7 +7555,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-bold text-gray-300 block mb-1">Start Time</label>
+                  <label className="text-xs font-bold text-gray-300 block mb-1">{t('tw.start.time')}</label>
                   <input
                     type="text"
                     value={newPeriodStart}
@@ -7577,7 +7564,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-gray-300 block mb-1">End Time</label>
+                  <label className="text-xs font-bold text-gray-300 block mb-1">{t('tw.end.time')}</label>
                   <input
                     type="text"
                     value={newPeriodEnd}
@@ -7588,7 +7575,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               </div>
 
               <div>
-                <label className="text-xs font-bold text-gray-300 block mb-1">Subject</label>
+                <label className="text-xs font-bold text-gray-300 block mb-1">{t('tw.subject')}</label>
                 <input
                   type="text"
                   value={newPeriodSubject}
@@ -7628,13 +7615,13 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                   {selectedStudentLiveScript.name} <span className="text-xs font-mono text-indigo-400">({selectedStudentLiveScript.id})</span>
                 </h3>
               </div>
-              <button onClick={() => setSelectedStudentLiveScript(null)} className="px-3 py-1 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold">Close ✕</button>
+              <button onClick={() => setSelectedStudentLiveScript(null)} className="px-3 py-1 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold">{t('tw.close')}</button>
             </div>
 
             <div className="space-y-4">
               <div className="flex items-center justify-between p-3.5 bg-black/60 rounded-xl border border-white/10 font-mono text-xs">
-                <span>Total Live Score: <strong className="text-emerald-400">{selectedStudentLiveScript.score}</strong></span>
-                <span>Proctoring Status: <strong className="text-purple-300">{selectedStudentLiveScript.status}</strong></span>
+                <span>{t('tw.total.live.score')} <strong className="text-emerald-400">{selectedStudentLiveScript.score}</strong></span>
+                <span>{t('tw.proctoring.status')} <strong className="text-purple-300">{selectedStudentLiveScript.status}</strong></span>
               </div>
 
               <div className="space-y-3">
@@ -7668,31 +7655,31 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
             
             <div className="flex items-center justify-between border-b border-white/10 pb-4">
               <div>
-                <span className="text-[10px] font-black uppercase text-emerald-400 tracking-widest">STUDENT PERIOD-BY-PERIOD ACADEMIC AUDIT SHEET</span>
+                <span className="text-[10px] font-black uppercase text-emerald-400 tracking-widest">{t('bt.student.period.by.period.academic.audit.sheet')}</span>
                 <h3 className="text-xl font-black text-white flex items-center gap-2">
                   {selectedStudentAudit.studentName}
                   <span className="text-xs font-mono text-indigo-400 font-bold">({selectedStudentAudit.studentId})</span>
                 </h3>
               </div>
-              <button onClick={() => setSelectedStudentAudit(null)} className="px-3.5 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold">Close ✕</button>
+              <button onClick={() => setSelectedStudentAudit(null)} className="px-3.5 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold">{t('tw.close')}</button>
             </div>
 
             {/* Top KPI Summary */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
               <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
-                <span className="text-[9px] text-emerald-400 font-black uppercase block">ATTENDANCE RATE</span>
+                <span className="text-[9px] text-emerald-400 font-black uppercase block">{t('tw.attendance.rate')}</span>
                 <strong className="text-lg text-emerald-300 font-black">{selectedStudentAudit.attendancePercentage}%</strong>
               </div>
               <div className="p-3.5 rounded-2xl bg-purple-500/10 border border-purple-500/20">
-                <span className="text-[9px] text-purple-400 font-black uppercase block">HOMEWORK SUBMITTED</span>
+                <span className="text-[9px] text-purple-400 font-black uppercase block">{t('tw.homework.submitted')}</span>
                 <strong className="text-lg text-purple-300 font-black">{selectedStudentAudit.homeworkSubmitted} Done</strong>
               </div>
               <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20">
-                <span className="text-[9px] text-amber-400 font-black uppercase block">PENDING TASKS</span>
+                <span className="text-[9px] text-amber-400 font-black uppercase block">{t('tw.pending.tasks')}</span>
                 <strong className="text-lg text-amber-300 font-black">{selectedStudentAudit.homeworkPending} Pending</strong>
               </div>
               <div className="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/20">
-                <span className="text-[9px] text-indigo-400 font-black uppercase block">QUIZ BATTLE RANK</span>
+                <span className="text-[9px] text-indigo-400 font-black uppercase block">{t('tw.quiz.battle.rank')}</span>
                 <strong className="text-lg text-indigo-300 font-black">{selectedStudentAudit.quizBattleRank}</strong>
               </div>
             </div>
@@ -7840,7 +7827,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               {assembleTab === 'school' ? (
                 <>
                   <div>
-                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">1. Select Student Standard / Education Category</label>
+                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">{t('bt.1.select.student.standard.education.category')}</label>
                     <select
                       value={assembleStandard}
                       onChange={(e) => {
@@ -7869,7 +7856,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                   </div>
 
                   <div>
-                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">2. Select Educational Board (34+ Central & State Boards)</label>
+                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">{t('bt.2.select.educational.board.34.central.state.boards')}</label>
                     <select
                       value={assembleBoard}
                       onChange={(e) => {
@@ -7914,7 +7901,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                   </div>
 
                   <div>
-                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">Roadmap Scope</label>
+                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">{t('tw.roadmap.scope')}</label>
                     <div className="grid grid-cols-2 gap-2 bg-black/40 border border-white/10 p-1 rounded-xl">
                       <button
                         type="button"
@@ -7998,7 +7985,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                   )}
 
                   <div>
-                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">Instruction Medium (14+ Languages)</label>
+                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">{t('bt.instruction.medium.14.languages')}</label>
                     <select
                       value={assembleLanguage}
                       onChange={(e) => setAssembleLanguage(e.target.value)}
@@ -8013,7 +8000,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                 </>
               ) : (
                 <div>
-                  <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">Custom Skill / Out of Syllabus Topic</label>
+                  <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">{t('bt.custom')} Skill / Out of Syllabus Topic</label>
                   <input
                     type="text"
                     required
@@ -8044,7 +8031,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               <h3 className="text-xl font-black text-white flex items-center gap-2">
                 <BookOpen size={20} className="text-emerald-400" /> Add New Chapter Node
               </h3>
-              <button onClick={() => setShowAddChapterModal(false)} className="text-xs text-gray-400 hover:text-white">Close ✕</button>
+              <button onClick={() => setShowAddChapterModal(false)} className="text-xs text-gray-400 hover:text-white">{t('tw.close')}</button>
             </div>
 
             <form onSubmit={(e) => {
@@ -8068,7 +8055,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               showToast(`✨ Added "${newCh.title}" to Curriculum Roadmap!`, 'success');
             }} className="space-y-4">
               <div>
-                <label className="text-xs font-bold text-gray-300 block mb-1">Official Chapter Title & Name*</label>
+                <label className="text-xs font-bold text-gray-300 block mb-1">{t('bt.official.chapter.title.name')}</label>
                 <input
                   type="text"
                   required
@@ -8081,7 +8068,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-bold text-gray-300 block mb-1">Teaching Duration*</label>
+                  <label className="text-xs font-bold text-gray-300 block mb-1">{t('tw.teaching.duration')}</label>
                   <select
                     value={newChapterDuration}
                     onChange={(e) => setNewChapterDuration(e.target.value)}
@@ -8097,7 +8084,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-gray-300 block mb-1">Official Board PDF Link</label>
+                  <label className="text-xs font-bold text-gray-300 block mb-1">{t('tw.official.board.pdf.link')}</label>
                   <input
                     type="text"
                     placeholder="https://ebooks.gsstb.in/..."
@@ -8323,7 +8310,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
                       <div className="flex flex-col md:flex-row items-center justify-between gap-3 p-4 rounded-xl bg-black/60 border border-emerald-500/20">
                         <div>
                           <span className="text-xs font-bold text-white block">🎥 {chTitle} - Board Video Lesson</span>
-                          <span className="text-[11px] text-gray-400">Synced for {roadmapBoard} • {selectedSubject}</span>
+                          <span className="text-[11px] text-gray-400">{t('bt.synced')} for {roadmapBoard} • {selectedSubject}</span>
                         </div>
                         <a
                           href={youtubeSearchUrl}
@@ -8504,17 +8491,17 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
             <p className="text-gray-400">Add student to {selectedClass} roster and save directly to database.</p>
             <div className="space-y-3">
               <div>
-                <label className="text-[10px] font-black text-gray-400 uppercase">Student Full Name</label>
+                <label className="text-[10px] font-black text-gray-400 uppercase">{t('tw.student.full.name')}</label>
                 <input
                   type="text"
                   value={newStudentName}
                   onChange={e => setNewStudentName(e.target.value)}
-                  placeholder="e.g. Aarav Sharma"
+                  placeholder="e.g. the student's name"
                   className="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2 text-white text-xs mt-1 focus:outline-none focus:border-indigo-500"
                 />
               </div>
               <div>
-                <label className="text-[10px] font-black text-gray-400 uppercase">Student ID / Roll No</label>
+                <label className="text-[10px] font-black text-gray-400 uppercase">{t('tw.student.id.roll.no')}</label>
                 <input
                   type="text"
                   value={newStudentId}
@@ -8561,7 +8548,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-[10px] font-black text-gray-400 uppercase">Standard & Stream</label>
+                <label className="text-[10px] font-black text-gray-400 uppercase">{t('tw.standard.stream')}</label>
                 <select
                   value={newExamStd}
                   onChange={e => setNewExamStd(e.target.value)}
@@ -8591,7 +8578,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               </div>
 
               <div>
-                <label className="text-[10px] font-black text-gray-400 uppercase">Exam Type</label>
+                <label className="text-[10px] font-black text-gray-400 uppercase">{t('tw.exam.type')}</label>
                 <input
                   type="text"
                   value={newExamType}
@@ -8602,7 +8589,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               </div>
 
               <div>
-                <label className="text-[10px] font-black text-gray-400 uppercase">Subject</label>
+                <label className="text-[10px] font-black text-gray-400 uppercase">{t('tw.subject')}</label>
                 <input
                   type="text"
                   value={newExamSubject}
@@ -8614,7 +8601,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               </div>
 
               <div>
-                <label className="text-[10px] font-black text-gray-400 uppercase">Exam Date</label>
+                <label className="text-[10px] font-black text-gray-400 uppercase">{t('tw.exam.date')}</label>
                 <input
                   type="date"
                   value={newExamDate}
@@ -8624,7 +8611,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               </div>
 
               <div>
-                <label className="text-[10px] font-black text-gray-400 uppercase">Start Time</label>
+                <label className="text-[10px] font-black text-gray-400 uppercase">{t('tw.start.time')}</label>
                 <input
                   type="text"
                   value={newExamStartTime}
@@ -8635,7 +8622,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               </div>
 
               <div>
-                <label className="text-[10px] font-black text-gray-400 uppercase">End Time</label>
+                <label className="text-[10px] font-black text-gray-400 uppercase">{t('tw.end.time')}</label>
                 <input
                   type="text"
                   value={newExamEndTime}
@@ -8646,7 +8633,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               </div>
 
               <div>
-                <label className="text-[10px] font-black text-gray-400 uppercase">Assigned Seating Hall / Room</label>
+                <label className="text-[10px] font-black text-gray-400 uppercase">{t('tw.assigned.seating.hall.room')}</label>
                 <input
                   type="text"
                   value={newExamHall}
@@ -8657,7 +8644,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS = [
               </div>
 
               <div>
-                <label className="text-[10px] font-black text-gray-400 uppercase">Invigilator Supervisor Teacher</label>
+                <label className="text-[10px] font-black text-gray-400 uppercase">{t('tw.invigilator.supervisor.teacher')}</label>
                 <input
                   type="text"
                   value={newExamInvigilator}

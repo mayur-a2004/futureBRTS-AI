@@ -7,14 +7,37 @@ import cors from 'cors';
  * L1: Perimeter Defense - Rate Limiting
  */
 export const globalLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, 
-    max: 10000, 
+    windowMs: 15 * 60 * 1000,
+    max: 10000,
     skip: (req) => req.ip === '127.0.0.1' || req.ip === '::1' || req.ip === '::ffff:127.0.0.1',
-    message: { 
-        status: 'error', 
+    message: {
+        status: 'error',
         message: 'Too many requests - Security system paused your connection.',
         error_code: 'RATE_LIMIT_EXCEEDED'
     }
+});
+
+/**
+ * P0-1b: Strict login rate limiter - per account + per IP
+ * 5 attempts per 15 minutes, then lockout
+ */
+export const loginLimiter = rateLimit({
+    validate: false,
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 5, // 5 attempts per window
+    keyGenerator: (req) => {
+        // Combine IP + email for per-account + per-IP limiting
+        const email = (req.body?.email || '').toLowerCase().trim();
+        return `login:${req.ip}:${email || 'unknown'}`;
+    },
+    skip: (req) => req.ip === '127.0.0.1' || req.ip === '::1' || req.ip === '::ffff:127.0.0.1',
+    message: {
+        status: 'error',
+        message: 'Too many login attempts. Please try again after 15 minutes.',
+        error_code: 'LOGIN_RATE_LIMIT_EXCEEDED'
+    },
+    standardHeaders: true,
+    legacyHeaders: false
 });
 
 /**

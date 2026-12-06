@@ -139,37 +139,13 @@ export class TenantService {
   }
 
   /**
-   * Fetch all registered B2B Tenants with sorting and auto-seeding
+   * Every registered B2B tenant, newest first.
+   * Nothing is seeded here: a school appears only when it is really registered (the owner
+   * asked for the demo schools to go — a new install must show an empty list, not a school
+   * that does not exist).
    */
   static async getAllTenants(): Promise<ITenantOrg[]> {
-    let tenants = await TenantOrgModel.find({}).sort({ createdAt: -1 });
-    if (tenants.length === 0) {
-      // Auto-seed default B2B schools for immediate out-of-the-box demo
-      try {
-        await this.registerTenant({
-          orgId: 'mount_carmel_school',
-          orgName: 'Mount Carmel School, Ahmedabad',
-          orgType: 'SINGLE_SCHOOL',
-          webhookUrl: 'https://erp.mountcarmel.edu.in/api/v1/ai-webhook'
-        });
-        await this.registerTenant({
-          orgId: 'dps_delhi_ncr',
-          orgName: 'Delhi Public School (DPS Delhi-NCR)',
-          orgType: 'MULTI_BRANCH_CHAIN',
-          webhookUrl: 'https://erp.dpsdelhi.edu.in/api/v1/ai-webhook'
-        });
-        await this.registerTenant({
-          orgId: 'silver_oak_university',
-          orgName: 'Silver Oak University Partner Campus',
-          orgType: 'UNIVERSITY_HQ',
-          webhookUrl: 'https://erp.silveroakuni.ac.in/webhooks/future-brts'
-        });
-        tenants = await TenantOrgModel.find({}).sort({ createdAt: -1 });
-      } catch (err) {
-        console.warn('⚠️ [Tenant Seed] Skipping initial seed:', err);
-      }
-    }
-    return tenants;
+    return TenantOrgModel.find({}).sort({ createdAt: -1 });
   }
 
   /**
@@ -267,24 +243,12 @@ export class TenantService {
   }
 
   /**
-   * Fetch connected student & teacher user accounts dynamically from MongoDB Database
+   * The people of this school that are really in the database.
+   * Nothing is invented here: a school with no people yet shows an empty list (the people come
+   * from the ERP through the sync, not from a demo list).
    */
   static async getTenantUsers(orgId: string): Promise<ITenantUser[]> {
-    let users = await TenantUserModel.find({ tenantOrgId: orgId }).sort({ updatedAt: -1 });
-
-    // If no users recorded yet for this school org in MongoDB, auto-populate initial dynamic student records
-    if (users.length === 0) {
-      try {
-        await this.syncTenantUsers(orgId, [
-          { externalId: 'STU-10492', name: 'Aarav Sharma', role: 'STUDENT', grade: 'Class 10-A', email: 'aarav.s@school.edu.in', queriesUsed: 42, status: 'ACTIVE' },
-          { externalId: 'STU-10493', name: 'Priya Patel', role: 'STUDENT', grade: 'Class 10-A', email: 'priya.p@school.edu.in', queriesUsed: 89, status: 'ACTIVE' }
-        ]);
-        users = await TenantUserModel.find({ tenantOrgId: orgId }).sort({ updatedAt: -1 });
-      } catch (err) {
-        console.warn('⚠️ Could not auto-seed tenant users in DB:', err);
-      }
-    }
-    return users;
+    return TenantUserModel.find({ tenantOrgId: orgId }).sort({ updatedAt: -1 });
   }
 
   /**

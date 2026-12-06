@@ -9,6 +9,7 @@ import MinervaWhiteboardCanvas from '../../components/chat/MinervaWhiteboardCanv
 import MinervaTopicIndexer from '../../components/minerva/MinervaTopicIndexer';
 import { parseMessageToSmartBoardSteps } from '../../utils/smartBoardUtils';
 import { INDIAN_LANGUAGES } from './MinervaQuizBattlePage';
+import { useI18n } from '@/i18n';
 
 const cleanOptionText = (opt: string, letter: string): string => {
     if (!opt) return '';
@@ -18,6 +19,7 @@ const cleanOptionText = (opt: string, letter: string): string => {
 };
 
 const MinervaLearnPage: React.FC = () => {
+  const { t } = useI18n();
     const { id } = useParams<{ id: string }>();
     const { token, user } = useAuth() as any;
     const navigate = useNavigate();
@@ -627,8 +629,8 @@ const MinervaLearnPage: React.FC = () => {
             <div className="min-h-screen bg-[#030209] flex items-center justify-center font-inter">
                 <div className="text-center">
                     <Loader2 className="w-12 h-12 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-                    <div className="text-gray-400 text-sm font-semibold">Tutor is preparing study content... ⚡</div>
-                    <div className="text-gray-600 text-xs mt-1">Analyzing board pattern & generating tasks</div>
+                    <div className="text-gray-400 text-sm font-semibold">{t('bt.tutor.is.preparing.study.content')}</div>
+                    <div className="text-gray-600 text-xs mt-1">{t('bt.analyzing.board.pattern.generating.tasks')}</div>
                 </div>
             </div>
         );
@@ -690,17 +692,17 @@ const MinervaLearnPage: React.FC = () => {
                             title="Open AI Touch Smart Board with Stroke Handwriting"
                         >
                             <PenTool size={12} />
-                            <span>Smart Board</span>
+                            <span>{t('bt.smart.board')}</span>
                         </button>
                         <button
                             onClick={() => navigate(`/future-education/builder?sessionId=${node.session_id}`)}
                             className="text-[10px] md:text-xs bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 border border-indigo-500/20 px-2.5 py-1.5 rounded-xl transition-all font-semibold flex items-center gap-1 text-white active:scale-95 shrink-0"
                         >
                             <Zap size={12} />
-                            <span>E-Builder</span>
+                            <span>{t('bt.e.builder')}</span>
                         </button>
                         {node.status === 'DONE' && (
-                            <span className="text-[9px] md:text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-1 rounded-full font-bold shrink-0">Complete</span>
+                            <span className="text-[9px] md:text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-1 rounded-full font-bold shrink-0">{t('bt.complete')}</span>
                         )}
                     </div>
                 </div>
@@ -767,8 +769,8 @@ const MinervaLearnPage: React.FC = () => {
                                     <Mic size={16} />
                                 </div>
                                 <div>
-                                    <h2 className="font-bold text-sm text-gray-200">AI Oral Viva Room</h2>
-                                    <p className="text-[10px] text-cyan-400/80 font-bold uppercase tracking-wider mt-0.5">Active Retrieval Test</p>
+                                    <h2 className="font-bold text-sm text-gray-200">{t('bt.ai.oral.viva.room')}</h2>
+                                    <p className="text-[10px] text-cyan-400/80 font-bold uppercase tracking-wider mt-0.5">{t('bt.active.retrieval.test')}</p>
                                 </div>
                             </div>
                             <div className="flex items-center gap-2">
@@ -820,7 +822,7 @@ const MinervaLearnPage: React.FC = () => {
                             {vivaState === 'evaluating' ? (
                                 <div className="flex flex-col items-center gap-4 py-4">
                                     <Loader2 className="w-8 h-8 text-cyan-400 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-                                    <div className="text-xs text-cyan-300 font-bold tracking-wide animate-pulse">AI Teacher is evaluating your answer...</div>
+                                    <div className="text-xs text-cyan-300 font-bold tracking-wide animate-pulse">{t('bt.ai.teacher.is.evaluating.your.answer')}</div>
                                 </div>
                             ) : vivaState === 'listening' ? (
                                 <div className="flex flex-col items-center gap-4 py-4 w-full max-w-lg">
@@ -829,7 +831,7 @@ const MinervaLearnPage: React.FC = () => {
                                             <div key={i} className="w-1.5 bg-gradient-to-t from-cyan-500 to-indigo-500 rounded-full animate-bounce" style={{ height: `${h * 6}px`, animationDelay: `${i * 0.1}s` }} />
                                         ))}
                                     </div>
-                                    <div className="text-xs text-cyan-300 font-bold tracking-wide animate-pulse">Speaking... Speak clearly into your mic.</div>
+                                    <div className="text-xs text-cyan-300 font-bold tracking-wide animate-pulse">{t('bt.speaking.speak.clearly.into.your.mic')}</div>
                                     {vivaAnswerText && (
                                         <div className="w-full bg-white/[0.02] border border-cyan-500/10 rounded-2xl p-4 text-xs text-gray-200 leading-relaxed font-semibold italic min-h-[60px]">
                                             "{vivaAnswerText}"
@@ -842,7 +844,7 @@ const MinervaLearnPage: React.FC = () => {
                                         {translating ? (
                                             <div className="flex items-center justify-center gap-2 text-cyan-400 font-bold py-2 animate-pulse">
                                                 <Loader2 className="w-4 h-4 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
-                                                <span>Translating Question...</span>
+                                                <span>{t('bt.translating.question')}</span>
                                             </div>
                                         ) : (
                                             `"${getDisplayText()}"`
@@ -852,7 +854,7 @@ const MinervaLearnPage: React.FC = () => {
                                     {vivaFeedback && (
                                         <div className="bg-white/[0.02] border border-cyan-500/20 rounded-2xl p-4 text-xs text-left space-y-2">
                                             <div className="flex items-center justify-between border-b border-white/5 pb-2">
-                                                <span className="text-cyan-400 font-black uppercase tracking-wider text-[10px]">AI Feedback:</span>
+                                                <span className="text-cyan-400 font-black uppercase tracking-wider text-[10px]">{t('bt.ai.feedback')}</span>
                                                 {vivaScore !== null && (
                                                     <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${vivaScore >= 7 ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'}`}>
                                                         Score: {vivaScore}/10
@@ -904,7 +906,7 @@ const MinervaLearnPage: React.FC = () => {
                                     className="w-full bg-gradient-to-r from-cyan-500 to-indigo-600 hover:opacity-95 text-white font-bold py-3 rounded-2xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-cyan-950/20 active:scale-95 transition-all cursor-pointer"
                                 >
                                     <Mic size={14} />
-                                    <span>Press to Speak / Answer</span>
+                                    <span>{t('bt.press.to.speak.answer')}</span>
                                 </button>
                             ) : vivaState === 'listening' ? (
                                 <div className="flex gap-2">
@@ -912,7 +914,7 @@ const MinervaLearnPage: React.FC = () => {
                                         onClick={stopVivaListeningAndSubmit}
                                         className="flex-1 bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold py-3 rounded-2xl text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
                                     >
-                                        <span>Stop & Submit Answer</span>
+                                        <span>{t('bt.stop.submit.answer')}</span>
                                     </button>
                                     <button
                                         onClick={() => {
@@ -969,12 +971,12 @@ const MinervaLearnPage: React.FC = () => {
                                 {isSpeaking ? (
                                     <>
                                         <Volume2 size={13} className="text-cyan-400 animate-bounce" />
-                                        <span>Stop Voice</span>
+                                        <span>{t('bt.stop.voice')}</span>
                                     </>
                                 ) : (
                                     <>
                                         <VolumeX size={13} />
-                                        <span>Play Voice</span>
+                                        <span>{t('bt.play.voice')}</span>
                                     </>
                                 )}
                             </button>
@@ -1013,8 +1015,8 @@ const MinervaLearnPage: React.FC = () => {
                             {translating ? (
                                 <div className="flex flex-col items-center justify-center py-12 text-center">
                                     <Loader2 className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-4 text-indigo-400" />
-                                    <div className="text-indigo-300 text-xs font-bold tracking-wide animate-pulse">Education OS is translating this section...</div>
-                                    <div className="text-gray-500 text-[10px] mt-1 font-semibold">Keeping definitions and formatting intact ⚡</div>
+                                    <div className="text-indigo-300 text-xs font-bold tracking-wide animate-pulse">{t('bt.education.os.is.translating.this.section')}</div>
+                                    <div className="text-gray-500 text-[10px] mt-1 font-semibold">{t('bt.keeping.definitions.and.formatting.intact')}</div>
                                 </div>
                             ) : (
                                 <ReactMarkdown 
@@ -1075,7 +1077,7 @@ const MinervaLearnPage: React.FC = () => {
                             <div className="mt-6 pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
                                 <div className="flex items-center gap-2 text-xs text-gray-400">
                                     <Sparkles size={14} className="text-amber-400" />
-                                    <span>Have a doubt on this concept? Extract exact text snippet & ask AI:</span>
+                                    <span>{t('bt.have.a.doubt.on.this.concept.extract.exact.text.snippet.ask.ai')}</span>
                                 </div>
                                 <button
                                     onClick={() => handleAskDoubtOnConcept(getDisplayText(), node?.title)}
@@ -1154,7 +1156,7 @@ const MinervaLearnPage: React.FC = () => {
                             <FlaskConical size={20} />
                         </div>
                         <div>
-                            <h3 className="text-sm font-black text-white">Full-Screen 3D Interactive Virtual Open Lab Suite</h3>
+                            <h3 className="text-sm font-black text-white">{t('bt.full.screen.3d.interactive.virtual.open.lab.suite')}</h3>
                             <p className="text-xs text-indigo-200">Class 11/12 Science &amp; Higher Engineering Stream Practicals &amp; Open Sandbox</p>
                         </div>
                     </div>
@@ -1177,7 +1179,7 @@ const MinervaLearnPage: React.FC = () => {
                     <div className="bg-emerald-950/5 border border-emerald-500/10 rounded-3xl p-6 shadow-xl backdrop-blur-md">
                         <div className="flex items-center gap-2.5 mb-3">
                             <span className="text-xl">🎯</span>
-                            <h2 className="font-bold text-sm text-emerald-400">Real World Application</h2>
+                            <h2 className="font-bold text-sm text-emerald-400">{t('bt.real.world.application')}</h2>
                         </div>
                         <div className="text-gray-300 text-xs leading-relaxed font-medium">{node.real_world_example}</div>
                     </div>
@@ -1318,7 +1320,7 @@ const MinervaLearnPage: React.FC = () => {
                         <h2 className="font-bold text-xs text-gray-200 flex items-center gap-2 uppercase tracking-wider">
                             <Youtube size={16} className="text-red-500 animate-pulse" />
                             Curated YouTube Lessons
-                            <span className="ml-auto text-[9px] text-gray-500 font-normal normal-case tracking-normal">Hindi • English • Regional</span>
+                            <span className="ml-auto text-[9px] text-gray-500 font-normal normal-case tracking-normal">{t('bt.hindi.english.regional')}</span>
                         </h2>
                         <div className="grid grid-cols-1 gap-4">
                             {ytLinks.map((yt: any, i: number) => {
@@ -1380,11 +1382,11 @@ const MinervaLearnPage: React.FC = () => {
                                                     <div className="w-16 h-16 bg-red-600 group-hover:bg-red-500 rounded-2xl flex items-center justify-center shadow-[0_0_30px_rgba(239,68,68,0.4)] group-hover:shadow-[0_0_40px_rgba(239,68,68,0.6)] transition-all duration-300 group-hover:scale-110">
                                                         <Play size={28} className="text-white ml-1" />
                                                     </div>
-                                                    <span className="text-[10px] font-black text-white/60 uppercase tracking-widest">Find on YouTube</span>
+                                                    <span className="text-[10px] font-black text-white/60 uppercase tracking-widest">{t('bt.find.on.youtube')}</span>
                                                 </div>
                                                 <div className="absolute bottom-3 right-4 flex items-center gap-1.5">
                                                     <Youtube size={14} className="text-red-500" />
-                                                    <span className="text-[10px] font-black text-white/40 tracking-wide">YouTube</span>
+                                                    <span className="text-[10px] font-black text-white/40 tracking-wide">{t('bt.youtube')}</span>
                                                 </div>
                                                 {langBadge && (
                                                     <div className="absolute top-3 left-3">
@@ -1520,7 +1522,7 @@ const MinervaLearnPage: React.FC = () => {
                                             ) : (
                                                 <Check size={12} />
                                             )}
-                                            <span>Submit to AI Teacher</span>
+                                            <span>{t('bt.submit.to.ai.teacher')}</span>
                                         </button>
                                     )}
 
@@ -1537,7 +1539,7 @@ const MinervaLearnPage: React.FC = () => {
                                             </div>
                                             {(results[task._id]?.correction || task.correct_answer || task.solution) && (
                                                 <div className="p-4 bg-indigo-950/10 border border-indigo-500/25 rounded-2xl text-xs text-gray-300">
-                                                    <span className="font-bold text-indigo-300 block mb-1">Model Answer & Explanation:</span>
+                                                    <span className="font-bold text-indigo-300 block mb-1">{t('bt.model.answer.explanation')}</span>
                                                     {results[task._id]?.correction || task.correct_answer || task.solution}
                                                 </div>
                                             )}
@@ -1584,7 +1586,7 @@ const MinervaLearnPage: React.FC = () => {
                 ) : (
                     <div className="p-6 rounded-3xl border border-indigo-500/20 bg-indigo-950/10 text-center shadow-xl backdrop-blur-md">
                         <div className="text-3xl mb-2">⚡</div>
-                        <h3 className="font-bold text-sm text-gray-200">Practice Quiz Tasks</h3>
+                        <h3 className="font-bold text-sm text-gray-200">{t('bt.practice.quiz.tasks')}</h3>
                         <p className="text-xs text-gray-400 mt-1 mb-4">No active practice tasks found for this topic yet. Generate dynamic questions to test your understanding.</p>
                         <button onClick={handleRegenerate} disabled={regenerating} className="text-xs bg-gradient-to-br from-indigo-500 to-purple-600 px-5 py-2.5 rounded-xl font-bold text-white hover:opacity-90 flex items-center gap-1.5 mx-auto">
                             <Sparkles size={13} />
@@ -1605,7 +1607,7 @@ const MinervaLearnPage: React.FC = () => {
                                     🤖
                                 </div>
                                 <div>
-                                    <h3 className="font-bold text-xs text-white">AI Tutor Doubt Resolution</h3>
+                                    <h3 className="font-bold text-xs text-white">{t('bt.ai.tutor.doubt.resolution')}</h3>
                                     <p className="text-[10px] text-gray-400 font-medium">100% Zero-Mismatch Text Snippet Quoted Context</p>
                                 </div>
                             </div>
@@ -1630,8 +1632,8 @@ const MinervaLearnPage: React.FC = () => {
                             {doubtAnswers.length === 0 ? (
                                 <div className="text-center py-12 text-gray-500 space-y-2">
                                     <MessageSquare className="mx-auto text-indigo-400 opacity-60" size={32} />
-                                    <p className="font-semibold text-gray-400">Ask your question below about this exact snippet!</p>
-                                    <p className="text-[10px]">AI will provide a step-by-step resolution without any OCR errors.</p>
+                                    <p className="font-semibold text-gray-400">{t('bt.ask.your.question.below.about.this.exact.snippet')}</p>
+                                    <p className="text-[10px]">{t('bt.ai.will.provide.a.step.by.step.resolution.without.any.ocr.errors')}</p>
                                 </div>
                             ) : (
                                 doubtAnswers.map((msg, mIdx) => (
@@ -1651,7 +1653,7 @@ const MinervaLearnPage: React.FC = () => {
                             {doubtLoading && (
                                 <div className="flex items-center gap-2 text-indigo-400 text-xs font-bold py-2 animate-pulse">
                                     <Loader2 className="w-4 h-4 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
-                                    <span>AI Tutor is analyzing quoted snippet...</span>
+                                    <span>{t('bt.ai.tutor.is.analyzing.quoted.snippet')}</span>
                                 </div>
                             )}
                         </div>
@@ -1758,6 +1760,7 @@ const ChemistryLab: React.FC = () => {
 };
 
 const MathLab: React.FC = () => {
+    const { t } = useI18n();
     const [slope, setSlope] = useState(1);
     const [intercept, setIntercept] = useState(0);
 
@@ -1802,7 +1805,7 @@ const MathLab: React.FC = () => {
                     />
                 </svg>
                 
-                <span className="absolute top-2 left-3 text-[10px] font-mono text-gray-500">Cartesian Plane</span>
+                <span className="absolute top-2 left-3 text-[10px] font-mono text-gray-500">{t('bt.cartesian.plane')}</span>
                 <span className="absolute top-2 right-3 text-[10px] font-mono text-indigo-400 font-bold bg-indigo-500/10 px-2 py-0.5 rounded border border-indigo-500/20">
                     y = {slope}x {intercept >= 0 ? `+ ${intercept}` : `- ${Math.abs(intercept)}`}
                 </span>
@@ -1810,7 +1813,7 @@ const MathLab: React.FC = () => {
 
             <div className="space-y-3">
                 <div className="flex items-center gap-3">
-                    <span className="text-[10px] font-bold text-gray-400 w-16 uppercase">Slope (m):</span>
+                    <span className="text-[10px] font-bold text-gray-400 w-16 uppercase">{t('bt.slope.m')}</span>
                     <input 
                         type="range" 
                         min="-2" 
@@ -1822,7 +1825,7 @@ const MathLab: React.FC = () => {
                     />
                 </div>
                 <div className="flex items-center gap-3">
-                    <span className="text-[10px] font-bold text-gray-400 w-16 uppercase">Intercept (c):</span>
+                    <span className="text-[10px] font-bold text-gray-400 w-16 uppercase">{t('bt.intercept.c')}</span>
                     <input 
                         type="range" 
                         min="-5" 

@@ -59,6 +59,9 @@ Thumbs.db
 # Exceptions
 !project/backend/api_gateway/.env
 
+# Integration contracts (contains ERP overview with old passwords)
+integration/
+
 # Dynamically generated projects
 project/backend/projects/
 
@@ -74,3 +77,13 @@ scratch/
 **/uploads/
 *.traineddata
 
+
+# Deployment env files with real values (never in git)
+.env.hostinger
+**/.env.hostinger
+.env.production
+**/.env.production
+
+# Build caches
+.turbo/
+**/.turbo/

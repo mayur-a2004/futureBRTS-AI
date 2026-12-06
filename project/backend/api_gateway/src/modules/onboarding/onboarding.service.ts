@@ -7,60 +7,19 @@ import { upsertSchoolToUdiseDatabase } from '../auth/school_helper';
 export class OnboardingService {
 
   // Seed default cities & schools if database is empty
-  static async seedDefaultSchools() {
-    try {
-      const count = await SchoolTenantModel.countDocuments();
-      if (count > 0) return;
-
-      const defaultSchools = [
-        // Ahmedabad
-        { city: 'Ahmedabad', schoolName: 'Mount Carmel High School', tenantOrgId: 'mount_carmel_school', board: 'CBSE' },
-        { city: 'Ahmedabad', schoolName: 'Delhi Public School (DPS) Bopal', tenantOrgId: 'dps_bopal_ahmedabad', board: 'CBSE' },
-        { city: 'Ahmedabad', schoolName: 'St. Xavier’s High School Loyola', tenantOrgId: 'st_xaviers_loyola', board: 'GSEB' },
-        { city: 'Ahmedabad', schoolName: 'Udgam School for Children', tenantOrgId: 'udgam_school_children', board: 'CBSE' },
-        
-        // Gandhinagar
-        { city: 'Gandhinagar', schoolName: 'DPS Gandhinagar', tenantOrgId: 'dps_gandhinagar', board: 'CBSE' },
-        { city: 'Gandhinagar', schoolName: 'Swaminarayan Dham International', tenantOrgId: 'swaminarayan_dham', board: 'CBSE' },
-
-        // Mumbai
-        { city: 'Mumbai', schoolName: 'Dhirubhai Ambani International School', tenantOrgId: 'dais_mumbai', board: 'IB' },
-        { city: 'Mumbai', schoolName: 'Cathedral & John Connon School', tenantOrgId: 'cathedral_mumbai', board: 'ICSE' },
-        { city: 'Mumbai', schoolName: 'Don Bosco High School Matunga', tenantOrgId: 'don_bosco_mumbai', board: 'State Board' },
-
-        // Delhi
-        { city: 'Delhi', schoolName: 'Modern School Barakhamba Road', tenantOrgId: 'modern_school_delhi', board: 'CBSE' },
-        { city: 'Delhi', schoolName: 'DPS R.K. Puram', tenantOrgId: 'dps_rk_puram', board: 'CBSE' },
-        { city: 'Delhi', schoolName: 'Sanskriti School Chanakyapuri', tenantOrgId: 'sanskriti_school_delhi', board: 'CBSE' },
-
-        // Surat
-        { city: 'Surat', schoolName: 'Fountainhead School', tenantOrgId: 'fountainhead_surat', board: 'IB' },
-        { city: 'Surat', schoolName: 'DPS Surat', tenantOrgId: 'dps_surat', board: 'CBSE' },
-
-        // Vadodara
-        { city: 'Vadodara', schoolName: 'Navrachana School Sama', tenantOrgId: 'navrachana_vadodara', board: 'CBSE' },
-        { city: 'Vadodara', schoolName: 'DPS Vadodara', tenantOrgId: 'dps_vadodara', board: 'CBSE' },
-
-        // Bangalore
-        { city: 'Bangalore', schoolName: 'National Public School (NPS) Indiranagar', tenantOrgId: 'nps_indiranagar', board: 'CBSE' },
-        { city: 'Bangalore', schoolName: 'Mallya Aditi International School', tenantOrgId: 'mallya_aditi_bangalore', board: 'ICSE' },
-
-        // Pune
-        { city: 'Pune', schoolName: 'The Bishop’s School Camp', tenantOrgId: 'bishops_pune', board: 'ICSE' },
-        { city: 'Pune', schoolName: 'DPS Pune', tenantOrgId: 'dps_pune', board: 'CBSE' }
-      ];
-
-      await SchoolTenantModel.insertMany(defaultSchools);
-      console.log('✅ Default City-School Database Seeded Successfully!');
-    } catch (err) {
-      console.warn('School seed warning:', err);
-    }
+  /**
+   * The schools that are really registered. Nothing is seeded here: a school appears only
+   * when a person registers it (or when the ERP sends it through the sync).
+   */
+  static async seedDefaultSchools(): Promise<void> {
+    return;
   }
 
   // Get list of popular cities
   static async getCities(): Promise<string[]> {
     await this.seedDefaultSchools();
     const citiesFromDb = await SchoolTenantModel.distinct('city');
+    // the cities of the registered schools, plus the big ones as a suggestion for the person
     const defaultCities = ['Ahmedabad', 'Gandhinagar', 'Surat', 'Vadodara', 'Rajkot', 'Mumbai', 'Delhi', 'Pune', 'Bangalore', 'Hyderabad', 'Chennai', 'Kolkata', 'Jaipur', 'Indore'];
     return Array.from(new Set([...citiesFromDb, ...defaultCities])).sort();
   }

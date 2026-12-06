@@ -6,7 +6,14 @@ import { processSelfLearningFeedback, getCombinedMinervaResponse } from '../modu
 
 dotenv.config({ path: path.join(__dirname, '../../.env') });
 
-const MONGO_URI = process.env.MONGO_URI || "mongodb+srv://kanjiyaparas2002_db_user:B7s6IUNngw5AVfAS@cluster0.1hl7shv.mongodb.net/futurebilder_tool?retryWrites=true&w=majority";
+// The address of the database comes from the .env of the owner; it never sits in the code.
+// This test deletes the memories of a topic, so it only runs against a test database.
+const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017';
+const DB_NAME = process.env.TEST_API_DB_NAME || 'futurebilder_tool_test';
+if (!/_test/.test(DB_NAME)) {
+  console.error('❌ This test deletes records. It only runs against a database whose name ends with "_test".');
+  process.exit(1);
+}
 
 async function run() {
     console.log("🚀 Starting Minerva V8 Neural Loop Test...");

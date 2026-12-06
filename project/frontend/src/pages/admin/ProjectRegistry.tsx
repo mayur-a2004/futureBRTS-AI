@@ -14,17 +14,37 @@ import {
 } from 'lucide-react';
 import { motion, useScroll, useTransform } from 'framer-motion';
 import { toast } from 'react-toastify';
+import { useI18n } from '@/i18n';
 
 export default function ProjectRegistry() {
+  const { t } = useI18n();
     const [projects, setProjects] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState("");
+    // what the running server can be measured on right now (uptime, memory, connections)
+    const [live, setLive] = useState<any>(null);
+    // the real numbers of the registry (tokens really used, share really completed)
+    const [registry, setRegistry] = useState<any>(null);
     const { scrollYProgress } = useScroll();
     const rotateValue = useTransform(scrollYProgress, [0, 1], [0, 90]);
 
     useEffect(() => {
         fetchProjects();
+        fetchLive();
     }, []);
+
+    const fetchLive = async () => {
+        try {
+            const token = localStorage.getItem('fbrts_token');
+            const res = await fetch('/api/admin/platform-stats', {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            const data = await res.json();
+            if (data.success) setLive(data.live || null);
+        } catch (err) {
+            // the server did not answer: the rows keep showing a dash
+        }
+    };
 
     const fetchProjects = async () => {
         try {
@@ -35,6 +55,7 @@ export default function ProjectRegistry() {
             const data = await res.json();
             if (data.success) {
                 setProjects(data.projects || []);
+                setRegistry(data.registry || null);
             }
         } catch (err) {
             toast.error("Project Registry synchronization failure.");
@@ -80,8 +101,8 @@ export default function ProjectRegistry() {
                     </div>
 
                     <div className="grid grid-cols-2 gap-4 w-full md:w-auto">
-                        <RegistryStat label="AVG_TOKENS" value="48.2k" icon={<Zap size={14} />} />
-                        <RegistryStat label="SUCCESS_RATE" value="98.4%" icon={<TrendingUp size={14} />} />
+                        <RegistryStat label="TOTAL_TOKENS" value={registry?.totalTokens == null ? '—' : registry.totalTokens.toLocaleString()} icon={<Zap size={14} />} />
+                        <RegistryStat label="SUCCESS_RATE" value={registry?.successRate == null ? '—' : `${registry.successRate}%`} icon={<TrendingUp size={14} />} />
                     </div>
                 </div>
             </section>
@@ -121,7 +142,7 @@ export default function ProjectRegistry() {
                                 <div className="w-2 h-2 bg-white rounded-full animate-pulse" />
                             </div>
                         </div>
-                        <p className="text-gray-500 font-black uppercase tracking-[0.4em] text-[10px]">Synchronizing Registry Nodes...</p>
+                        <p className="text-gray-500 font-black uppercase tracking-[0.4em] text-[10px]">{t('adm.synchronizing.registry.nodes')}</p>
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 px-4">
@@ -134,8 +155,8 @@ export default function ProjectRegistry() {
                                     <Terminal size={40} />
                                 </div>
                                 <div className="space-y-2">
-                                    <p className="text-gray-500 font-black italic uppercase tracking-[0.5em] text-sm">No Architecture Signals Identified</p>
-                                    <p className="text-[10px] text-gray-600 font-bold uppercase tracking-widest">Shift your neural focus or refine the parameters.</p>
+                                    <p className="text-gray-500 font-black italic uppercase tracking-[0.5em] text-sm">{t('adm.no.architecture.signals.identified')}</p>
+                                    <p className="text-[10px] text-gray-600 font-bold uppercase tracking-widest">{t('adm.shift.your.neural.focus.or.refine.the.parameters')}</p>
                                 </div>
                             </div>
                         )}
@@ -150,12 +171,12 @@ export default function ProjectRegistry() {
                     <div className="space-y-12 text-left">
                         <div className="space-y-4">
                             <h2 className="text-3xl md:text-5xl font-black italic tracking-tighter uppercase leading-none text-white">UPTIME_STATS.</h2>
-                            <p className="text-gray-600 font-black uppercase tracking-[0.4em] text-[10px] pl-2 border-l border-indigo-500">Registry integrity monitor</p>
+                            <p className="text-gray-600 font-black uppercase tracking-[0.4em] text-[10px] pl-2 border-l border-indigo-500">{t('adm.registry.integrity.monitor')}</p>
                         </div>
                         <div className="grid gap-8">
-                            <MetricRow label="NODE_STABILITY" value="99.98%" color="emerald" />
-                            <MetricRow label="SYNTHESIS_LATENCY" value="12.4ms" color="indigo" />
-                            <MetricRow label="STORAGE_CAPACITY" value="84%" color="amber" />
+                            <MetricRow label="NODE_UPTIME" value={live ? `UPTIME ${Math.floor(live.uptimeSeconds / 3600)}h ${Math.floor((live.uptimeSeconds % 3600) / 60)}m` : '—'} color="emerald" />
+                            <MetricRow label="MEMORY_USED" value={live?.memoryUsedMb == null ? '—' : `${live.memoryUsedMb} MB`} color="indigo" />
+                            <MetricRow label="DB_CONNECTIONS" value={live?.connectionsInUse == null ? '—' : `${live.connectionsInUse} / ${live.connectionsAvailable ?? '—'}`} color="amber" />
                         </div>
                     </div>
                     <div className="relative aspect-square max-w-sm mx-auto flex items-center justify-center">
@@ -167,7 +188,7 @@ export default function ProjectRegistry() {
                         <div className="p-12 bg-[#050505] rounded-[3rem] border border-white/10 shadow-2xl text-center space-y-6">
                             <Shield size={60} className="text-indigo-500 mx-auto" />
                             <h4 className="text-xl font-black italic uppercase tracking-tighter">DATA_SHIELD_V4</h4>
-                            <p className="text-[10px] text-gray-600 font-bold uppercase tracking-widest">All registered architectures are encrypted and vault-protected.</p>
+                            <p className="text-[10px] text-gray-600 font-bold uppercase tracking-widest">{t('adm.all.registered.architectures.are.encrypted.and.vault.protected')}</p>
                         </div>
                     </div>
                 </div>
@@ -177,6 +198,7 @@ export default function ProjectRegistry() {
 }
 
 function ProjectArtifactCard({ project: p }: { project: any }) {
+    const { t } = useI18n();
     return (
         <div className="p-8 rounded-[40px] bg-[#0A0A0A] border border-white/5 hover:border-indigo-500/30 transition-all duration-700 group relative overflow-hidden flex flex-col justify-between shadow-2xl">
             <div className="absolute top-0 right-0 p-8 opacity-[0.02] group-hover:opacity-[0.08] transition-opacity">
@@ -230,11 +252,11 @@ function ProjectArtifactCard({ project: p }: { project: any }) {
                 {p.billingAndUsage?.totalTokens > 0 && (
                     <div className="grid grid-cols-2 gap-3 mt-8 pt-6 border-t border-white/5 group-hover:border-indigo-500/10 transition-colors">
                         <div className="p-4 rounded-2xl bg-black/40 border border-white/5 font-mono shadow-inner group-hover:bg-indigo-500/5 transition-all">
-                            <p className="text-[8px] text-gray-600 font-black uppercase">Tokens</p>
+                            <p className="text-[8px] text-gray-600 font-black uppercase">{t('adm.tokens')}</p>
                             <p className="text-sm font-black text-indigo-400">{(p.billingAndUsage.totalTokens / 1000).toFixed(1)}K</p>
                         </div>
                         <div className="p-4 rounded-2xl bg-black/40 border border-white/5 font-mono shadow-inner group-hover:bg-indigo-500/5 transition-all">
-                            <p className="text-[8px] text-gray-600 font-black uppercase">Cost</p>
+                            <p className="text-[8px] text-gray-600 font-black uppercase">{t('adm.cost')}</p>
                             <p className="text-sm font-black text-emerald-400">${p.billingAndUsage.estimatedCostUSD?.toFixed(3)}</p>
                         </div>
                     </div>

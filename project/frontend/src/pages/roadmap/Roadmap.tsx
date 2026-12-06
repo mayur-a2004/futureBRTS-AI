@@ -5,8 +5,10 @@ import { ArrowLeft, CheckCircle2, Activity, Navigation, Target, Youtube, Circle,
 import { Button } from "@/components/ui/Button";
 import LoadingScreen from "@/components/ui/LoadingScreen";
 import { sanitizeExternalUrl } from "@/utils/url";
+import { useI18n } from '@/i18n';
 
 export default function Roadmap() {
+  const { t } = useI18n();
     const navigate = useNavigate();
     const [roadmaps, setRoadmaps] = useState<any[]>([]);
     const [selectedRoadmap, setSelectedRoadmap] = useState<any>(null);
@@ -268,7 +270,7 @@ export default function Roadmap() {
                                         {r.progress !== undefined && r.progress > 0 && (
                                             <div className="mt-4 pt-3 border-t border-white/5">
                                                 <div className="flex justify-between items-center text-[10px] text-gray-400 mb-1.5">
-                                                    <span className="font-medium">Progress</span>
+                                                    <span className="font-medium">{t('bt.progress')}</span>
                                                     <span className="font-bold text-indigo-400">{r.progress}%</span>
                                                 </div>
                                                 <div className="w-full h-1 bg-white/5 rounded-full overflow-hidden border border-white/5">
@@ -322,7 +324,7 @@ export default function Roadmap() {
                         <div className="bg-[#0B0915]/50 border border-white/[0.05] rounded-3xl p-5 flex flex-col items-center shadow-xl backdrop-blur-2xl transition-all hover:border-white/10">
                             <span className="text-xl mb-1">📈</span>
                             <div className="text-2xl font-black text-emerald-400 font-display">{selectedRoadmap.progress || 0}%</div>
-                            <div className="text-[9px] text-gray-500 font-black uppercase tracking-widest mt-1">Progress</div>
+                            <div className="text-[9px] text-gray-500 font-black uppercase tracking-widest mt-1">{t('bt.progress')}</div>
                         </div>
                         <div className="bg-[#0B0915]/50 border border-white/[0.05] rounded-3xl p-5 flex flex-col items-center shadow-xl backdrop-blur-2xl transition-all hover:border-white/10">
                             <span className="text-xl mb-1">🎯</span>
@@ -766,11 +768,11 @@ export default function Roadmap() {
                                         onChange={e => setLanguage(e.target.value)}
                                         className="w-full bg-black/45 border border-white/10 rounded-2xl px-3 py-2.5 text-xs text-white outline-none focus:border-indigo-500/50 bg-indigo-950/20"
                                     >
-                                        <option value="hinglish">Hinglish (Mix)</option>
-                                        <option value="english">English</option>
-                                        <option value="hindi">Hindi (हिंदी)</option>
+                                        <option value="hinglish">{t('bt.hinglish')} (Mix)</option>
+                                        <option value="english">{t('bt.english')}</option>
+                                        <option value="hindi">{t('bt.hindi')} (हिंदी)</option>
                                         <option value="marathi">Marathi (मराठी)</option>
-                                        <option value="gujarati">Gujarati (ગુજરાતી)</option>
+                                        <option value="gujarati">{t('bt.gujarati')} (ગુજરાતી)</option>
                                         <option value="bengali">Bengali (বাংলা)</option>
                                         <option value="tamil">Tamil (தமிழ்)</option>
                                         <option value="telugu">Telugu (తెలుగు)</option>

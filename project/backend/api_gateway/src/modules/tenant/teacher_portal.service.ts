@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { 
   TeacherAssignmentModel, 
   HomeworkSubmissionModel, 
@@ -48,13 +49,13 @@ export class TeacherPortalService {
       tenantOrgId: params.tenantOrgId,
       classId: params.classId,
       grade: params.grade,
-      section: params.section || 'A',
+      section: params.section || '',
       subject: params.subject,
-      board: params.board || 'CBSE',
+      board: params.board || '',
       chapter: params.chapter || '',
       topic: params.topic || '',
-      language: params.language || 'English',
-      mode: params.mode || 'AI_GEN',
+      language: params.language || '',
+      mode: params.mode || 'MANUAL_EDITOR',
       rubric: params.rubric || '',
       teacherId: params.teacherId,
       teacherName: params.teacherName,
@@ -63,7 +64,7 @@ export class TeacherPortalService {
       attachmentUrl: params.attachmentUrl || '',
       videoUrl: params.videoUrl || '',
       attachmentType: params.attachmentType || 'NONE',
-      maxScore: params.maxScore || 100,
+      maxScore: params.maxScore || 0,
       dueDate: params.dueDate,
       submissionsCount: 0
     });
@@ -111,14 +112,10 @@ export class TeacherPortalService {
     imageUrl: string;
     subject?: string;
   }): Promise<any> {
-    // 1. Run Vision AI Homework Auto-Checker
-    const aiResult = await VisionHomeworkCheckerService.gradeNotebookImage({
-      imageUrl: params.imageUrl,
-      subject: params.subject || 'Mathematics',
-      studentName: params.studentName
-    });
-
-    // 2. Save submission in MongoDB
+    // The answer is saved for the teacher. A mark comes only from the teacher (or a real AI check, which
+    // runs through the ERP homework AI check, contract §32); nothing is scored here.
+    const assignment = await (TeacherAssignmentModel as any).findOne({ _id: params.assignmentId, tenantOrgId: params.tenantOrgId }).catch(() => null);
+    if (!assignment) throw Object.assign(new Error('Homework not found in your school.'), { status: 404 });
     const submission = await (HomeworkSubmissionModel as any).create({
       assignmentId: params.assignmentId,
       tenantOrgId: params.tenantOrgId,
@@ -126,38 +123,15 @@ export class TeacherPortalService {
       studentId: params.studentId,
       studentName: params.studentName,
       imageUrl: params.imageUrl,
-      scoreObtained: aiResult.scoreObtained ? Math.round(aiResult.scoreObtained * 10) : 95,
-      maxScore: 100,
-      feedback: aiResult.aiSummary || 'Excellent work! Clean step-by-step resolution verified by AI Vision.',
-      rightAnswers: [
-        'Q1: Given step substitution & equation setup verified.',
-        'Q2: Mathematical operations and final simplification correct.'
-      ],
+      scoreObtained: null,
+      maxScore: assignment.maxScore || 0,
+      feedback: '',
+      rightAnswers: [],
       wrongAnswers: [],
-      teacherRemarks: 'AI Pre-Graded 95/100. Pending Teacher Final Audit.',
-      status: 'GRADED',
-      gradedAt: new Date()
+      teacherRemarks: '',
+      status: 'SUBMITTED'
     });
-
-    // 3. Increment assignment submission count
-    await (TeacherAssignmentModel as any).findByIdAndUpdate(params.assignmentId, {
-      $inc: { submissionsCount: 1 }
-    });
-
-    // 4. Update student user query count & telemetry analytics log
-    await TenantUserModel.findOneAndUpdate(
-      { tenantOrgId: params.tenantOrgId, externalId: params.studentId },
-      { $inc: { queriesUsed: 1 }, lastActive: new Date() }
-    );
-    await TenantAnalyticsLogModel.create({
-      tenantOrgId: params.tenantOrgId,
-      externalUserId: params.studentId,
-      featureName: 'visionHomework',
-      aiModelUsed: 'gpt-4o-vision',
-      costINR: 0.50,
-      timestamp: new Date()
-    });
-
+    await (TeacherAssignmentModel as any).findByIdAndUpdate(params.assignmentId, { $inc: { submissionsCount: 1 } });
     return submission;
   }
 
@@ -183,16 +157,13 @@ export class TeacherPortalService {
     if (params.status !== undefined) updateData.status = params.status;
     else updateData.status = 'REVIEWED';
 
-    try {
-      const submission = await (HomeworkSubmissionModel as any).findByIdAndUpdate(
-        params.submissionId,
-        { $set: updateData },
-        { new: true }
-      );
-      return submission || { _id: params.submissionId, ...params };
-    } catch (e) {
-      return { _id: params.submissionId, ...params };
-    }
+    const submission = await (HomeworkSubmissionModel as any).findByIdAndUpdate(
+      params.submissionId,
+      { $set: updateData },
+      { new: true }
+    ).catch(() => null);
+    if (!submission) throw Object.assign(new Error('Submission not found.'), { status: 404 });
+    return submission;
   }
 
   // --- 3. ATTENDANCE MANAGEMENT MODULE ---
@@ -239,10 +210,7 @@ export class TeacherPortalService {
       }
     }
     if (classId && classId !== 'ALL') {
-      const stdNum = classId.match(/\d+/)?.[0] || '10';
-      const secMatch = classId.match(/(?:[-_\s]|CLASS)?(?:\d+)?(?:[A-Z\s]+)?[-_\s]*([A-Z])(?:$|[-_\s])/i);
-      const sec = secMatch ? secMatch[1].toUpperCase() : 'A';
-      filter.classId = { $regex: new RegExp(`${stdNum}.*${sec}`, 'i') };
+      filter.classId = classId;
     }
 
     const targetDate = date || new Date().toISOString().split('T')[0];
@@ -282,14 +250,14 @@ export class TeacherPortalService {
             if (stuId) {
               records.push({
                 _id: `ROSTER-${stuId}`,
-                tenantOrgId: tenantOrgId || 'school_tenant',
-                classId: classId || '11 Commerce-A',
-                grade: classId?.includes('11') ? 'Class 11' : 'Class 10',
-                section: 'A',
+                tenantOrgId,
+                classId: classId || '',
+                grade: stu.grade || '',
+                section: stu.section || '',
                 date: targetDate,
                 studentId: stuId,
                 studentName: stu.name || stu.studentName,
-                status: 'PRESENT',
+                status: 'NOT_MARKED',
                 isLocked: false,
                 markedByTeacherId: '',
                 markedByTeacherName: ''
@@ -309,6 +277,7 @@ export class TeacherPortalService {
       absentCount: records.filter((r: any) => r.status === 'ABSENT').length,
       lateCount: records.filter((r: any) => r.status === 'LATE').length,
       leaveCount: records.filter((r: any) => r.status === 'LEAVE').length,
+      notMarkedCount: records.filter((r: any) => r.status === 'NOT_MARKED').length,
       records
     };
   }
@@ -322,11 +291,10 @@ export class TeacherPortalService {
       }
     }
     if (classId && classId !== 'ALL') {
-      const stdNum = classId.match(/\d+/)?.[0] || '10';
-      const secMatch = classId.match(/(?:[-_\s]|CLASS)?(?:\d+)?(?:[A-Z\s]+)?[-_\s]*([A-Z])(?:$|[-_\s])/i);
-      const sec = secMatch ? secMatch[1].toUpperCase() : 'A';
-      filter.classId = { $regex: new RegExp(`${stdNum}.*${sec}`, 'i') };
+      filter.classId = classId;
     }
+    if (!studentId) return { summary: null, records: [] };
+    filter.studentId = studentId;
 
     const records = await (AttendanceRecordModel as any).find(filter).sort({ date: -1 });
 
@@ -357,7 +325,8 @@ export class TeacherPortalService {
     const uniqueRecordsByDate: any[] = [];
     const seenDates = new Set<string>();
     for (const r of studentRecords) {
-      const d = r.date || (r.createdAt ? new Date(r.createdAt).toISOString().split('T')[0] : '2026-08-13');
+      const d = r.date || (r.createdAt ? new Date(r.createdAt).toISOString().split('T')[0] : '');
+      if (!d) continue;
       if (!seenDates.has(d)) {
         seenDates.add(d);
         uniqueRecordsByDate.push(r);
@@ -376,17 +345,17 @@ export class TeacherPortalService {
 
     const attendanceRate = totalWorkingDays > 0 
       ? Math.min(100, Math.round(((presentCount + lateCount * 0.8) / totalWorkingDays) * 100)) 
-      : 100;
+      : null;
 
     const todayRecord = studentRecords.find((r: any) => r.date === todayStr);
 
     const summaryPayload = {
-      totalWorkingDays: totalWorkingDays || 1,
-      presentCount: presentCount || 1,
+      totalWorkingDays,
+      presentCount,
       absentCount,
       lateCount,
       leaveCount,
-      attendanceRate: attendanceRate || 100,
+      attendanceRate,
       todayStatus: todayRecord ? todayRecord.status : (studentRecords.length > 0 ? studentRecords[0]?.status : 'NOT_MARKED'),
       markedByTeacherName: studentRecords.length > 0 ? (studentRecords[0]?.markedByTeacherName || '') : '',
       records: studentRecords
@@ -423,12 +392,7 @@ export class TeacherPortalService {
         filter.tenantOrgId = { $regex: new RegExp(cleanOrg.replace(/_/g, '.*'), 'i') };
       }
     }
-    if (classId && classId !== 'ALL') {
-      const stdNum = classId.match(/\d+/)?.[0] || '10';
-      const secMatch = classId.match(/(?:[-_\s]|CLASS)?(?:\d+)?(?:[A-Z\s]+)?[-_\s]*([A-Z])(?:$|[-_\s])/i);
-      const sec = secMatch ? secMatch[1].toUpperCase() : 'A';
-      filter.classId = { $regex: new RegExp(`${stdNum}.*${sec}`, 'i') };
-    }
+    if (classId && classId !== 'ALL') filter.classId = classId;
     if (teacherId && teacherId !== 'ALL') filter.teacherId = teacherId;
 
     const schedule = await (TimetableScheduleModel as any).find(filter).sort({ periodNumber: 1 });
@@ -518,26 +482,20 @@ export class TeacherPortalService {
     teacherId?: string;
     teacherName?: string;
   }): Promise<any> {
-    const orgId = params.tenantOrgId || 'mount_carmel_school';
-    const classId = params.classId || 'CLASS-10A';
     const dateStr = params.date || new Date().toISOString().split('T')[0];
-
-    // Fetch current attendance records for this class & date
-    const report = await this.getAttendanceReport(orgId, classId, dateStr);
-    const homeworkList = await this.getAssignments(orgId, classId, params.teacherId || 'ALL');
-
+    const report = await this.getAttendanceReport(params.tenantOrgId, params.classId, dateStr);
+    const homeworkList = await this.getAssignments(params.tenantOrgId, params.classId, params.teacherId || 'ALL');
     return {
       success: true,
-      tenantOrgId: orgId,
-      classId,
+      tenantOrgId: params.tenantOrgId,
+      classId: params.classId,
       date: dateStr,
-      syncedPeriods: 6,
-      totalStudentsSynced: report.totalStudents,
+      totalStudents: report.totalEnrolled,
       presentCount: report.presentCount,
       absentCount: report.absentCount,
-      homeworkSynced: homeworkList.length,
+      notMarkedCount: report.notMarkedCount,
+      homeworkCount: homeworkList.length,
       timestamp: new Date().toISOString(),
-      message: `🚀 [End-of-School Sync] Academic & Attendance data synced for ${classId} on ${dateStr}!`
     };
   }
 
@@ -548,39 +506,20 @@ export class TeacherPortalService {
     studentId: string;
     date?: string;
   }): Promise<any> {
-    const orgId = params.tenantOrgId || 'mount_carmel_school';
-    const classId = params.classId || 'CLASS-10A';
-    const studentId = params.studentId || 'STU-10492';
     const dateStr = params.date || new Date().toISOString().split('T')[0];
-
-    // Period-by-Period Timeline
-    const periods = [
-      { periodNumber: 1, startTime: '08:30 AM', endTime: '09:15 AM', subject: 'Mathematics', teacherName: 'Faculty Teacher', roomNumber: 'Room 101', status: 'PRESENT' },
-      { periodNumber: 2, startTime: '09:15 AM', endTime: '10:00 AM', subject: 'Physics', teacherName: 'Mr. Rajesh Gupta', roomNumber: 'Lab 2', status: 'PRESENT' },
-      { periodNumber: 3, startTime: '10:15 AM', endTime: '11:00 AM', subject: 'Chemistry', teacherName: 'Dr. Sunita Rao', roomNumber: 'Lab 1', status: studentId === 'STU-10494' ? 'ABSENT' : 'PRESENT' },
-      { periodNumber: 4, startTime: '11:00 AM', endTime: '11:45 AM', subject: 'English', teacherName: 'Mr. David Miller', roomNumber: 'Room 101', status: studentId === 'STU-10496' ? 'LATE' : 'PRESENT' },
-      { periodNumber: 5, startTime: '12:30 PM', endTime: '01:15 PM', subject: 'Computer Applications', teacherName: 'Faculty Teacher', roomNumber: 'Lab 3', status: 'PRESENT' },
-      { periodNumber: 6, startTime: '01:15 PM', endTime: '02:00 PM', subject: 'Social Science', teacherName: 'Mr. Vikram Shah', roomNumber: 'Room 101', status: 'PRESENT' }
-    ];
-
-    const studentNamesMap: Record<string, string> = {
-      'STU-10492': 'Aarav Sharma',
-      'STU-10493': 'Priya Patel',
-      'STU-10494': 'Rohan Verma',
-      'STU-10495': 'Diya Sengupta',
-      'STU-10496': 'Kavya Shah'
-    };
-
+    if (!params.studentId) return { studentId: '', classId: params.classId, date: dateStr, periods: [] };
+    const dayName = new Date(dateStr).toLocaleDateString('en-US', { weekday: 'long' }).toUpperCase();
+    const [slots, att] = await Promise.all([
+      (TimetableScheduleModel as any).find({ tenantOrgId: params.tenantOrgId, classId: params.classId, dayOfWeek: { $in: [dayName, dayName.slice(0, 3)] } }).sort({ periodNumber: 1 }).lean(),
+      (AttendanceRecordModel as any).findOne({ tenantOrgId: params.tenantOrgId, classId: params.classId, date: dateStr, studentId: params.studentId }).lean(),
+    ]);
     return {
-      studentId,
-      studentName: studentNamesMap[studentId] || 'Aarav Sharma',
-      classId,
+      studentId: params.studentId,
+      studentName: (att as any)?.studentName || '',
+      classId: params.classId,
       date: dateStr,
-      attendancePercentage: studentId === 'STU-10494' ? 66 : 100,
-      homeworkSubmitted: 4,
-      homeworkPending: studentId === 'STU-10494' ? 2 : 0,
-      quizBattleRank: studentId === 'STU-10492' ? '#1' : '#3',
-      periods
+      dayStatus: (att as any)?.status || 'NOT_MARKED',
+      periods: (slots as any[]).map((s) => ({ periodNumber: s.periodNumber, timeSlot: s.timeSlot || '', subject: s.subject || '', teacherName: s.teacherName || '', roomNumber: s.roomNumber || '' })),
     };
   }
 
@@ -594,58 +533,8 @@ export class TeacherPortalService {
     durationMinutes?: number;
     teacherName?: string;
   }): Promise<any> {
-    const marks = params.totalMarks || 50;
-    const duration = params.durationMinutes || 60;
-
-    const questions = [
-      {
-        questionId: 1,
-        type: 'MCQ',
-        questionText: `What are the roots of the quadratic equation x² - 5x + 6 = 0?`,
-        options: ['A) x = 2, 3', 'B) x = -2, -3', 'C) x = 1, 6', 'D) x = -1, -6'],
-        correctAnswer: 'A) x = 2, 3',
-        marks: 2,
-        explanation: 'Factoring (x - 2)(x - 3) = 0 gives roots x = 2 and x = 3.'
-      },
-      {
-        questionId: 2,
-        type: 'MCQ',
-        questionText: `If the discriminant (D = b² - 4ac) of a quadratic equation is zero, what is the nature of the roots?`,
-        options: ['A) Two distinct real roots', 'B) Two equal real roots', 'C) Complex imaginary roots', 'D) No roots'],
-        correctAnswer: 'B) Two equal real roots',
-        marks: 2,
-        explanation: 'When D = 0, the quadratic formula yields equal real roots x = -b / 2a.'
-      },
-      {
-        questionId: 3,
-        type: 'SHORT',
-        questionText: `Solve using quadratic formula: 2x² - 7x + 3 = 0. Show all calculation steps.`,
-        correctAnswer: 'x = 3 or x = 1/2',
-        marks: 5,
-        explanation: 'a=2, b=-7, c=3. D = (-7)² - 4(2)(3) = 49 - 24 = 25. x = (7 ± 5)/4 => x = 12/4 = 3 or x = 2/4 = 1/2.'
-      },
-      {
-        questionId: 4,
-        type: 'HOTS',
-        questionText: `High Order Challenge: A train travels a distance of 360 km at a uniform speed. If the speed had been 5 km/h more, it would have taken 1 hour less for the same journey. Find the speed of the train.`,
-        correctAnswer: 'Original Speed = 40 km/h',
-        marks: 10,
-        explanation: 'Let speed be x km/h. 360/x - 360/(x+5) = 1 => 360(5) = x(x+5) => x² + 5x - 1800 = 0 => (x+45)(x-40)=0 => x = 40 km/h.'
-      }
-    ];
-
-    const examPaper = await (TeacherExamPaperModel as any).create({
-      tenantOrgId: params.tenantOrgId,
-      classId: params.classId,
-      subject: params.subject,
-      examTitle: params.examTitle,
-      durationMinutes: duration,
-      totalMarks: marks,
-      teacherName: params.teacherName || 'Faculty Teacher',
-      questions
-    });
-
-    return examPaper;
+    // Before, every paper was the same four quadratic-equation questions whatever the subject.
+    throw Object.assign(new Error('Papers are made in the Exam Generator (AI). This quick generator is not connected.'), { status: 501, code: 'NOT_CONFIGURED' });
   }
 
   static async getTimetable(tenantOrgId: string, classId?: string, teacherId?: string): Promise<any[]> {
@@ -669,31 +558,26 @@ export class TeacherPortalService {
     totalQuestions?: number;
     questions?: any[];
   }): Promise<any> {
-    const code = params.roomCode || `EXAM-HALL-${Math.floor(100000 + Math.random() * 900000)}`;
+    const code = `EXAM-HALL-${crypto.randomInt(100000, 1000000)}`;
+    if (!Array.isArray(params.questions) || !params.questions.length) throw Object.assign(new Error('Add the questions first.'), { status: 400 });
 
     const room = await (LiveExamRoomModel as any).create({
       roomCode: code,
-      tenantOrgId: params.tenantOrgId || 'mount_carmel_school',
-      classId: params.classId || 'CLASS-10A',
-      hostTeacherId: params.hostTeacherId || 'TCH-901',
-      hostTeacherName: params.hostTeacherName || 'Faculty Teacher',
-      board: params.board || 'CBSE',
-      standard: params.standard || '10',
-      subject: params.subject || 'Science',
-      chapter: params.chapter || 'Chapter 11: Electricity',
-      topic: params.topic || 'Ohm\'s Law & Resistance',
-      language: params.language || 'English',
-      durationMinutes: params.durationMinutes || 15,
-      totalQuestions: params.totalQuestions || 10,
+      tenantOrgId: params.tenantOrgId,
+      classId: params.classId || '',
+      hostTeacherId: params.hostTeacherId || '',
+      hostTeacherName: params.hostTeacherName || '',
+      board: params.board || '',
+      standard: params.standard || '',
+      subject: params.subject || '',
+      chapter: params.chapter || '',
+      topic: params.topic || '',
+      language: params.language || '',
+      durationMinutes: Number(params.durationMinutes) || 0,
+      totalQuestions: params.questions.length,
       status: 'WAITING',
-      questions: params.questions || [
-        { questionId: 1, type: 'MCQ', questionText: 'State Ohm\'s Law and select correct mathematical formula.', options: ['A) V = IR', 'B) V = I/R', 'C) V = I²R', 'D) V = R/I'], correctAnswer: 'A) V = IR', marks: 2, explanation: 'Voltage V is directly proportional to Current I at constant temperature.' },
-        { questionId: 2, type: 'SHORT', questionText: 'Explain factors affecting resistance of a conductor.', correctAnswer: 'Length, Area of cross-section, Temperature, and Material resistivity.', marks: 5, explanation: 'R = ρL/A' }
-      ],
-      candidates: [
-        { studentId: 'STU-10492', studentName: 'Aarav Sharma', grade: 'Class 10', joinedAt: new Date(), score: '16/20', status: 'ONLINE 🟢', answers: [{ qId: 1, type: 'MCQ', text: 'Option A (V=IR formula)', isCorrect: true, score: 2 }] },
-        { studentId: 'STU-10493', studentName: 'Priya Patel', grade: 'Class 10', joinedAt: new Date(), score: '13/20', status: 'ONLINE 🟢', answers: [{ qId: 1, type: 'MCQ', text: 'Option A (V=IR formula)', isCorrect: true, score: 2 }] }
-      ]
+      questions: params.questions,
+      candidates: []
     });
     return room;
   }
@@ -701,32 +585,6 @@ export class TeacherPortalService {
   static async getLiveRoom(roomCode: string): Promise<any> {
     let room = await (LiveExamRoomModel as any).findOne({ roomCode: roomCode.toUpperCase().trim() });
     
-    // Seed virtual room if not in DB for seamless fallback demo
-    if (!room && roomCode.startsWith('EXAM-HALL-')) {
-      room = await (LiveExamRoomModel as any).create({
-        roomCode: roomCode.toUpperCase().trim(),
-        tenantOrgId: 'mount_carmel_school',
-        classId: 'CLASS-10A',
-        hostTeacherId: 'TCH-901',
-        hostTeacherName: 'Faculty Teacher',
-        board: 'CBSE',
-        standard: '10',
-        subject: 'Science',
-        chapter: 'Chapter 11: Electricity',
-        topic: 'Ohm\'s Law & Resistance',
-        language: 'English',
-        durationMinutes: 15,
-        totalQuestions: 10,
-        status: 'WAITING',
-        questions: [
-          { questionId: 1, type: 'MCQ', questionText: 'State Ohm\'s Law and select correct mathematical formula.', options: ['A) V = IR', 'B) V = I/R', 'C) V = I²R', 'D) V = R/I'], correctAnswer: 'A) V = IR', marks: 2, explanation: 'Voltage V is directly proportional to Current I.' },
-          { questionId: 2, type: 'SHORT', questionText: 'Explain factors affecting resistance of a conductor.', correctAnswer: 'Length, Area of cross-section, Temperature, and Material resistivity.', marks: 5, explanation: 'R = ρL/A' }
-        ],
-        candidates: [
-          { studentId: 'STU-10492', studentName: 'Aarav Sharma', grade: 'Class 10', joinedAt: new Date(), score: '16/20', status: 'ONLINE 🟢', answers: [{ qId: 1, type: 'MCQ', text: 'Option A (V=IR formula)', isCorrect: true, score: 2 }] }
-        ]
-      });
-    }
     return room;
   }
 
@@ -742,11 +600,11 @@ export class TeacherPortalService {
     const existingIdx = room.candidates.findIndex((c: any) => c.studentId === params.studentId || c.studentName === params.studentName);
     if (existingIdx === -1) {
       room.candidates.push({
-        studentId: params.studentId || `STU-${Math.floor(10000 + Math.random() * 90000)}`,
-        studentName: params.studentName || 'Student',
-        grade: params.grade || 'Class 10',
+        studentId: params.studentId,
+        studentName: params.studentName || '',
+        grade: params.grade || '',
         joinedAt: new Date(),
-        score: '0/20',
+        score: `0/${(room.questions || []).reduce((a: number, q: any) => a + (q.marks || 1), 0)}`,
         status: 'ONLINE 🟢',
         answers: []
       });
@@ -802,6 +660,10 @@ export class TeacherPortalService {
     const candidate = room.candidates.find((c: any) => c.studentId === params.studentId || c.studentName === params.studentId);
     if (candidate) {
       candidate.answers = candidate.answers || [];
+      const q = (room.questions || []).find((x: any) => x.questionId === params.answer?.qId);
+      if (!q) return room;
+      const isCorrect = String(params.answer.text || '').trim() === String(q.correctAnswer || '').trim();
+      params.answer = { qId: q.questionId, type: q.type, text: String(params.answer.text || ''), isCorrect, score: isCorrect ? (q.marks || 1) : 0 };
       const existingQIdx = candidate.answers.findIndex((a: any) => a.qId === params.answer.qId);
       if (existingQIdx >= 0) {
         candidate.answers[existingQIdx] = params.answer;
@@ -810,7 +672,7 @@ export class TeacherPortalService {
       }
       
       const totalEarned = candidate.answers.reduce((acc: number, curr: any) => acc + (curr.score || 0), 0);
-      const totalPossible = (room.questions && room.questions.length > 0) ? room.questions.reduce((acc: number, q: any) => acc + (q.marks || 1), 0) : 100;
+      const totalPossible = (room.questions || []).reduce((acc: number, q: any) => acc + (q.marks || 1), 0);
       candidate.score = `${totalEarned}/${totalPossible}`;
       candidate.status = candidate.answers.length >= (room.questions?.length || 10) ? 'SUBMITTED ✅' : `ANSWERING Q${candidate.answers.length + 1} ⚡`;
       
@@ -821,9 +683,8 @@ export class TeacherPortalService {
 
   // --- 7. PURGE & WIPE ALL TEACHER PORTAL DATA ---
   static async clearAllData(tenantOrgId?: string, classId?: string): Promise<{ success: boolean; message: string }> {
-    const filter: any = {};
-    if (tenantOrgId && tenantOrgId !== 'ALL') filter.tenantOrgId = tenantOrgId;
-    if (classId && classId !== 'ALL') filter.classId = classId;
+    if (!tenantOrgId || tenantOrgId === 'ALL' || !classId || classId === 'ALL') throw Object.assign(new Error('Choose the school and class to clear.'), { status: 400 });
+    const filter: any = { tenantOrgId, classId };
 
     await (AttendanceRecordModel as any).deleteMany(filter);
     await (TeacherAssignmentModel as any).deleteMany(filter);
@@ -840,224 +701,37 @@ export class TeacherPortalService {
 
   // --- 8. CLASS ROSTER & CUSTOM ROLL/GR NUMBER MANAGEMENT ---
   static async getClassStudentsRoster(tenantOrgId: string, classId: string, schoolName: string = '') {
-    let classNum = '';
-    let sectionStr = '';
-    let streamStr = '';
-
-    const upperClass = classId.toUpperCase();
-    const numMatch = classId.match(/\d+/);
-    if (numMatch) classNum = numMatch[0];
-
-    const secExplicit = upperClass.match(/SEC_([A-Z])(?:_|$)/);
-    if (secExplicit) {
-      sectionStr = secExplicit[1];
-    } else {
-      const fallbackSec = classId.match(/(?:[-_\s]|CLASS)?(?:\d+)?(?:[A-Z\s]+)?[-_\s]*([A-Z])(?:$|[-_\s])/i);
-      if (fallbackSec) sectionStr = fallbackSec[1].toUpperCase();
+    // Only users whose tenantOrgId is exactly this school's. Before, all users of the platform were read
+    // and matched by pieces of the school name (any school with "school" in its name leaked in).
+    const orgId = String(tenantOrgId || '').trim();
+    if (!orgId || orgId === 'independent_teacher') return [];
+    const orgIds = [...new Set([orgId, cleanTenantOrgId(orgId)])];
+    const notTeacher = { role: { $nin: ['TEACHER', 'teacher', 'FACULTY', 'PRINCIPAL', 'ADMIN', 'admin'] } };
+    const classNum = (classId || '').match(/\d+/)?.[0] || '';
+    const secMatch = (classId || '').match(/[-_\s]([A-H])$/i);
+    const section = secMatch ? secMatch[1].toUpperCase() : '';
+    const inClass = (std: any, sec: any) => (!classNum || String(std || '').match(/\d+/)?.[0] === classNum) && (!section || String(sec || '').toUpperCase().endsWith(section));
+    const seen = new Set<string>();
+    const out: any[] = [];
+    const tus: any[] = await TenantUserModel.find({ tenantOrgId: { $in: orgIds }, ...notTeacher }).lean();
+    for (const tu of tus) {
+      const key = String(tu.email || tu.externalId || tu._id).toLowerCase();
+      if (seen.has(key) || !inClass(tu.grade || tu.classId, tu.section || tu.classId)) continue;
+      seen.add(key);
+      out.push({ _id: tu._id, tenantOrgId: tu.tenantOrgId, externalId: tu.externalId || String(tu._id), name: tu.name || '', email: tu.email || '', role: 'STUDENT', grade: tu.grade || '', section: tu.section || '', stream: tu.stream || '', schoolName: tu.schoolName || schoolName || '', classId, rollNumber: tu.rollNumber || '', enrollmentNo: tu.enrollmentNo || '', isSchoolStudent: true, status: tu.status || 'ACTIVE' });
     }
-
-    if (upperClass.includes('COMMERCE')) streamStr = 'Commerce';
-    else if (upperClass.includes('PCB')) streamStr = 'Science (PCB)';
-    else if (upperClass.includes('PCM') || upperClass.includes('SCIENCE')) streamStr = 'Science (PCM)';
-    else if (upperClass.includes('ARTS')) streamStr = 'Arts';
-
-    const cleanOrgId = tenantOrgId ? cleanTenantOrgId(tenantOrgId) : (schoolName ? cleanTenantOrgId(schoolName) : '');
-    console.log(`[Roster] Params: cleanOrgId=${cleanOrgId} schoolName="${schoolName}" classId=${classId} → std=${classNum}, sec=${sectionStr}, stream=${streamStr}`);
-
-    const schoolTokens: string[] = [];
-    if (schoolName && schoolName.trim().length >= 2) {
-      schoolName.trim().toLowerCase().split(/\s+/).forEach((tok: string) => {
-        const cleanTok = tok.replace(/[^a-z0-9]/gi, '');
-        if (cleanTok.length >= 2) schoolTokens.push(cleanTok);
-      });
-      schoolTokens.push(cleanTenantOrgId(schoolName));
+    const users: any[] = await User.find({ tenantOrgId: { $in: orgIds }, isTeacher: { $ne: true }, ...notTeacher }).lean();
+    for (const u of users) {
+      const key = String(u.email || u._id).toLowerCase();
+      if (seen.has(key) || !inClass(u.standard || u.grade, u.section)) continue;
+      seen.add(key);
+      out.push({ _id: u._id, tenantOrgId: u.tenantOrgId, externalId: String(u._id), name: `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email || '', email: u.email || '', role: 'STUDENT', grade: u.standard ? String(u.standard) : '', section: u.section || '', stream: u.stream || '', schoolName: u.schoolName || schoolName || '', classId, rollNumber: u.rollNumber || '', enrollmentNo: u.enrollmentNo || '', isSchoolStudent: true, status: 'ACTIVE' });
     }
-    if (tenantOrgId && tenantOrgId !== 'independent_teacher') {
-      schoolTokens.push(tenantOrgId.toLowerCase());
-      schoolTokens.push(cleanTenantOrgId(tenantOrgId));
-    }
-
-    const seenIds = new Set<string>();
-    const combinedRoster: any[] = [];
-
-    // STEP 1: Search TenantUserModel first (primary operational store)
-    try {
-      const tenantUsers = await TenantUserModel.find({}).lean();
-      tenantUsers.forEach((tu: any) => {
-        const key = (tu.email || tu.externalId || tu._id.toString()).toLowerCase();
-        if (seenIds.has(key)) return;
-
-        // Skip non-students if explicitly defined as teacher
-        const tuRole = (tu.role || '').toUpperCase();
-        if (tuRole && tuRole === 'TEACHER') return;
-
-        const tuStdNum = (tu.grade || tu.classId || '').toString().match(/\d+/)?.[0] || '';
-        if (classNum && tuStdNum && tuStdNum !== classNum) return;
-
-        const tuSecRaw = (tu.section || tu.classId || '').toString().trim().toUpperCase();
-        const tuSecMatch = tuSecRaw.match(/(?:SEC[-_\s]*)?([A-H])/i);
-        const tuSecStr = tuSecMatch ? tuSecMatch[1].toUpperCase() : (tuSecRaw.slice(-1) || 'A');
-        if (sectionStr && tuSecStr && tuSecStr !== sectionStr) return;
-
-        // Strict Stream Filter
-        if (streamStr) {
-          const tuStream = (tu.stream || tu.grade || tu.classId || '').toString().toLowerCase();
-          const targetStr = streamStr.toLowerCase();
-          if (targetStr.includes('commerce') && !tuStream.includes('commerce')) return;
-          if (targetStr.includes('pcb') && (!tuStream.includes('pcb') && !tuStream.includes('b'))) return;
-          if (targetStr.includes('pcm') && (!tuStream.includes('pcm') && !tuStream.includes('a') && !tuStream.includes('science'))) return;
-          if (targetStr.includes('arts') && !tuStream.includes('arts')) return;
-        }
-
-        // School match check
-        const tuSchool = (tu.schoolName || tu.tenantOrgId || '').toLowerCase();
-        const tuCleanOrg = cleanTenantOrgId(tuSchool);
-        let tuSchoolMatches = false;
-
-        if (cleanOrgId && cleanOrgId !== 'independent_teacher' && tuCleanOrg.includes(cleanOrgId)) {
-          tuSchoolMatches = true;
-        } else {
-          for (const token of schoolTokens) {
-            if (!token || token.length < 2) continue;
-            if (tuSchool.includes(token) || tuCleanOrg.includes(token)) {
-              tuSchoolMatches = true;
-              break;
-            }
-          }
-        }
-        if (!tuSchoolMatches) return;
-
-        seenIds.add(key);
-        combinedRoster.push({
-          _id: tu._id,
-          tenantOrgId: tu.tenantOrgId || cleanOrgId,
-          externalId: tu.externalId || tu._id.toString(),
-          name: tu.name || tu.email || 'Student',
-          email: tu.email || '',
-          mobile: tu.mobile || '',
-          role: 'STUDENT',
-          grade: `Class ${tuStdNum || classNum}`,
-          section: tuSecStr || sectionStr || 'A',
-          stream: tu.stream || streamStr || '',
-          schoolName: tu.schoolName || schoolName || '',
-          board: tu.board || '',
-          medium: tu.medium || '',
-          classId: classId,
-          assignedClasses: [classId],
-          rollNumber: tu.rollNumber || '',
-          enrollmentNo: tu.enrollmentNo || '',
-          isSchoolStudent: true,
-          status: tu.status || 'ACTIVE'
-        });
-      });
-    } catch (e) {
-      console.error('[Roster] Error reading TenantUserModel:', e);
-    }
-
-    // STEP 2: Query User collection (base user store) to catch all students
-    try {
-      const allUsers = await User.find({}).lean();
-
-      allUsers.forEach((u: any) => {
-        const key = (u.email || u._id.toString()).toLowerCase();
-        if (seenIds.has(key)) return;
-
-        // Filter out teachers/admins if role was misconfigured
-        const uRole = (u.role || u.userType || u.roleInSchool || '').toString().toUpperCase();
-        if (uRole === 'TEACHER' || uRole === 'FACULTY' || uRole === 'PRINCIPAL' || uRole === 'ADMIN' || u.isTeacher === true) return;
-
-        // Field 1: Standard match
-        const uStdRaw = (u.standard || u.grade_level || u.grade || u.classId || '').toString();
-        const uStdNum = uStdRaw.match(/\d+/)?.[0] || '';
-        if (classNum && uStdNum && uStdNum !== classNum) return;
-
-        // Field 2: Section match
-        const uSecRaw = (u.section || u.classId || 'A').toString().trim().toUpperCase();
-        const uSecMatch = uSecRaw.match(/(?:SEC[-_\s]*)?([A-H])/i);
-        const uSecStr = uSecMatch ? uSecMatch[1].toUpperCase() : (uSecRaw.charAt(0) || 'A');
-        if (sectionStr && uSecStr && uSecStr !== sectionStr) return;
-
-        // Field 3: Strict Stream Match
-        if (streamStr) {
-          const uStream = (u.stream || u.standard || u.grade || u.classId || '').toString().toLowerCase();
-          const targetStr = streamStr.toLowerCase();
-          if (targetStr.includes('commerce') && !uStream.includes('commerce')) return;
-          if (targetStr.includes('pcb') && (!uStream.includes('pcb') && !uStream.includes('b'))) return;
-          if (targetStr.includes('pcm') && (!uStream.includes('pcm') && !uStream.includes('a') && !uStream.includes('science'))) return;
-          if (targetStr.includes('arts') && !uStream.includes('arts')) return;
-        }
-
-        // Field 4: School Name / tenantOrgId match
-        const uSchool = (u.schoolName || u.school_name || u.school || u.tenantOrgId || '').toLowerCase();
-        const uOrgId = (u.tenantOrgId || '').toLowerCase();
-        const uCleanOrg = cleanTenantOrgId(uSchool || uOrgId);
-
-        let schoolMatches = false;
-        if (cleanOrgId && cleanOrgId !== 'independent_teacher' && uCleanOrg.includes(cleanOrgId)) {
-          schoolMatches = true;
-        } else {
-          for (const token of schoolTokens) {
-            if (!token || token.length < 2) continue;
-            if (uSchool.includes(token) || uOrgId.includes(token) || uCleanOrg.includes(token)) {
-              schoolMatches = true;
-              break;
-            }
-          }
-        }
-
-        if (!schoolMatches) return;
-
-        console.log(`[Roster] ✅ Matched User: ${u.email} | school=${u.schoolName || u.school_name} | std=${uStdNum} | sec=${uSecStr}`);
-
-        seenIds.add(key);
-        combinedRoster.push({
-          _id: u._id,
-          tenantOrgId: u.tenantOrgId || cleanOrgId,
-          externalId: u._id.toString(),
-          name: `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email || 'Student',
-          email: u.email || '',
-          mobile: u.mobile_number || u.mobile || '',
-          role: 'STUDENT',
-          grade: `Class ${uStdNum || classNum}`,
-          section: uSecStr || sectionStr || 'A',
-          stream: u.stream || streamStr || '',
-          schoolName: u.schoolName || u.school_name || schoolName || '',
-          board: u.board || '',
-          medium: u.medium || '',
-          classId: classId,
-          assignedClasses: [classId],
-          rollNumber: u.rollNumber || '',
-          enrollmentNo: u.enrollmentNo || '',
-          isSchoolStudent: true,
-          status: 'ACTIVE'
-        });
-      });
-    } catch (e) {
-      console.error('[Roster] Error reading User collection:', e);
-    }
-
-    return combinedRoster.sort((a: any, b: any) => {
-      const numA = parseInt(a.rollNumber || '99999', 10);
-      const numB = parseInt(b.rollNumber || '99999', 10);
-      if (!isNaN(numA) && !isNaN(numB) && numA !== numB) return numA - numB;
-      return (a.name || '').localeCompare(b.name || '');
-    });
+    return out.sort((a, b) => (parseInt(a.rollNumber || '99999', 10) - parseInt(b.rollNumber || '99999', 10)) || String(a.name).localeCompare(String(b.name)));
   }
 
   static async getRollNoConfig(tenantOrgId: string, classId: string) {
-    let config = await (SchoolRollNoConfigModel as any).findOne({ tenantOrgId, classId });
-    if (!config) {
-      config = await (SchoolRollNoConfigModel as any).create({
-        tenantOrgId,
-        classId,
-        prefix: '12-ER-',
-        yearCode: '2026',
-        startingSequence: 1001,
-        currentSequence: 1000,
-        autoGenerate: true
-      });
-    }
-    return config;
+    return (SchoolRollNoConfigModel as any).findOne({ tenantOrgId, classId });
   }
 
   static async updateRollNoConfig(data: any) {
@@ -1089,7 +763,7 @@ export class TeacherPortalService {
 
     if (params.isSchoolStudent && params.schoolName && params.classId) {
       const config = await this.getRollNoConfig(cleanOrg, params.classId);
-      if (config.autoGenerate && !finalEnrollmentNo) {
+      if (config && config.autoGenerate && !finalEnrollmentNo) {
         config.currentSequence += 1;
         await config.save();
         finalEnrollmentNo = `${config.prefix}${config.yearCode}-${config.currentSequence}`;

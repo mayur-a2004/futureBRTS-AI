@@ -5,11 +5,12 @@ import { minervaApi } from '../../api/minerva.api';
 import { BOARDS, STANDARDS, STANDARD_SUBJECTS_MAP, SUBJECTS, isSchoolStandard } from './MinervaQuizBattlePage';
 import { isHigherEdStandard, HIGHER_ED_COURSES, HIGHER_ED_SEMESTERS, HIGHER_ED_SUBJECTS_CATALOG } from '../teacher/TeacherWorkspacePage';
 import { io, Socket } from 'socket.io-client';
-import { 
-    ChevronLeft, Award, Clock, FileText, CheckCircle, 
+import {
+    ChevronLeft, Award, Clock, FileText, CheckCircle,
     Loader2, BookOpen, AlertCircle, Sparkles, Trash2,
     Users, Play, Copy, Check, Trophy, Send, X
 } from 'lucide-react';
+import { useI18n } from '@/i18n';
 
 const gradeColor: Record<string, string> = {
     'A+': 'text-emerald-400', A: 'text-emerald-400', B: 'text-indigo-400',
@@ -119,6 +120,7 @@ export const SYLLABUS_CATALOG: Record<string, Record<string, { chapter: string; 
 };
 
 const MinervaExamListPage: React.FC = () => {
+  const { t } = useI18n();
     const { token, user } = useAuth() as any;
     const navigate = useNavigate();
     
@@ -372,8 +374,9 @@ const MinervaExamListPage: React.FC = () => {
                 headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
                 body: JSON.stringify({
                     roomCode: code,
-                    studentId: user?._id || `STU-${Math.floor(10000 + Math.random() * 90000)}`,
-                    studentName: user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'Student' : 'Student',
+                    // the id of the student comes from the login; it is never made up here
+                    studentId: String(user?._id || user?.id || ''),
+                    studentName: user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || String(user?.name || user?.email || 'Student') : 'Student',
                     grade: 'Class 10'
                 })
             });
@@ -809,7 +812,7 @@ const MinervaExamListPage: React.FC = () => {
                         <ChevronLeft size={16} />
                     </button>
                     <h1 className="font-black text-base bg-clip-text text-transparent bg-gradient-to-r from-white to-indigo-200 flex-1">
-                        {loadedCustomExam ? '📝 Custom Question Paper & Solution' : '📋 Exams & Assessments'}
+                        {loadedCustomExam ? `📝 ${t('minerva.exam.customPaper')}` : `📋 ${t('minerva.exam.list')}`}
                     </h1>
                 </div>
             </div>
@@ -820,14 +823,14 @@ const MinervaExamListPage: React.FC = () => {
                 {loadedCustomExam ? (
                     <div className="space-y-6">
                         <div className="relative">
-                            {customEditMode && <div className="absolute -top-10 right-0 text-sm text-blue-400 font-bold bg-blue-900/20 p-2 rounded">Edit Mode Active</div>}
+                            {customEditMode && <div className="absolute -top-10 right-0 text-sm text-blue-400 font-bold bg-blue-900/20 p-2 rounded">{t('bt.edit.mode.active')}</div>}
                             <div id="printable-exam" className="bg-white text-slate-900 p-8 md:p-10 rounded-3xl shadow-2xl mb-8 relative pb-20 border border-slate-200">
                                 
                                 <div className="text-center border-b-2 border-slate-800 pb-6 mb-8">
                                     {customEditMode ? (
                                         <div className="space-y-4">
                                             <div className="flex items-center gap-2">
-                                                <span className="font-bold text-slate-900 text-sm">Paper Title:</span>
+                                                <span className="font-bold text-slate-900 text-sm">{t('bt.paper.title')}</span>
                                                 <input type="text" className="text-2xl font-bold text-center w-full bg-slate-100 border-2 border-blue-400 rounded p-1 outline-none text-slate-900" value={loadedCustomExam.title || 'Exam Paper'} onChange={e => setLoadedCustomExam({...loadedCustomExam, title: e.target.value})} />
                                             </div>
                                             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm text-left border-2 border-blue-400 p-4 rounded bg-slate-5">
@@ -836,11 +839,11 @@ const MinervaExamListPage: React.FC = () => {
                                                     <input type="text" className="border border-blue-400 px-2 py-1 bg-white rounded outline-none flex-1 text-slate-900 text-xs" value={loadedCustomExam.board || ''} onChange={e => setLoadedCustomExam({...loadedCustomExam, board: e.target.value})} />
                                                 </div>
                                                 <div className="flex items-center gap-2">
-                                                    <span className="font-bold">Subject:</span>
+                                                    <span className="font-bold">{t('bt.subject')}</span>
                                                     <input type="text" className="border border-blue-400 px-2 py-1 bg-white rounded outline-none flex-1 text-slate-900 text-xs" value={loadedCustomExam.subject || ''} onChange={e => setLoadedCustomExam({...loadedCustomExam, subject: e.target.value})} />
                                                 </div>
                                                 <div className="flex items-center gap-2">
-                                                    <span className="font-bold">Standard:</span>
+                                                    <span className="font-bold">{t('bt.standard')}</span>
                                                     <input type="text" className="border border-blue-400 px-2 py-1 bg-white rounded outline-none flex-1 text-slate-900 text-xs" value={loadedCustomExam.standard || ''} onChange={e => setLoadedCustomExam({...loadedCustomExam, standard: e.target.value})} />
                                                 </div>
                                             </div>
@@ -851,12 +854,12 @@ const MinervaExamListPage: React.FC = () => {
                                             <div className="border-2 border-slate-800 p-4 rounded bg-slate-50 text-slate-850 text-xs">
                                                 <div className="grid grid-cols-2 gap-3 text-left">
                                                     <div><strong>Board:</strong> {loadedCustomExam.board || customBoard}</div>
-                                                    <div><strong>Subject:</strong> {loadedCustomExam.subject}</div>
-                                                    <div><strong>Standard:</strong> {loadedCustomExam.standard} {loadedCustomExam.stream ? `(${loadedCustomExam.stream})` : ''}</div>
-                                                    <div><strong>Difficulty:</strong> {loadedCustomExam.difficulty || 'Medium'}</div>
-                                                    <div className="col-span-2"><strong>Scope:</strong> {loadedCustomExam.examScope || 'AI Predicted'}</div>
+                                                    <div><strong>{t('bt.subject')}</strong> {loadedCustomExam.subject}</div>
+                                                    <div><strong>{t('bt.standard')}</strong> {loadedCustomExam.standard} {loadedCustomExam.stream ? `(${loadedCustomExam.stream})` : ''}</div>
+                                                    <div><strong>{t('bt.difficulty')}</strong> {loadedCustomExam.difficulty || 'Medium'}</div>
+                                                    <div className="col-span-2"><strong>{t('bt.scope')}</strong> {loadedCustomExam.examScope || 'AI Predicted'}</div>
                                                     <div><strong>Time Allowed:</strong> 3 Hours</div>
-                                                    <div><strong>Total Marks:</strong> {loadedCustomExam.marks} Marks</div>
+                                                    <div><strong>Total Marks:</strong> {loadedCustomExam.marks} {t('bt.marks')}</div>
                                                 </div>
                                             </div>
                                         </>
@@ -1061,11 +1064,11 @@ const MinervaExamListPage: React.FC = () => {
                                             <label className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-1.5 block">Exam Language</label>
                                             <select value={examLanguage} onChange={e => setExamLanguage(e.target.value)}
                                                 className="w-full bg-black/40 border border-white/10 rounded-2xl px-4 py-3 text-xs text-white outline-none">
-                                                <option value="english">English (English)</option>
-                                                <option value="hinglish">Hinglish (Mix)</option>
-                                                <option value="hindi">Hindi (हिंदी)</option>
+                                                <option value="english">{t('bt.english')} (English)</option>
+                                                <option value="hinglish">{t('bt.hinglish')} (Mix)</option>
+                                                <option value="hindi">{t('bt.hindi')} (हिंदी)</option>
                                                 <option value="marathi">Marathi (मराठी)</option>
-                                                <option value="gujarati">Gujarati (ગુજરાતી)</option>
+                                                <option value="gujarati">{t('bt.gujarati')} (ગુજરાતી)</option>
                                                 <option value="bengali">Bengali (বাংলা)</option>
                                                 <option value="tamil">Tamil (தமிழ்)</option>
                                                 <option value="telugu">Telugu (తెలుగు)</option>
@@ -1099,7 +1102,7 @@ const MinervaExamListPage: React.FC = () => {
                                     {/* Mode selector: Syllabus vs Old Paper */}
                                     <div className="grid grid-cols-2 gap-3 border-b border-white/5 pb-4">
                                         <div>
-                                            <label className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-1.5 block">Generation Goal</label>
+                                            <label className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-1.5 block">{t('bt.generation.goal')}</label>
                                             <div className="flex gap-1.5 bg-black/45 p-1 rounded-xl">
                                                 <button type="button" onClick={() => setInputMode('syllabus')}
                                                     className={`flex-1 py-2 rounded-lg text-[10px] font-black transition-all ${inputMode === 'syllabus' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>
@@ -1232,12 +1235,12 @@ const MinervaExamListPage: React.FC = () => {
                                             <label className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-1.5 block">Marks*</label>
                                             <select value={customMarks} onChange={e => setCustomMarks(e.target.value)}
                                                 className="w-full bg-black/40 border border-white/10 rounded-2xl px-4 py-3 text-xs text-white outline-none">
-                                                <option value="10">10 Marks</option>
-                                                <option value="20">20 Marks</option>
-                                                <option value="25">25 Marks</option>
-                                                <option value="50">50 Marks</option>
-                                                <option value="80">80 Marks</option>
-                                                <option value="100">100 Marks</option>
+                                                <option value="10">{t('bt.10.marks')}</option>
+                                                <option value="20">{t('bt.20.marks')}</option>
+                                                <option value="25">{t('bt.25.marks')}</option>
+                                                <option value="50">{t('bt.50.marks')}</option>
+                                                <option value="80">{t('bt.80.marks')}</option>
+                                                <option value="100">{t('bt.100.marks')}</option>
                                             </select>
                                         </div>
                                         <div>
@@ -1246,7 +1249,7 @@ const MinervaExamListPage: React.FC = () => {
                                                 className="w-full bg-black/40 border border-white/10 rounded-2xl px-4 py-3 text-xs text-white outline-none">
                                                 <option value="Easy">Easy</option>
                                                 <option value="Medium">Medium</option>
-                                                <option value="Hard">Hard</option>
+                                                <option value="Hard">{t('bt.hard')}</option>
                                             </select>
                                         </div>
                                         <div>
@@ -1254,9 +1257,9 @@ const MinervaExamListPage: React.FC = () => {
                                             <select value={customLanguage} onChange={e => setCustomLanguage(e.target.value)}
                                                 className="w-full bg-black/40 border border-white/10 rounded-2xl px-4 py-3 text-xs text-white outline-none">
                                                 <option value="Auto-Detect">Auto-Detect</option>
-                                                <option value="English">English</option>
-                                                <option value="Hindi">Hindi</option>
-                                                <option value="Gujarati">Gujarati</option>
+                                                <option value="English">{t('bt.english')}</option>
+                                                <option value="Hindi">{t('bt.hindi')}</option>
+                                                <option value="Gujarati">{t('bt.gujarati')}</option>
                                             </select>
                                         </div>
                                     </div>
@@ -1573,7 +1576,7 @@ const MinervaExamListPage: React.FC = () => {
                                                             {/* 4. Chapter (Dynamic - Enabled for CHAPTER & TOPIC scope) */}
                                                             {liveScope !== 'FULL_SUBJECT' && (
                                                                 <div className="sm:col-span-2 md:col-span-3">
-                                                                    <label className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1 block">Select Chapter</label>
+                                                                    <label className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1 block">{t('bt.select.chapter')}</label>
                                                                     <select value={liveChapter}
                                                                         onChange={e => {
                                                                             const newCh = e.target.value;

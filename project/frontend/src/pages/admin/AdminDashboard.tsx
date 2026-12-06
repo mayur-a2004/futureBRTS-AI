@@ -5,25 +5,20 @@ import {
     Map,
     Clock,
     TrendingUp,
-    ArrowUpRight,
-    ArrowDownRight,
     Filter,
     MoreHorizontal,
     Activity
 } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { useI18n } from '@/i18n';
 
-const StatCard = ({ title, value, change, trend, icon: Icon, color }: any) => (
+const StatCard = ({ title, value, icon: Icon, color }: any) => (
     <div className="p-6 rounded-3xl bg-white/[0.02] border border-white/5 relative group hover:bg-white/[0.04] transition-all overflow-hidden">
         <div className={`absolute top-0 right-0 w-32 h-32 bg-${color}-500/5 blur-3xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity`} />
 
         <div className="flex justify-between items-start mb-4 relative z-10">
             <div className={`p-3 rounded-2xl bg-${color}-500/10 border border-${color}-500/20`}>
                 <Icon size={24} className={`text-${color}-400`} />
-            </div>
-            <div className={`flex items-center gap-1 text-xs font-black ${trend === 'up' ? 'text-emerald-400' : 'text-rose-400'}`}>
-                {trend === 'up' ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
-                {change}%
             </div>
         </div>
 
@@ -35,6 +30,7 @@ const StatCard = ({ title, value, change, trend, icon: Icon, color }: any) => (
 );
 
 export default function AdminDashboard() {
+  const { t } = useI18n();
     const [stats, setStats] = useState<any>(null);
     const [recentActivities, setRecentActivities] = useState<any[]>([]);
     const [telemetry, setTelemetry] = useState<any>(null);
@@ -43,11 +39,27 @@ export default function AdminDashboard() {
     const [timeframe, setTimeframe] = useState<string>('today');
     const [pageBreakdown, setPageBreakdown] = useState<any[]>([]);
     const [neuralEvents, setNeuralEvents] = useState<any[]>([]);
+    // the measured numbers of the platform (database size, engine pool) — never written in the page
+    const [platform, setPlatform] = useState<any>(null);
 
     useEffect(() => {
         fetchData('today');
         fetchLockdownStatus();
+        fetchPlatformStats();
     }, []);
+
+    const fetchPlatformStats = async () => {
+        try {
+            const token = localStorage.getItem('fbrts_token') || localStorage.getItem('token') || localStorage.getItem('minerva_token');
+            const res = await fetch('/api/admin/platform-stats', {
+                headers: { ...(token ? { 'Authorization': `Bearer ${token}` } : {}) }
+            });
+            const data = await res.json();
+            if (data.success) setPlatform(data);
+        } catch (e) {
+            console.error('Platform stats error', e);
+        }
+    };
 
     const fetchLockdownStatus = async () => {
         try {
@@ -125,7 +137,7 @@ export default function AdminDashboard() {
                 <div>
                     <div className="flex items-center gap-2">
                         <span className="text-xl">🚨</span>
-                        <h3 className="text-base font-black tracking-tight uppercase">Emergency Website Lockdown & System Kill Switch</h3>
+                        <h3 className="text-base font-black tracking-tight uppercase">{t('adm.emergency.website.lockdown.system.kill.switch')}</h3>
                     </div>
                     <p className="text-xs text-gray-400 mt-1 font-medium max-w-xl">
                         If hackers, DDoS, or security emergencies occur, press this button to immediately take down site access for non-admins. Press again to restore normal operations instantly.
@@ -143,8 +155,8 @@ export default function AdminDashboard() {
             {/* Header Section */}
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
                 <div>
-                    <h1 className="text-4xl font-black text-white tracking-tighter">Command Dashboard</h1>
-                    <p className="text-gray-400 mt-2 font-medium">Real-time intelligence from the Future BRTS neural network.</p>
+                    <h1 className="text-4xl font-black text-white tracking-tighter">{t('adm.command.dashboard')}</h1>
+                    <p className="text-gray-400 mt-2 font-medium">{t('adm.real.time.intelligence.from.the.future.brts.neural.network')}</p>
                 </div>
                 <div className="flex items-center gap-3">
                     <button className="px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-black hover:bg-white/10 transition-all flex items-center gap-2">
@@ -160,7 +172,7 @@ export default function AdminDashboard() {
             <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                     <Filter size={16} className="text-indigo-400" />
-                    <span className="text-xs font-black uppercase tracking-widest text-white">Analytics Timeframe:</span>
+                    <span className="text-xs font-black uppercase tracking-widest text-white">{t('adm.analytics.timeframe')}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                     {[
@@ -192,33 +204,25 @@ export default function AdminDashboard() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                 <StatCard
                     title="Live Active Users"
-                    value={stats?.liveActiveUsers || "3"}
-                    change="+18"
-                    trend="up"
+                    value={stats?.liveActiveUsers ?? '—'}
                     icon={Activity}
                     color="rose"
                 />
                 <StatCard
                     title="Total Visitors"
-                    value={stats?.totalVisitors || "2,840"}
-                    change="+24"
-                    trend="up"
+                    value={stats?.totalVisitors ?? '—'}
                     icon={Users}
                     color="indigo"
                 />
                 <StatCard
                     title="Monthly Active Users (MAU)"
-                    value={stats?.monthlyActiveUsers || "142"}
-                    change="+14"
-                    trend="up"
+                    value={stats?.monthlyActiveUsers ?? '—'}
                     icon={Zap}
                     color="amber"
                 />
                 <StatCard
                     title="Monthly Visitors"
-                    value={stats?.monthlyVisitors || "8,940"}
-                    change="+32"
-                    trend="up"
+                    value={stats?.monthlyVisitors ?? '—'}
                     icon={Map}
                     color="purple"
                 />
@@ -239,10 +243,10 @@ export default function AdminDashboard() {
                     <table className="w-full text-left">
                         <thead className="bg-white/[0.03] border-b border-white/5">
                             <tr>
-                                <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Page Route URL</th>
-                                <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Visitors</th>
-                                <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Active Users</th>
-                                <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Traffic Share</th>
+                                <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.page.route.url')}</th>
+                                <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.visitors')}</th>
+                                <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.active.users')}</th>
+                                <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.traffic.share')}</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-white/5">
@@ -278,8 +282,8 @@ export default function AdminDashboard() {
                 {/* Recent Neural Events Table (Image 2) */}
                 <div className="lg:col-span-2 space-y-6">
                     <div className="flex items-center justify-between">
-                        <h2 className="text-xl font-black text-white tracking-tight">Recent Neural Events</h2>
-                        <button className="text-indigo-400 text-xs font-black uppercase tracking-widest hover:text-indigo-300">View All</button>
+                        <h2 className="text-xl font-black text-white tracking-tight">{t('adm.recent.neural.events')}</h2>
+                        <button className="text-indigo-400 text-xs font-black uppercase tracking-widest hover:text-indigo-300">{t('adm.view.all')}</button>
                     </div>
 
                     <div className="rounded-3xl border border-white/5 bg-white/[0.01] overflow-hidden">
@@ -289,7 +293,7 @@ export default function AdminDashboard() {
                                     <tr>
                                         <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Subject</th>
                                         <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Action</th>
-                                        <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Timestamp</th>
+                                        <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">{t('adm.timestamp')}</th>
                                         <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-500 tracking-[0.2em]">Status</th>
                                         <th className="px-6 py-4"></th>
                                     </tr>
@@ -331,49 +335,39 @@ export default function AdminDashboard() {
                     </div>
                 </div>
 
-                {/* System Health */}
+                {/* System Health — every number here is measured by the server */}
                 <div className="space-y-6">
-                    <h2 className="text-xl font-black text-white tracking-tight">System Integrity</h2>
+                    <h2 className="text-xl font-black text-white tracking-tight">{t('adm.system.integrity')}</h2>
                     <div className="p-6 rounded-3xl bg-white/[0.02] border border-white/5 space-y-6">
-                        <div className="space-y-2">
+                        <div className="space-y-1">
                             <div className="flex justify-between text-xs mb-1">
-                                <span className="font-bold text-gray-400 uppercase tracking-widest">AI Engine Load</span>
-                                <span className="text-white font-black">42%</span>
+                                <span className="font-bold text-gray-400 uppercase tracking-widest">{t('adm.ai.engine.load')}</span>
+                                <span className="text-white font-black">
+                                    {platform?.engine?.active ? `${platform.engine.active} · ${platform.engine.modelCount}` : '—'}
+                                </span>
                             </div>
-                            <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
-                                <motion.div
-                                    initial={{ width: 0 }}
-                                    animate={{ width: "42%" }}
-                                    className="h-full bg-indigo-500"
-                                />
+                            <p className="text-[10px] text-gray-500">
+                                {platform?.engine?.active
+                                    ? (platform.engine.models || []).join(', ')
+                                    : t('adm.ai.engine.not.connected')}
+                            </p>
+                        </div>
+
+                        <div className="space-y-1">
+                            <div className="flex justify-between text-xs mb-1">
+                                <span className="font-bold text-gray-400 uppercase tracking-widest">{t('adm.db.size')}</span>
+                                <span className="text-white font-black">
+                                    {platform?.storage?.databaseSizeMb == null ? '—' : `${platform.storage.databaseSizeMb} MB`}
+                                </span>
                             </div>
                         </div>
 
-                        <div className="space-y-2">
+                        <div className="space-y-1">
                             <div className="flex justify-between text-xs mb-1">
-                                <span className="font-bold text-gray-400 uppercase tracking-widest">DB Synchronization</span>
-                                <span className="text-white font-black">98%</span>
-                            </div>
-                            <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
-                                <motion.div
-                                    initial={{ width: 0 }}
-                                    animate={{ width: "98%" }}
-                                    className="h-full bg-purple-500"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="space-y-2">
-                            <div className="flex justify-between text-xs mb-1">
-                                <span className="font-bold text-gray-400 uppercase tracking-widest">Network Stability</span>
-                                <span className="text-white font-black">Stable</span>
-                            </div>
-                            <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
-                                <motion.div
-                                    initial={{ width: 0 }}
-                                    animate={{ width: "100%" }}
-                                    className="h-full bg-emerald-500"
-                                />
+                                <span className="font-bold text-gray-400 uppercase tracking-widest">{t('adm.uploads.size')}</span>
+                                <span className="text-white font-black">
+                                    {platform?.storage?.uploadsSizeMb == null ? '—' : `${platform.storage.uploadsSizeMb} MB`}
+                                </span>
                             </div>
                         </div>
 
@@ -383,8 +377,8 @@ export default function AdminDashboard() {
                                     <TrendingUp size={20} className="text-white" />
                                 </div>
                                 <div>
-                                    <p className="text-[10px] font-black text-indigo-400 uppercase tracking-widest">Optimization Strategy</p>
-                                    <p className="text-xs text-gray-400 leading-tight mt-1">Increasing cache depth for roadmap synthesis leads to 12% faster replies.</p>
+                                    <p className="text-[10px] font-black text-indigo-400 uppercase tracking-widest">{t('adm.optimization.strategy')}</p>
+                                    <p className="text-xs text-gray-400 leading-tight mt-1">{t('adm.optimization.strategy.desc')}</p>
                                 </div>
                             </div>
                         </div>

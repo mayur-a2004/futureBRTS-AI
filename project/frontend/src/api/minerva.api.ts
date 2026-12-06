@@ -176,6 +176,11 @@ export const minervaApi = {
         const res = await fetch(`${BASE_URL}/exam/${examId}`, { headers: authHeaders(token) });
         return handleRes(res);
     },
+    // the students who took the same paper and the rank of this student among them
+    getExamPeerComparison: async (token: string, examId: string) => {
+        const res = await fetch(`${BASE_URL}/exam/${examId}/peer-comparison`, { headers: authHeaders(token) });
+        return handleRes(res);
+    },
     submitExam: async (token: string, examId: string, answers: Record<number, string>, time_taken_minutes: number, tab_switches: number) => {
         const res = await fetch(`${BASE_URL}/exam/${examId}/submit`, {
             method: 'POST',

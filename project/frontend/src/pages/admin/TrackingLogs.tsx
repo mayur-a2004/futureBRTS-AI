@@ -11,8 +11,10 @@ import {
     Loader2
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import { useI18n } from '@/i18n';
 
 export default function TrackingLogs() {
+  const { t } = useI18n();
     const [isLoading, setIsLoading] = useState(true);
     const [logs, setLogs] = useState<any[]>([]);
     const [filter, setFilter] = useState('all');
@@ -52,8 +54,8 @@ export default function TrackingLogs() {
         <div className="space-y-8 animate-in fade-in duration-500">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div>
-                    <h1 className="text-3xl font-black text-white tracking-tighter">System Pulse Monitor</h1>
-                    <p className="text-gray-400 mt-1 font-medium">Real-time telemetry and activity logs from across the ecosystem.</p>
+                    <h1 className="text-3xl font-black text-white tracking-tighter">{t('adm.system.pulse.monitor')}</h1>
+                    <p className="text-gray-400 mt-1 font-medium">{t('adm.real.time.telemetry.and.activity.logs.from.across.the.ecosystem')}</p>
                 </div>
                 <div className="flex items-center gap-3">
                     <button className="p-3 bg-white/5 border border-white/10 rounded-2xl text-gray-400 hover:text-white transition-all">
@@ -96,17 +98,17 @@ export default function TrackingLogs() {
                     {isLoading ? (
                         <div className="h-96 flex flex-col items-center justify-center gap-4">
                             <Loader2 className="animate-spin text-indigo-500" size={32} />
-                            <p className="text-gray-500 font-bold uppercase tracking-widest text-[10px]">Tapping Signal Stream...</p>
+                            <p className="text-gray-500 font-bold uppercase tracking-widest text-[10px]">{t('adm.tapping.signal.stream')}</p>
                         </div>
                     ) : (
                         <table className="w-full text-left font-mono">
                             <thead className="bg-white/[0.03] border-b border-white/5">
                                 <tr>
-                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-600 tracking-[0.2em]">Signal</th>
-                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-600 tracking-[0.2em]">Trace Path</th>
-                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-600 tracking-[0.2em]">Source</th>
-                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-600 tracking-[0.2em]">Code</th>
-                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-600 tracking-[0.2em]">Timestamp</th>
+                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-600 tracking-[0.2em]">{t('adm.signal')}</th>
+                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-600 tracking-[0.2em]">{t('adm.trace.path')}</th>
+                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-600 tracking-[0.2em]">{t('adm.source')}</th>
+                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-600 tracking-[0.2em]">{t('adm.code')}</th>
+                                    <th className="px-8 py-5 text-[10px] font-black uppercase text-gray-600 tracking-[0.2em]">{t('adm.timestamp')}</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-white/5">

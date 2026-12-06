@@ -11,9 +11,10 @@ import {
 import { io } from 'socket.io-client';
 import { useAuth } from '../../context/AuthContext';
 import { BOARDS, STANDARDS, STANDARD_SUBJECTS_MAP, isSchoolStandard } from './MinervaQuizBattlePage';
-import { INDIA_STATES_CITIES_MAP, CITY_FAMOUS_SCHOOLS } from '../../data/indiaLocationData';
+import { INDIA_STATES_CITIES_MAP } from '../../data/indiaLocationData';
 
 import TeacherWorkspacePage from '../teacher/TeacherWorkspacePage';
+import { useI18n } from '@/i18n';
 
 interface StudentStats {
     userId: string;
@@ -50,17 +51,8 @@ interface MonitorData {
 const SUBJECTS = ['Physics', 'Chemistry', 'Biology', 'Mathematics', 'History', 'Geography', 'Science', 'English', 'Social Studies'];
 const DIFFICULTIES = ['Easy', 'Medium', 'Hard'];
 
-const CITY_SCHOOLS_MAP: Record<string, string[]> = {
-    'Gandhinagar': ['LDRP Institute of Technology & Research', 'DPS Gandhinagar', 'Swaminarayan Gurukul', 'Kendriya Vidyalaya Sector 30', 'St. Xavier High School', 'GSEB Model School'],
-    'Ahmedabad': ['St. Kabir School', 'Delhi Public School Bopal', 'Nirma Vidyavihar', 'Udgam School for Children', 'Zydus School for Excellence', 'Kendriya Vidyalaya SAC'],
-    'Surat': ['PP Savani Cambridge International School', 'DPS Surat', 'Gajera Global School', 'SD Jain Modern School'],
-    'Rajkot': ['SNK School', 'Dholakiya School', 'Poddar International School'],
-    'Vadodara': ['Navrachana School', 'DPS Vadodara', 'Bright Day School'],
-    'Mumbai': ['Dhirubhai Ambani International School', 'Bombay Scottish School', 'Podar International School'],
-    'Delhi': ['DPS R.K. Puram', 'Modern School Barakhamba', 'The Mother\'s International School']
-};
-
 export default function TeacherDashboardPage() {
+  const { t } = useI18n();
     const navigate = useNavigate();
     const { showAlert } = useModal();
 
@@ -95,8 +87,8 @@ export default function TeacherDashboardPage() {
                             lastName: parsed.lastName || 'Teacher',
                             email: parsed.email || '',
                             role: 'TEACHER',
-                            schoolName: parsed.schoolName || 'Mount Carmel High School',
-                            city: parsed.city || 'Gandhinagar',
+                            schoolName: parsed.schoolName || '',
+                            city: parsed.city || '',
                             ...parsed
                         }
                     };
@@ -119,22 +111,16 @@ export default function TeacherDashboardPage() {
     const [regEmail, setRegEmail] = useState('');
     const [regPassword, setRegPassword] = useState('');
     const [regName, setRegName] = useState('');
-    const [regUdiseCode, setRegUdiseCode] = useState('24070101501');
-    const [isUdiseVerified, setIsUdiseVerified] = useState(true);
-    const [regPincode, setRegPincode] = useState('382015');
-    const [regState, setRegState] = useState('Gujarat');
-    const [regCity, setRegCity] = useState('Gandhinagar');
-    const [regSchoolName, setRegSchoolName] = useState('LDRP Institute of Technology & Research');
-    const [regSelectedSchoolDropdown, setRegSelectedSchoolDropdown] = useState('LDRP Institute of Technology & Research');
+    const [regUdiseCode, setRegUdiseCode] = useState('');
+    const [isUdiseVerified, setIsUdiseVerified] = useState(false);
+    const [regPincode, setRegPincode] = useState('');
+    const [regState, setRegState] = useState('');
+    const [regCity, setRegCity] = useState('');
+    const [regSchoolName, setRegSchoolName] = useState('');
+    const [regSelectedSchoolDropdown, setRegSelectedSchoolDropdown] = useState('CUSTOM');
     const [regTeacherId, setRegTeacherId] = useState('');
-    const [regSchoolAddress, setRegSchoolAddress] = useState('Sector 15, Near Kh-5 Circle, Gandhinagar');
-    const [availableSchools, setAvailableSchools] = useState<Array<{ name: string; address: string; pincode: string }>>([
-        { name: 'LDRP Institute of Technology & Research', address: 'Sector 15, Near Kh-5 Circle, Gandhinagar', pincode: '382015' },
-        { name: 'Delhi Public School Gandhinagar', address: 'Koba-Gandhinagar Highway, Sector 0, Gandhinagar', pincode: '382007' },
-        { name: 'Swaminarayan Gurukul International', address: 'Sector 22, Near GH Circle, Gandhinagar', pincode: '382022' },
-        { name: 'Kendriya Vidyalaya Sector 30', address: 'Sector 30, Police Line, Gandhinagar', pincode: '382030' },
-        { name: 'St. Xavier High School', address: 'Sector 8, Gandhinagar', pincode: '382007' }
-    ]);
+    const [regSchoolAddress, setRegSchoolAddress] = useState('');
+    const [availableSchools, setAvailableSchools] = useState<Array<{ name: string; address: string; pincode: string }>>([]);
     const [loadingLocation, setLoadingLocation] = useState(false);
 
     // 🏛️ GOVT UDISE+ 11-DIGIT SCHOOL CODE LOOKUP HANDLER
@@ -174,11 +160,11 @@ export default function TeacherDashboardPage() {
                 const res = await fetch(`/api/auth/pincode/${code}`);
                 const data = await res.json();
                 if (data.success) {
-                    const foundState = Object.keys(INDIA_STATES_CITIES_MAP).find(s => s.toLowerCase().includes((data.state || '').toLowerCase())) || data.state || 'Gujarat';
+                    const foundState = Object.keys(INDIA_STATES_CITIES_MAP).find(s => s.toLowerCase().includes((data.state || '').toLowerCase())) || data.state || '';
                     setRegState(foundState);
 
                     const cityList = INDIA_STATES_CITIES_MAP[foundState] || [];
-                    const foundCity = cityList.find(c => c.toLowerCase().includes((data.city || '').toLowerCase())) || data.city || (cityList[0] || 'Gandhinagar');
+                    const foundCity = cityList.find(c => c.toLowerCase().includes((data.city || '').toLowerCase())) || data.city || (cityList[0] || '');
                     setRegCity(foundCity);
 
                     // Fetch Schools for this city & pincode
@@ -198,44 +184,25 @@ export default function TeacherDashboardPage() {
             const schRes = await fetch(`/api/auth/schools?city=${encodeURIComponent(city)}&state=${encodeURIComponent(state)}&pincode=${pincode || ''}`);
             const schData = await schRes.json();
 
-            let fetchedSchools: Array<{ name: string; address: string; pincode: string }> = [];
+            // only what the server really found — an empty list means the teacher types the school
+            const fetchedSchools: Array<{ name: string; address: string; pincode: string }> =
+                schData.success && Array.isArray(schData.schools) ? schData.schools : [];
 
-            if (schData.success && schData.schools && schData.schools.length > 0) {
-                fetchedSchools = schData.schools;
-            }
-
-            // Fallback / Augment with curated local database if OSM returned fewer schools
-            const cityKey = city.toLowerCase().replace(/[^a-z]/g, '');
-            const localCurated = CITY_FAMOUS_SCHOOLS[cityKey] || [];
-
-            const finalCombined: Array<{ name: string; address: string; pincode: string }> = [...fetchedSchools];
-            const seen = new Set(fetchedSchools.map(s => s.name.toLowerCase()));
-
-            localCurated.forEach(item => {
-                if (!seen.has(item.name.toLowerCase())) {
-                    seen.add(item.name.toLowerCase());
-                    finalCombined.push(item);
-                }
-            });
-
-            if (finalCombined.length > 0) {
-                setAvailableSchools(finalCombined);
-                setRegSelectedSchoolDropdown(finalCombined[0].name);
-                setRegSchoolName(finalCombined[0].name);
-                setRegSchoolAddress(finalCombined[0].address);
+            setAvailableSchools(fetchedSchools);
+            if (fetchedSchools.length > 0) {
+                setRegSelectedSchoolDropdown(fetchedSchools[0].name);
+                setRegSchoolName(fetchedSchools[0].name);
+                setRegSchoolAddress(fetchedSchools[0].address);
+                if (fetchedSchools[0].pincode) setRegPincode(fetchedSchools[0].pincode);
             } else {
-                const defaultList = [
-                    { name: `Delhi Public School, ${city}`, address: `Main Ring Road, ${city}, ${state}`, pincode: pincode || '380001' },
-                    { name: `St. Xavier Senior Secondary School, ${city}`, address: `Civil Lines, ${city}, ${state}`, pincode: pincode || '380001' },
-                    { name: `Kendriya Vidyalaya No. 1, ${city}`, address: `Cantt Area, ${city}, ${state}`, pincode: pincode || '380001' }
-                ];
-                setAvailableSchools(defaultList);
-                setRegSelectedSchoolDropdown(defaultList[0].name);
-                setRegSchoolName(defaultList[0].name);
-                setRegSchoolAddress(defaultList[0].address);
+                setRegSelectedSchoolDropdown('CUSTOM');
+                setRegSchoolName('');
+                setRegSchoolAddress('');
             }
         } catch (err) {
             console.error('Failed to fetch dynamic location schools', err);
+            setAvailableSchools([]);
+            setRegSelectedSchoolDropdown('CUSTOM');
         } finally {
             setLoadingLocation(false);
         }
@@ -909,13 +876,14 @@ export default function TeacherDashboardPage() {
                                                             onChange={e => {
                                                                 const newState = e.target.value;
                                                                 setRegState(newState);
-                                                                const cities = INDIA_STATES_CITIES_MAP[newState] || ['Other City'];
-                                                                const firstCity = cities[0] || 'Gandhinagar';
+                                                                const cities = INDIA_STATES_CITIES_MAP[newState] || [];
+                                                                const firstCity = cities[0] || '';
                                                                 setRegCity(firstCity);
                                                                 updateSchoolsForLocation(firstCity, newState);
                                                             }}
                                                             className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2 py-1.5 text-xs text-white outline-none focus:border-indigo-500 font-bold"
                                                         >
+                                                            <option value="">Select a state</option>
                                                             {Object.keys(INDIA_STATES_CITIES_MAP).map(st => (
                                                                 <option key={st} value={st}>🗺️ {st}</option>
                                                             ))}
@@ -933,7 +901,7 @@ export default function TeacherDashboardPage() {
                                                             }}
                                                             className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2 py-1.5 text-xs text-white outline-none focus:border-indigo-500"
                                                         >
-                                                            {(INDIA_STATES_CITIES_MAP[regState] || [regCity]).map(ct => (
+                                                            {(INDIA_STATES_CITIES_MAP[regState] || []).map(ct => (
                                                                 <option key={ct} value={ct}>🏙️ {ct}</option>
                                                             ))}
                                                         </select>
@@ -1296,7 +1264,7 @@ export default function TeacherDashboardPage() {
                                                 <button type="submit" disabled={authLoading}
                                                     className="w-full py-3 bg-gradient-to-r from-indigo-600 to-purple-600 hover:opacity-90 disabled:opacity-50 text-white rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-1.5 active:scale-[0.99] mt-4 shadow-xl shadow-indigo-600/30">
                                                     {authLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play size={12} />}
-                                                    <span>Complete Registration & Enter Workspace</span>
+                                                    <span>{t('bt.complete')} Registration & Enter Workspace</span>
                                                 </button>
                                             </div>
 
@@ -1318,7 +1286,7 @@ export default function TeacherDashboardPage() {
                                                 <span className="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 text-[9px] font-bold border border-purple-500/30">Verified Teacher</span>
                                             </div>
                                             <div className="text-[10px] text-gray-400">
-                                                {teacherUser?.teacherDetails?.schoolName || teacherUser?.schoolName || 'Mount Carmel High School'} • ID: {teacherUser?.teacherDetails?.teacherId || teacherUser?.teacherId || 'TCH-101'}
+                                                {teacherUser?.teacherDetails?.schoolName || teacherUser?.schoolName || ''} • ID: {teacherUser?.teacherDetails?.teacherId || teacherUser?.teacherId || ''}
                                             </div>
                                         </div>
                                     </div>

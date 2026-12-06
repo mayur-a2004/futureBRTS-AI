@@ -7,8 +7,13 @@ import SystemSettings from '../../modules/admin/settings.model';
 const lockdownCache = { lastChecked: 0, value: false };
 
 export const authMiddleware = async (req: any, res: Response, next: NextFunction) => {
+    // P0-12: No fallback for SYSTEM_INTERNAL_KEY - must be set in env
+    const internalSecret = process.env.SYSTEM_INTERNAL_KEY;
+    if (!internalSecret) {
+        console.error('[AUTH] SYSTEM_INTERNAL_KEY not set in environment');
+        return res.status(500).json({ success: false, error: 'Server configuration error' });
+    }
     const systemKey = req.headers['x-system-key'];
-    const internalSecret = process.env.SYSTEM_INTERNAL_KEY || 'titan_internal_secret_2024';
 
     if (systemKey && systemKey === internalSecret) {
         return next();
@@ -21,7 +26,13 @@ export const authMiddleware = async (req: any, res: Response, next: NextFunction
     }
 
     try {
-        const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'secret');
+        // P0-5: No fallback for JWT_SECRET - must be set in env
+        const jwtSecret = process.env.JWT_SECRET;
+        if (!jwtSecret) {
+            console.error('[AUTH] JWT_SECRET not set in environment');
+            return res.status(500).json({ success: false, error: 'Server configuration error' });
+        }
+        const decoded: any = jwt.verify(token, jwtSecret);
 
         // 🛡️ STRICT: Check if user actually exists
         const user = await User.findById(decoded.id);
@@ -53,6 +64,21 @@ export const authMiddleware = async (req: any, res: Response, next: NextFunction
         // 🛑 REAL-TIME BAN ENFORCEMENT
         if (user.status !== 'active') {
             return res.status(403).json({ success: false, error: 'Session Terminated: Account Blocked or Inactive' });
+        }
+
+        // P0-9: Block old bulk-synced ERP users until API integration (Phase B)
+        if ((user as any).isBulkSyncedFromErp) {
+            return res.status(403).json({
+                success: false,
+                error: 'Account migration pending. Please re-register via ERP SSO (Phase B).',
+                code: 'BULK_SYNC_DISABLED'
+            });
+        }
+
+        // P0-18: Per-user session version check (forces re-login on version change)
+        const tokenSessionVersion = decoded.sessionVersion || 0;
+        if (tokenSessionVersion !== (user as any).sessionVersion) {
+            return res.status(401).json({ success: false, error: 'Session expired. Please log in again.', code: 'SESSION_VERSION_MISMATCH' });
         }
 
         // 🌐 IP & GEO LOCATION TRACKING (ASYNCHRONOUS UPDATE)
@@ -94,7 +120,8 @@ export const guestOrAuthMiddleware = async (req: any, res: Response, next: NextF
     }
 
     try {
-        const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'secret');
+        if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET not set');
+        const decoded: any = jwt.verify(token, process.env.JWT_SECRET);
         const user = await User.findById(decoded.id);
         if (user && user.status === 'active') {
             req.user = user;
@@ -115,6 +142,39 @@ export const guestOrAuthMiddleware = async (req: any, res: Response, next: NextF
     };
     return next();
 };
+
+// ── SERVICE-TO-SERVICE AUTH (ERP → BRTS AI calls) ────────────────────────────
+// Bearer BRTS_SERVICE_JWT (shared with the ERP .env) + X-FB-Actor = the asking person's permanentBrtsId.
+// The call then runs as THAT person's own BRTS account, so tutor memory / profiles stay per person and per
+// school (never one shared "system" profile). A person who has not connected BRTS yet gets 409 NOT_LINKED.
+export const serviceAuthMiddleware = async (req: any, res: Response, next: NextFunction) => {
+    const expected = process.env.BRTS_SERVICE_JWT || '';
+    if (!expected) return res.status(501).json({ success: false, error: 'NOT_CONFIGURED', message: 'BRTS_SERVICE_JWT is not set.' });
+    const auth = String(req.headers.authorization || '');
+    const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+    const a = Buffer.from(token), b = Buffer.from(expected);
+    if (!token || a.length !== b.length || !require('crypto').timingSafeEqual(a, b)) {
+        return res.status(401).json({ success: false, error: 'INVALID_SERVICE_TOKEN', message: 'Service token required' });
+    }
+    const actor = String(req.headers['x-fb-actor'] || '');
+    if (!/^BRTS-[A-Z0-9-]{3,40}$/.test(actor)) {
+        return res.status(400).json({ success: false, error: 'ACTOR_REQUIRED', message: 'X-FB-Actor (permanentBrtsId) is required.' });
+    }
+    try {
+        const user: any = await User.findOne({ permanentBrtsId: actor });
+        if (!user) {
+            return res.status(409).json({ success: false, error: 'NOT_LINKED', message: 'Open BRTS AI once to connect your school account, then try again.' });
+        }
+        if (user.status !== 'active') return res.status(403).json({ success: false, error: 'ACCOUNT_INACTIVE', message: 'This BRTS account is not active.' });
+        req.user = user;
+        return next();
+    } catch (err: any) {
+        logger.error(`[serviceAuth] ${err.message}`);
+        return res.status(500).json({ success: false, error: 'SERVER_ERROR' });
+    }
+};
+
+
 
 export const adminMiddleware = (req: any, res: Response, next: NextFunction) => {
     if (req.user && req.user.role === 'admin') {

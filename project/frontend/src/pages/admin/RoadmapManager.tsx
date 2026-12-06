@@ -11,8 +11,10 @@ import {
     CheckCircle2
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import { useI18n } from '@/i18n';
 
 export default function RoadmapManager() {
+  const { t } = useI18n();
     const [roadmaps, setRoadmaps] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState("");
@@ -48,8 +50,8 @@ export default function RoadmapManager() {
         <div className="space-y-8 animate-in fade-in duration-500">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-3xl font-black text-white tracking-tighter">Strategic Roadmap Grid</h1>
-                    <p className="text-gray-400 mt-1 font-medium">Monitor and manage all synthesized development paths.</p>
+                    <h1 className="text-3xl font-black text-white tracking-tighter">{t('adm.strategic.roadmap.grid')}</h1>
+                    <p className="text-gray-400 mt-1 font-medium">{t('adm.monitor.and.manage.all.synthesized.development.paths')}</p>
                 </div>
             </div>
 
@@ -107,7 +109,7 @@ export default function RoadmapManager() {
                                         </p>
                                     </div>
                                     <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/5">
-                                        <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1">Completion</p>
+                                        <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1">{t('adm.completion')}</p>
                                         <p className="text-sm font-black text-white flex items-center gap-1.5">
                                             <CheckCircle2 size={14} className="text-emerald-400" /> {roadmap.progress || 0}%
                                         </p>
@@ -126,7 +128,7 @@ export default function RoadmapManager() {
                         </div>
                     ))
                 ) : (
-                    <div className="col-span-full py-20 text-center text-gray-600 italic font-medium">No strategic roadmaps detected in the grid.</div>
+                    <div className="col-span-full py-20 text-center text-gray-600 italic font-medium">{t('adm.no.strategic.roadmaps.detected.in.the.grid')}</div>
                 )}
             </div>
         </div>

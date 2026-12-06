@@ -6,6 +6,7 @@ import { useTheme } from "@/context/ThemeContext"
 import { useAuth } from "@/context/AuthContext"
 import { useNavigate } from "react-router-dom"
 import Profile from "../profile/Profile"
+import { authApi } from "../../api/auth.api"
 // @ts-ignore
 import html2pdf from 'html2pdf.js';
 
@@ -21,6 +22,45 @@ export default function Settings() {
     const [history, setHistory] = useState<any[]>([]);
     const [invoices, setInvoices] = useState<any[]>([]);
     const [activeGateways, setActiveGateways] = useState<any[]>([]);
+    const [dailyRefresh, setDailyRefresh] = useState<number | null>(null);
+    // the school account (FutureBuilder ERP) of this BRTS account
+    const [schoolSso, setSchoolSso] = useState<boolean | null>(null);
+    const [schoolBusy, setSchoolBusy] = useState(false);
+    const [schoolMsg, setSchoolMsg] = useState("");
+    const schoolLinked = Boolean(user?.permanentBrtsId);
+
+    useEffect(() => {
+        authApi.schoolSsoStatus().then(setSchoolSso);
+        // back from the school login (Journey B)
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("schoolLinked")) { setActiveTab("security"); setSchoolMsg("School account connected."); }
+        const err = params.get("schoolError");
+        if (err) {
+            setActiveTab("security");
+            setSchoolMsg(err === "erp_already_linked" ? "This school account is already connected to another BRTS account."
+                : err === "erp_consent_required" ? "A parent has to give consent in the school app first."
+                : err === "erp_access_denied" ? "The school login was cancelled."
+                : "The school account could not be connected. Please try again.");
+        }
+    }, []);
+
+    const connectSchool = async () => {
+        const token = localStorage.getItem('fbrts_token') || '';
+        setSchoolBusy(true); setSchoolMsg("");
+        const res = await authApi.schoolLinkUrl(token);
+        if (res?.success && res.authorizeUrl) { window.location.href = res.authorizeUrl; return; }
+        setSchoolBusy(false);
+        setSchoolMsg(res?.status === 501 ? "Login with your school is not connected yet." : (res?.message || res?.error || "The school account could not be connected."));
+    };
+
+    const disconnectSchool = async () => {
+        const token = localStorage.getItem('fbrts_token') || '';
+        setSchoolBusy(true); setSchoolMsg("");
+        const res = await authApi.schoolUnlink(token);
+        setSchoolBusy(false);
+        if (res?.success) { setSchoolMsg("School account disconnected."); window.location.reload(); }
+        else setSchoolMsg(res?.message || res?.error || "The school account could not be disconnected.");
+    };
 
     // UI State
     const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
@@ -58,6 +98,7 @@ export default function Settings() {
             if (data.success) {
                 setActiveGateways(data.activeGateways);
                 setUserData(data.wallet);
+                setDailyRefresh(typeof data.dailyRefreshAllowance === 'number' ? data.dailyRefreshAllowance : null);
                 setHistory(data.history);
                 setInvoices(data.invoices);
             }
@@ -214,10 +255,13 @@ export default function Settings() {
                                     <div className="w-full pt-6 border-t border-white/5">
                                         <div className="flex justify-between text-[11px] font-bold text-gray-500 uppercase px-2 mb-2">
                                             <span>Daily Refresh</span>
-                                            <span className="text-white">+700</span>
+                                            <span className="text-white">{dailyRefresh != null ? `+${dailyRefresh}` : '—'}</span>
                                         </div>
                                         <div className="w-full h-1.5 bg-white/5 rounded-full overflow-hidden">
-                                            <div className="h-full bg-indigo-600 w-[70%]" />
+                                            <div
+                                                className="h-full bg-indigo-600"
+                                                style={{ width: dailyRefresh != null && dailyRefresh > 0 && userData?.tokenBalance != null ? `${Math.min(100, Math.max(0, (Number(userData.tokenBalance) / dailyRefresh) * 100))}%` : '0%' }}
+                                            />
                                         </div>
                                     </div>
                                 </div>
@@ -317,26 +361,37 @@ export default function Settings() {
                     {activeTab === "security" && (
                         <motion.div key="security" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="space-y-10">
                             <header className="px-4 text-center md:text-left"><h2 className="text-3xl font-black italic uppercase tracking-tighter">Identity Core</h2><p className="text-gray-500 text-sm font-bold uppercase tracking-widest mt-1">Encrypted authentication layer</p></header>
-                            <div className="p-10 bg-red-500/5 border border-red-500/20 rounded-[40px] flex flex-col md:flex-row items-center gap-10 shadow-3xl">
-                                <div className="p-8 rounded-3xl bg-red-500/10 text-red-500 animate-pulse"><Shield size={64} strokeWidth={1} /></div>
+                            <div className="p-10 bg-indigo-500/5 border border-indigo-500/20 rounded-[40px] flex flex-col md:flex-row items-center gap-10 shadow-3xl">
+                                <div className="p-8 rounded-3xl bg-indigo-500/10 text-indigo-400"><Shield size={64} strokeWidth={1} /></div>
                                 <div className="flex-1 space-y-4">
-                                    <div className="inline-flex px-3 py-1 rounded-full bg-red-500/10 text-red-500 text-[9px] font-black uppercase tracking-widest">High Priority</div>
-                                    <h4 className="text-2xl font-black italic uppercase tracking-tight">Biometric Neural Guard</h4>
-                                    <p className="text-gray-500 text-sm leading-relaxed max-w-md">Activate end-to-end identity encryption. This secures your intellectual properties, neuron history, and energy credits from unauthorized sync attempts.</p>
-                                    <Button className="bg-red-500 hover:bg-red-600 h-14 px-10 rounded-2xl font-black italic uppercase text-xs mt-4">Initialize Defender</Button>
+                                    <div className="inline-flex px-3 py-1 rounded-full bg-indigo-500/10 text-indigo-300 text-[9px] font-black uppercase tracking-widest">
+                                        {schoolLinked ? "Connected" : schoolSso === false ? "Not connected" : "Not linked"}
+                                    </div>
+                                    <h4 className="text-2xl font-black italic uppercase tracking-tight">School account (FutureBuilder)</h4>
+                                    <p className="text-gray-500 text-sm leading-relaxed max-w-md">
+                                        {schoolLinked
+                                            ? `This BRTS account is connected to your school login${user?.schoolName ? ` (${user.schoolName})` : ''}. Your class, homework and results come from the school.`
+                                            : "Connect the login your school gave you, so BRTS can use your class, homework and results from the school."}
+                                    </p>
+                                    {schoolLinked ? (
+                                        <Button onClick={disconnectSchool} disabled={schoolBusy} className="bg-red-500 hover:bg-red-600 h-14 px-10 rounded-2xl font-black italic uppercase text-xs mt-4 disabled:opacity-50">Disconnect school account</Button>
+                                    ) : (
+                                        <Button onClick={connectSchool} disabled={schoolBusy || !schoolSso} className="bg-indigo-500 hover:bg-indigo-600 h-14 px-10 rounded-2xl font-black italic uppercase text-xs mt-4 disabled:opacity-40">Connect school account</Button>
+                                    )}
+                                    {schoolMsg && <p className="text-xs font-bold text-amber-300">{schoolMsg}</p>}
                                 </div>
                             </div>
                             <div className="grid md:grid-cols-2 gap-8 pt-10 border-t border-white/5 mx-4">
                                 <div className="space-y-4">
                                     <h4 className="font-black italic uppercase text-[11px] tracking-widest text-gray-500">Master Secret</h4>
-                                    <Button variant="outline" className="w-full border-white/10 hover:bg-white/5 rounded-2xl h-16 px-8 font-black uppercase text-xs justify-between group">
-                                        Rotate Password <ChevronRight size={16} className="text-gray-700 group-hover:text-white group-hover:translate-x-1 transition-all" />
+                                    <Button variant="outline" onClick={() => navigate('/auth/forgot-password')} className="w-full border-white/10 hover:bg-white/5 rounded-2xl h-16 px-8 font-black uppercase text-xs justify-between group">
+                                        Change Password <ChevronRight size={16} className="text-gray-700 group-hover:text-white group-hover:translate-x-1 transition-all" />
                                     </Button>
                                 </div>
                                 <div className="space-y-4">
-                                    <h4 className="font-black italic uppercase text-[11px] tracking-widest text-gray-500">Session Hijack Control</h4>
+                                    <h4 className="font-black italic uppercase text-[11px] tracking-widest text-gray-500">This Device</h4>
                                     <Button onClick={logout} className="w-full bg-white/5 border border-white/5 hover:bg-red-500/10 hover:border-red-500/30 text-red-400 rounded-2xl h-16 px-8 font-black uppercase text-xs flex items-center gap-3">
-                                        <LogOut size={16} /> Force Terminate All Sessions
+                                        <LogOut size={16} /> Log Out on This Device
                                     </Button>
                                 </div>
                             </div>

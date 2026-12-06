@@ -1,5 +1,6 @@
 import React from 'react';
 import { ContentLayer, LAYER_ICONS, LAYER_LABELS, SUBJECT_COLORS, SubjectType } from './types/LabConfig';
+import { useI18n } from '@/i18n';
 
 interface VoiceProps {
   isPlaying: boolean;
@@ -25,6 +26,7 @@ export const LabControlPanel: React.FC<LabControlPanelProps> = ({
   subject,
   voiceProps,
 }) => {
+  const { t } = useI18n();
   const colors = SUBJECT_COLORS[subject] || SUBJECT_COLORS.mathematics;
 
   return (
@@ -102,10 +104,10 @@ export const LabControlPanel: React.FC<LabControlPanelProps> = ({
                 onChange={(e) => voiceProps.onLanguageChange(e.target.value)}
                 className="bg-zinc-800 border border-zinc-700 rounded-md py-1 px-2 text-xs text-zinc-300 outline-none focus:border-indigo-500"
               >
-                <option value="en">English</option>
-                <option value="hi">Hindi</option>
+                <option value="en">{t('bt.english')}</option>
+                <option value="hi">{t('bt.hindi')}</option>
                 <option value="mr">Marathi</option>
-                <option value="gu">Gujarati</option>
+                <option value="gu">{t('bt.gujarati')}</option>
                 <option value="ta">Tamil</option>
               </select>
             </div>

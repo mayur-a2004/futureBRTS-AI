@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { minervaApi } from '../../api/minerva.api';
 import { ChevronLeft, TrendingUp, BookOpen, Star, AlertCircle } from 'lucide-react';
+import { useI18n } from '@/i18n';
 
 const gradeColors: Record<string, string> = {
     'A+': 'text-emerald-400 bg-emerald-500/10 border-emerald-500/25',
@@ -14,6 +15,7 @@ const gradeColors: Record<string, string> = {
 };
 
 const MinervaResultsPage: React.FC = () => {
+  const { t } = useI18n();
     const { token, user } = useAuth() as any;
     const navigate = useNavigate();
 
@@ -180,7 +182,7 @@ const MinervaResultsPage: React.FC = () => {
                                     <tr>
                                         <th className="px-4 py-3">Date</th>
                                         <th className="px-4 py-3">Subject & Assessment</th>
-                                        <th className="px-4 py-3 text-center">Marks</th>
+                                        <th className="px-4 py-3 text-center">{t('bt.marks')}</th>
                                         <th className="px-4 py-3 text-center">Accuracy</th>
                                         <th className="px-4 py-3 text-center">Grade</th>
                                         <th className="px-4 py-3 text-right">Actions</th>

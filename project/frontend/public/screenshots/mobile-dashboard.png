@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0a0a0f"/>
+      <stop offset="100%" stop-color="#1a1a2e"/>
+    </linearGradient>
+  </defs>
+  <rect width="390" height="844" fill="url(#bgGrad)"/>
+  <rect x="12" y="48" width="366" height="748" rx="24" fill="#111827" opacity="0.95" stroke="#374151" stroke-width="1"/>
+  <text x="24" y="88" font-family="system-ui, sans-serif" font-size="20" font-weight="700" fill="#fff">Future BRTS</text>
+  <rect x="24" y="120" width="342" height="120" rx="12" fill="#1f2937" stroke="#374151" stroke-width="1"/>
+  <text x="36" y="160" font-family="system-ui, sans-serif" font-size="14" font-weight="600" fill="#fff">Welcome Back</text>
+  <text x="36" y="185" font-family="system-ui, sans-serif" font-size="12" fill="#94a3b8">Continue your learning journey</text>
+  <rect x="24" y="260" width="342" height="280" rx="12" fill="#1f2937" stroke="#374151" stroke-width="1"/>
+  <text x="36" y="300" font-family="system-ui, sans-serif" font-size="14" font-weight="600" fill="#fff">Continue Learning</text>
+  <rect x="36" y="330" width="276" height="48" rx="8" fill="#4f46e5"/>
+  <text x="195" y="362" font-family="system-ui, sans-serif" font-size="14" font-weight="600" fill="#fff" text-anchor="middle">Continue Physics</text>
+  <rect x="36" y="398" width="276" height="48" rx="8" fill="#374151" fill-opacity="0.5" stroke="#4f46e5" stroke-width="1" stroke-dasharray="4 4"/>
+  <text x="195" y="430" font-family="system-ui, sans-serif" font-size="13" font-weight="500" fill="#94a3b8" text-anchor="middle">Start Chemistry</text>
+  <rect x="24" y="564" width="342" height="120" rx="12" fill="#1f2937" stroke="#374151" stroke-width="1"/>
+  <text x="36" y="604" font-family="system-ui, sans-serif" font-size="14" font-weight="600" fill="#fff">Upcoming Quiz Battle</text>
+  <text x="36" y="630" font-family="system-ui, sans-serif" font-size="12" fill="#94a3b8">Physics • 5 min • 8:00 PM</text>
+  <rect x="36" y="654" width="276" height="36" rx="8" fill="#10b981" fill-opacity="0.2" stroke="#10b981" stroke-width="1"/>
+  <text x="195" y="678" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#10b981" text-anchor="middle">Join Battle</text>
+</svg>

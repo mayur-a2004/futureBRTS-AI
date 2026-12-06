@@ -2,10 +2,12 @@ import { Request, Response } from 'express';
 import ArenaRoom, { ARENA_MODE_SIZES, calculateTeamHP, IArenaQuestion, BASE_HP_PER_PLAYER } from './models/quiz_battle.model';
 import User from '../auth/user.model';
 import { callGeminiAI, callGroqAI } from '../collage_project/multi_agent.service';
-import { logger } from '../../shared/utils/logger';
+import { logger } from '../../shared/utils/logger';
+import { findChapterGround, groundBlock, ChapterGround } from './groundedQuestions';
 import { SocketService } from '../../services/socket.service';
 import { getProviderResponse } from '../../shared/services/openai.service';
 import MinervaStudentProfile from './models/minerva_student_profile.model';
+import { authMiddleware } from '../../shared/middleware/auth.middleware'; // For SEC-8
 
 // ─── Swarm AI Helper (Multi-Provider Sequential Retries) ───────────────────
 const callSwarmAIHelper = async (prompt: string): Promise<string> => {
@@ -143,8 +145,11 @@ const buildQuizPrompt = (
     totalRounds: number,
     salt: number,
     semester?: string,
-    medium?: string
+    medium?: string,
+    ground?: ChapterGround
 ): string => {
+    // The syllabus of the chapter (when there is one) is the ground of the questions.
+    const syllabus = ground ? groundBlock(ground) : '';
     const isHigherEd = ['undergrad', 'postgrad', 'doctoral', 'diploma_iti',
         'emerging_tech', 'health_sciences', 'law_policy', 'creative_media',
         'agriculture_env', 'aviation_maritime', 'finance_adv', 'education_teaching',
@@ -217,6 +222,7 @@ Difficulty: ${difficulty}
 Random Variation Seed: ${salt}
 ${langInstruction}
 ${boardInstruction}
+${syllabus}
 ${coreMatchingRule}
 
 Generate exactly ${totalRounds} unique MCQs strictly within the chapter/topic "${topic}".
@@ -262,7 +268,12 @@ const generateDynamicQuestions = async (
     const useSalt = salt || (Date.now() + Math.floor(Math.random() * 10000000));
     // Always sanitize topic before building the prompt (strips JSON artifacts)
     const safeTopic = cleanTopic(topic) || topic;
-    const prompt = buildQuizPrompt(subject, standard, safeTopic, board, difficulty, totalRounds, useSalt, semester, medium);
+    // The syllabus of the chapter (board + medium + class + subject). Without it the AI writes
+    // the questions from its own memory and they do not match the class.
+    const ground = await findChapterGround({
+        board, medium, className: standard, subject, topic: safeTopic,
+    });
+    const prompt = buildQuizPrompt(subject, standard, safeTopic, board, difficulty, totalRounds, useSalt, semester, medium, ground);
 
     try {
         let aiResponse = await callSwarmAIHelper(prompt);
@@ -288,7 +299,13 @@ const generateDynamicQuestions = async (
                     grade: standard,
                     subject,
                     board,
-                    topicRef: topic
+                    topicRef: topic,
+                    // Where the question came from: the chapter of the curriculum master, or
+                    // nothing (then the questions are general and the screen says so).
+                    syllabusGrounded: ground.found,
+                    syllabusChapter: ground.chapterTitle,
+                    syllabusStatus: ground.status,
+                    syllabusNote: ground.reason,
                 };
             });
         }
@@ -497,6 +514,7 @@ export const battleController = {
     },
 
     // Get a single room (for joining via code)
+    // SEC-5: Strip correctAnswer from questions before returning
     getRoom: async (req: Request, res: Response) => {
         try {
             const { roomCode } = req.params;
@@ -508,7 +526,37 @@ export const battleController = {
                 return res.status(404).json({ success: false, message: 'Room not found.' });
             }
 
-            res.status(200).json({ success: true, room: room.toJSON() });
+            // SEC-5: Remove correct answers from questions for players
+            const roomObj = room.toJSON();
+            if (roomObj.questions && Array.isArray(roomObj.questions)) {
+                roomObj.questions = roomObj.questions.map((q: any) => {
+                    const { correctAnswer, explanation, ...safeQuestion } = q;
+                    return safeQuestion;
+                });
+            }
+            // Also strip from playerQuestions and sharedQuestionSets
+            if (roomObj.playerQuestions) {
+                for (const [key, questions] of Object.entries(roomObj.playerQuestions)) {
+                    if (Array.isArray(questions)) {
+                        roomObj.playerQuestions[key] = questions.map((q: any) => {
+                            const { correctAnswer, explanation, ...safeQuestion } = q;
+                            return safeQuestion;
+                        });
+                    }
+                }
+            }
+            if (roomObj.sharedQuestionSets) {
+                for (const [key, questions] of Object.entries(roomObj.sharedQuestionSets)) {
+                    if (Array.isArray(questions)) {
+                        roomObj.sharedQuestionSets[key] = questions.map((q: any) => {
+                            const { correctAnswer, explanation, ...safeQuestion } = q;
+                            return safeQuestion;
+                        });
+                    }
+                }
+            }
+
+            res.status(200).json({ success: true, room: roomObj });
         } catch (err: any) {
             res.status(500).json({ success: false, message: err.message });
         }
@@ -1208,9 +1256,13 @@ export const battleController = {
     },
 
     // ─── Get Teacher Classroom Quiz Room Results ─────────────────────────────
+    // SEC-6: Only host (teacher) can see results; emails only shown to host
     classroomResults: async (req: Request, res: Response) => {
         try {
             const { roomCode } = req.params;
+            const user = (req as any).user;
+            const userId = user._id || user.id;
+
             const room = await ArenaRoom.findOne({ roomCode, roomType: 'TEACHER_ROOM' })
                 .populate('players.userId', 'firstName lastName email grade board')
                 .populate('hostId', 'firstName lastName');
@@ -1219,21 +1271,27 @@ export const battleController = {
                 return res.status(404).json({ success: false, message: 'Classroom quiz room not found.' });
             }
 
+            // SEC-6: Only host can view results
+            if (room.hostId.toString() !== userId.toString()) {
+                return res.status(403).json({ success: false, message: 'Only the host teacher can view classroom results.' });
+            }
+
             // Aggregate statistics
             const results = room.players.map((player: any) => {
                 const totalQuestions = room.totalRounds;
                 const correctCount = player.answersRecord.filter((a: any) => a.isCorrect).length;
                 const wrongCount = player.answersRecord.filter((a: any) => !a.isCorrect && a.selectedOption !== null).length;
                 const unansweredCount = totalQuestions - player.answersRecord.length;
-                
+
                 const avgTimeMs = player.answersRecord.length > 0
                     ? Math.round(player.answersRecord.reduce((acc: number, cur: any) => acc + cur.timeMs, 0) / player.answersRecord.length)
                     : 0;
 
+                // SEC-6: Only include email for host viewing
                 return {
                     userId: player.userId?._id,
                     name: `${player.userId?.firstName || player.firstName} ${player.userId?.lastName || ''}`.trim(),
-                    email: player.userId?.email,
+                    email: player.userId?.email, // Host sees emails
                     board: player.board,
                     grade: player.grade,
                     score: player.score,
@@ -1310,22 +1368,25 @@ export const battleController = {
     },
 
     // ─── Search Students to Invite (Classroom Quiz) ──────────────────────────
+    // SEC-7: Escape regex, require auth, only show name/grade (no emails to other users)
     searchStudents: async (req: Request, res: Response) => {
         try {
             const { q, grade } = req.query;
-            const filter: any = {};
+            const filter: any = { status: 'active' }; // Only active users
+
             if (q) {
+                const escapedQuery = String(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // Escape regex
                 filter.$or = [
-                    { firstName: { $regex: q as string, $options: 'i' } },
-                    { lastName: { $regex: q as string, $options: 'i' } },
-                    { email: { $regex: q as string, $options: 'i' } }
+                    { firstName: { $regex: escapedQuery, $options: 'i' } },
+                    { lastName: { $regex: escapedQuery, $options: 'i' } }
                 ];
+                // Don't search by email - privacy
             }
             if (grade) {
                 filter.grade = grade;
             }
             const students = await User.find(filter)
-                .select('_id firstName lastName email grade board')
+                .select('_id firstName lastName grade board') // SEC-7: No email exposed
                 .limit(20);
             res.status(200).json({ success: true, students });
         } catch (err: any) {

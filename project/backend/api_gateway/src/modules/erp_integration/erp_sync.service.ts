@@ -111,6 +111,52 @@ export class ErpSyncService {
       return { success: false, error: error.message };
     }
   }
+
+  /**
+   * Fetches fee collection summary for a tenant/class
+   */
+  public async getFeeCollectionSummary(tenantId: string, studentId?: string) {
+    try {
+      const { ErpFeeModel, ErpStudentModel } = getErpModels();
+
+      // If studentId provided, get class-level summary; otherwise get tenant-wide
+      let feeRecords;
+      if (studentId) {
+        const student = await ErpStudentModel.findOne({ tenantId, externalId: studentId }).lean();
+        feeRecords = await ErpFeeModel.find({ tenantId, class: student?.grade || '', section: student?.section || '' }).lean();
+      } else {
+        feeRecords = await ErpFeeModel.find({ tenantId }).lean();
+      }
+
+      const totalFeeINR = feeRecords.reduce((sum, r) => sum + (r.totalFeeINR || 0), 0);
+      const collectedINR = feeRecords.reduce((sum, r) => sum + (r.paidAmountINR || 0), 0);
+      const pendingINR = feeRecords.reduce((sum, r) => sum + (r.dueAmountINR || 0), 0);
+      const collectionPercentage = totalFeeINR > 0 ? Math.round((collectedINR / totalFeeINR) * 100) : 0;
+      const pendingStudentCount = feeRecords.filter(r => (r.dueAmountINR || 0) > 0).length;
+
+      // Determine grade/section from first record or student
+      let gradeSection = 'Unknown Grade';
+      if (studentId) {
+        const student = await ErpStudentModel.findOne({ tenantId, externalId: studentId }).lean();
+        gradeSection = `${student?.grade || ''}${student?.section || ''}`.trim() || 'Unknown Grade';
+      } else if (feeRecords.length > 0) {
+        gradeSection = `${feeRecords[0].class || ''}${feeRecords[0].section || ''}`.trim() || 'Unknown Grade';
+      }
+
+      return {
+        success: true,
+        gradeSection,
+        totalFeeINR,
+        collectedINR,
+        pendingINR,
+        collectionPercentage,
+        pendingStudentCount
+      };
+    } catch (error: any) {
+      console.error('❌ [ErpSyncService] Error fetching fee collection summary:', error.message);
+      return { success: false, error: error.message };
+    }
+  }
 }
 
 export const erpSyncService = new ErpSyncService();

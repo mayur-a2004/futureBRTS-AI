@@ -1,6 +1,7 @@
 import Razorpay from 'razorpay';
 import Stripe from 'stripe';
 import PaymentGateway from './payment-gateway.model';
+import { readSecret } from './paymentSecrets';
 
 export class PaymentService {
     private static async getGatewayConfig(provider: 'razorpay' | 'stripe' | 'phonepe') {
@@ -12,9 +13,15 @@ export class PaymentService {
     // 💳 Razorpay Core
     static async createRazorpayOrder(amount: number, currency: string = 'INR') {
         const config = await this.getGatewayConfig('razorpay');
+        // the keys are sealed in the database; they are opened here and never leave the server
+        const keyId = readSecret(config.apiKey || '');
+        const keySecret = readSecret(config.apiSecret || '');
+        if (!keyId || !keySecret) {
+            throw new Error('Razorpay is switched on but its key id or key secret is not saved.');
+        }
         const instance = new Razorpay({
-            key_id: config.apiKey!,
-            key_secret: config.apiSecret!,
+            key_id: keyId,
+            key_secret: keySecret,
         });
 
         const options = {
@@ -29,7 +36,9 @@ export class PaymentService {
     // 🌍 Stripe Core
     static async createStripeSession(amount: number, planTitle: string, userEmail: string, successUrl: string, cancelUrl: string) {
         const config = await this.getGatewayConfig('stripe');
-        const stripe = new Stripe(config.apiSecret!, { apiVersion: '2025-01-27' as any });
+        const secret = readSecret(config.apiSecret || '');
+        if (!secret) throw new Error('Stripe is switched on but its key secret is not saved.');
+        const stripe = new Stripe(secret, { apiVersion: '2025-01-27' as any });
 
         return await stripe.checkout.sessions.create({
             payment_method_types: ['card'],
@@ -52,6 +61,7 @@ export class PaymentService {
     static async generateUPILink(amount: number, reference: string) {
         const config = await this.getGatewayConfig('phonepe'); // Using phonepe provider for general UPI
         const upiId = config.upiId;
+        if (!upiId) throw new Error('The UPI id is not saved.');
         const merchantName = "Future BRTS";
 
         // formats for BharatPe/PhonePe/GPay deep links

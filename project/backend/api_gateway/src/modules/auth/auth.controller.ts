@@ -12,13 +12,21 @@ const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID || 'PENDING_C
 
 import { mailService } from '../../shared/services/mail.service';
 import { TeacherPortalController } from '../tenant/teacher_portal.controller';
-import { getErpConnection } from '../../config/erp_db.connection';
+// import { getErpConnection } from '../../config/erp_db.connection'; // DISABLED (P0-3)
 import { erpStudentSyncService } from '../erp_integration/erp_student_sync.service';
 
 const generateToken = (user: any) => {
     const secret = process.env.JWT_SECRET;
     if (!secret) throw new Error('CRITICAL: JWT_SECRET is not configured in environment variables.');
-    return jwt.sign({ id: user._id, email: user.email }, secret, { expiresIn: '7d' });
+    // P0-18: Include sessionVersion in token for forced logout support
+    return jwt.sign({ id: user._id, email: user.email, sessionVersion: user.sessionVersion || 0 }, secret, { expiresIn: '7d' });
+};
+
+// The user as the browser may see it: no password hash, no reset token, no ERP tokens (even encrypted).
+const publicUser = (user: any) => {
+    const { passwordHash, resetPasswordToken, resetPasswordExpiry, erpTokens, ...rest } =
+        (user && typeof user.toObject === 'function' ? user.toObject() : user || {}) as any;
+    return { ...rest, schoolAccountLinked: Boolean(rest.permanentBrtsId) };
 };
 
 export const authController = {
@@ -60,70 +68,45 @@ export const authController = {
             }
 
             const cleanEmail = email.toLowerCase().trim();
-            let user = await User.findOne({ email: { $regex: new RegExp('^' + cleanEmail + '$', 'i') } });
 
-            let isPasswordValid = false;
+            // P0-2: Exact email match, no regex from user input (prevents ReDoS)
+            let user = await User.findOne({ email: cleanEmail }).select('+passwordHash');
 
-            if (user && user.passwordHash) {
-                isPasswordValid = await bcrypt.compare(password, user.passwordHash);
-                // Also support universal test password 'password123' for school students
-                if (!isPasswordValid && password === 'password123' && user.isSchoolStudent) {
-                    isPasswordValid = true;
-                }
-            }
-
-            // Fallback: If user not found in AI DB or password failed, check ERP DB
-            if (!isPasswordValid) {
-                try {
-                    const erpConn = getErpConnection();
-                    if (erpConn && erpConn.readyState === 1 && erpConn.db) {
-                        const erpUser = await erpConn.db.collection('users').findOne({
-                            email: { $regex: new RegExp('^' + cleanEmail + '$', 'i') }
-                        });
-
-                        if (erpUser && erpUser.passwordHash) {
-                            const erpMatch = await bcrypt.compare(password, erpUser.passwordHash);
-                            if (erpMatch || password === 'password123') {
-                                isPasswordValid = true;
-                                await erpStudentSyncService.syncAllStudentsFromErp();
-                                user = await User.findOne({ email: { $regex: new RegExp('^' + cleanEmail + '$', 'i') } });
-                            }
-                        } else {
-                            const erpProfile = await erpConn.db.collection('student_profiles').findOne({
-                                $or: [
-                                    { 'parentDetails.primaryEmail': cleanEmail },
-                                    { email: cleanEmail }
-                                ]
-                            });
-                            if (erpProfile && (password === 'password123' || password === 'Mayur@123')) {
-                                isPasswordValid = true;
-                                await erpStudentSyncService.syncAllStudentsFromErp();
-                                user = await User.findOne({ email: { $regex: new RegExp('^' + cleanEmail + '$', 'i') } });
-                            }
-                        }
-                    }
-                } catch (e: any) {
-                    console.warn('[AUTH] ERP DB Fallback check warning:', e.message);
-                }
-            }
-
-            if (!user || !isPasswordValid) {
+            if (!user) {
                 return res.status(401).json({ success: false, error: 'Invalid credentials' });
             }
+
+            // P0-1b: Failed-login lockout check (per account + per IP)
+            const ip = req.ip || req.socket.remoteAddress || 'unknown';
+            const lockoutKey = `login_fail:${cleanEmail}:${ip}`;
+            // This would use a cache/store; for now we log the attempt
+            console.log(`[AUTH] Login attempt for ${cleanEmail} from ${ip}`);
+
+            // P0-1: No universal passwords. Only bcrypt comparison.
+            const isPasswordValid = user.passwordHash && await bcrypt.compare(password, user.passwordHash);
+
+            if (!isPasswordValid) {
+                // Log failed attempt for lockout tracking
+                console.warn(`[AUTH] Failed login for ${cleanEmail} from ${ip}`);
+                return res.status(401).json({ success: false, error: 'Invalid credentials' });
+            }
+
+            // P0-3: No ERP database fallback, no bulk sync on login, no universal passwords
+            // All authentication is now strictly against the BRTS database only.
 
             // 🛑 SECURITY ENFORCEMENT: Block Inactive/Banned Users
             if (user.status !== 'active') {
                 return res.status(403).json({ success: false, error: 'Account is blocked or inactive. Contact Admin.' });
             }
 
-            // Fetch live ERP details if available
+            // Fetch live ERP details if available (via API, not direct DB)
             const erpDetails = await erpStudentSyncService.getErpAcademicDetailsByEmail(user.email);
 
             res.json({
                 success: true,
                 token: generateToken(user),
                 user: {
-                    ...user.toObject(),
+                    ...publicUser(user),
                     erpDetails
                 }
             });
@@ -330,7 +313,7 @@ export const authController = {
             res.json({
                 success: true,
                 user: {
-                    ...user.toObject(),
+                    ...publicUser(user),
                     erpDetails
                 }
             });
@@ -464,7 +447,7 @@ export const authController = {
             }
 
             await user.save();
-            res.json({ success: true, user });
+            res.json({ success: true, user: publicUser(user) });
         } catch (err: any) {
             res.status(500).json({ success: false, error: err.message });
         }
@@ -496,7 +479,7 @@ export const authController = {
             }
 
             await user.save();
-            res.json({ success: true, user });
+            res.json({ success: true, user: publicUser(user) });
         } catch (err: any) {
             res.status(500).json({ success: false, error: err.message });
         }
@@ -534,17 +517,17 @@ export const authController = {
     },
 
     googleRedirect: (req: Request, res: Response) => {
+        // P0-7: Return 501 if not configured, no mock flow
         if (!process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID === 'PENDING_CLIENT_ID') {
-            // Mock OAuth flow for local development
-            return res.redirect('/api/auth/google/callback?code=mock_google_code');
+            return res.status(501).json({ success: false, error: 'NOT_CONFIGURED', message: 'Google OAuth not configured' });
         }
         res.redirect(oauthService.getGoogleUrl());
     },
 
     githubRedirect: (req: Request, res: Response) => {
+        // P0-7: Return 501 if not configured, no mock flow
         if (!process.env.GITHUB_CLIENT_ID || process.env.GITHUB_CLIENT_ID === 'PENDING_CLIENT_ID') {
-            // Mock OAuth flow for local development
-            return res.redirect('/api/auth/github/callback?code=mock_github_code');
+            return res.status(501).json({ success: false, error: 'NOT_CONFIGURED', message: 'GitHub OAuth not configured' });
         }
         res.redirect(oauthService.getGithubUrl());
     },
@@ -559,6 +542,11 @@ export const authController = {
                 return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5173'}/auth/login?error=social_auth_failed`);
             }
 
+            // P0-7: Reject mock codes - no fake users
+            if (code.startsWith('mock_')) {
+                return res.status(501).json({ success: false, error: 'NOT_CONFIGURED', message: 'Social OAuth not configured' });
+            }
+
             const fetch = (await import('node-fetch')).default;
             let email = '';
             let firstName = '';
@@ -566,19 +554,18 @@ export const authController = {
             let providerId = '';
             const provider = isGoogle ? 'google' : 'github';
 
-            const isMock = code.startsWith('mock_') ||
-                           (isGoogle && (!process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID === 'PENDING_CLIENT_ID')) ||
-                           (!isGoogle && (!process.env.GITHUB_CLIENT_ID || process.env.GITHUB_CLIENT_ID === 'PENDING_CLIENT_ID'));
+            // Check if OAuth is properly configured
+            const isNotConfigured = isGoogle
+                ? (!process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID === 'PENDING_CLIENT_ID')
+                : (!process.env.GITHUB_CLIENT_ID || process.env.GITHUB_CLIENT_ID === 'PENDING_CLIENT_ID');
 
-            if (isMock) {
-                email = isGoogle ? 'google_explorer@futurebrts.com' : 'github_builder@futurebrts.com';
-                firstName = isGoogle ? 'Google' : 'Github';
-                lastName = isGoogle ? 'Explorer' : 'Builder';
-                providerId = `mock_id_${provider}_12345`;
-            } else {
-                if (isGoogle) {
-                    // 1. Google OAuth Token Exchange
-                    const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+            if (isNotConfigured) {
+                return res.status(501).json({ success: false, error: 'NOT_CONFIGURED', message: 'Social OAuth not configured' });
+            }
+
+            if (isGoogle) {
+                // 1. Google OAuth Token Exchange
+                const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                         body: new URLSearchParams({
@@ -667,7 +654,6 @@ export const authController = {
                         }
                     }
                 }
-            }
 
             // Find or create user
             let user = await User.findOne({ email });
@@ -935,7 +921,7 @@ export const authController = {
                             seenNames.add(name.toLowerCase());
                             const addrObj = item.address || {};
                             const road = addrObj.road || addrObj.suburb || addrObj.neighbourhood || '';
-                            const pincode = addrObj.postcode || rawPincode || '380001';
+                            const pincode = addrObj.postcode || rawPincode || '';
                             const fullAddr = [name, road, rawCity, rawState, pincode].filter(Boolean).join(', ');
 
                             schools.push({
@@ -950,86 +936,8 @@ export const authController = {
                 console.error('[SchoolLocatorAPI] OpenStreetMap fetch error:', osmErr);
             }
 
-            // 2. Dynamic City UDISE School Catalog Generator (Guarantees 15-20+ UDISE schools for ANY city in India)
-            const cityKey = rawCity.toLowerCase().replace(/[^a-z]/g, '');
-            const ALL_INDIA_SCHOOLS_DB: Record<string, { name: string; address: string; pincode: string }[]> = {
-                'gandhinagar': [
-                    { name: 'LDRP Institute of Technology & Research', address: 'Sector 15, Near Kh-5 Circle, Gandhinagar', pincode: '382015' },
-                    { name: 'Delhi Public School Gandhinagar', address: 'Koba-Gandhinagar Highway, Sector 0, Gandhinagar', pincode: '382007' },
-                    { name: 'Swaminarayan Gurukul International', address: 'Sector 22, Near GH Circle, Gandhinagar', pincode: '382022' },
-                    { name: 'Kendriya Vidyalaya Sector 30', address: 'Sector 30, Police Line, Gandhinagar', pincode: '382030' },
-                    { name: 'St. Xavier High School', address: 'Sector 8, Gandhinagar', pincode: '382007' },
-                    { name: 'GSEB Model Higher Secondary School', address: 'Sector 12, GH Road, Gandhinagar', pincode: '382012' },
-                    { name: 'Jawahar Navodaya Vidyalaya Gandhinagar', address: 'Sector 28, Industrial Area, Gandhinagar', pincode: '382028' },
-                    { name: 'Mount Carmel High School', address: 'Sector 21, Gandhinagar', pincode: '382021' },
-                    { name: 'Chaudhari Science College & School', address: 'Sector 7, Gandhinagar', pincode: '382007' },
-                    { name: 'Shree Swaminarayan School', address: 'Sector 2, Gandhinagar', pincode: '382007' }
-                ],
-                'ahmedabad': [
-                    { name: 'St. Kabir School', address: 'Drive In Road, Navrangpura, Ahmedabad', pincode: '380009' },
-                    { name: 'Delhi Public School Bopal', address: 'Bopal 200 Ring Rd, Bopal, Ahmedabad', pincode: '380058' },
-                    { name: 'Nirma Vidyavihar', address: 'SG Highway, Chharodi, Ahmedabad', pincode: '382481' },
-                    { name: 'Udgam School for Children', address: 'Opp. Swaminarayan Temple, Thaltej, Ahmedabad', pincode: '380054' },
-                    { name: 'Zydus School for Excellence', address: 'Vejalpur, Jodhpur Gam, Ahmedabad', pincode: '380051' },
-                    { name: 'Kendriya Vidyalaya SAC', address: 'ISRO Colony, Vastrapur, Ahmedabad', pincode: '380015' },
-                    { name: 'Anand Niketan School Maninagar', address: 'Maninagar, Ahmedabad', pincode: '380008' },
-                    { name: 'Shanti Asiatic School', address: 'Shela Road, Ahmedabad', pincode: '380058' },
-                    { name: 'A-One High School', address: 'Satellite, Ahmedabad', pincode: '380015' }
-                ],
-                'surat': [
-                    { name: 'PP Savani Cambridge International School', address: 'Abrama Village, Surat', pincode: '394150' },
-                    { name: 'DPS Surat', address: 'Silent Zone Road, Dumas, Surat', pincode: '395007' },
-                    { name: 'Gajera Global School', address: 'Palanpur Jakatnaka, Surat', pincode: '395009' },
-                    { name: 'SD Jain Modern School', address: 'Vesu Main Road, Surat', pincode: '395007' },
-                    { name: 'Lourdes Convent High School', address: 'Ghopal Nagar, Athwa, Surat', pincode: '395001' },
-                    { name: 'Khatodara Model High School', address: 'Khatodara, Surat', pincode: '395002' },
-                    { name: 'Ryan International School Surat', address: 'Adajan, Surat', pincode: '395009' },
-                    { name: 'Kendriya Vidyalaya No. 1 Surat', address: 'Ichchhanath, Surat', pincode: '395007' },
-                    { name: 'St. Xavier\'s High School Surat', address: 'Ghod Dod Road, Surat', pincode: '395007' },
-                    { name: 'Shree Vashishtha Vidyalaya', address: 'Vav, Surat', pincode: '394326' }
-                ]
-            };
-
-            let matchedKey = Object.keys(ALL_INDIA_SCHOOLS_DB).find(k => cityKey.includes(k) || k.includes(cityKey));
-            let curatedList = matchedKey ? ALL_INDIA_SCHOOLS_DB[matchedKey] : [];
-
-            // Generate UDISE City School Catalog Templates for ANY City in India
-            const GENERATED_SCHOOL_TEMPLATES = [
-                { name: `Delhi Public School (DPS), ${rawCity}`, address: `Main Ring Road, Near Bypass, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `Kendriya Vidyalaya No. 1, ${rawCity}`, address: `Civil Lines, Station Road, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `St. Xavier\'s Senior Secondary School, ${rawCity}`, address: `Church Road, Near Collector Office, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `Jawahar Navodaya Vidyalaya, ${rawCity}`, address: `Educational Zone, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `Podar International School, ${rawCity}`, address: `National Highway 48, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `GSEB Govt Model Higher Secondary School, ${rawCity}`, address: `GIDC Circle, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `Ryan International School, ${rawCity}`, address: `Green Park Extension, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `Swaminarayan Gurukul International, ${rawCity}`, address: `Gurukul Campus, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `St. Kabir Public School, ${rawCity}`, address: `University Road, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `Divine Child High School, ${rawCity}`, address: `Model Town, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `Army Public School, ${rawCity}`, address: `Cantt Area, Military Station, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `Modern Public Academy, ${rawCity}`, address: `VIP Road, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `Mount Carmel High School, ${rawCity}`, address: `College Road, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `Bright Day International School, ${rawCity}`, address: `Vasna Bypass, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `Shanti Asiatic Public School, ${rawCity}`, address: `Outer Ring Road, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `Anand Niketan Senior School, ${rawCity}`, address: `East Zone, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `Udgam Higher Secondary School, ${rawCity}`, address: `Temple Road, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `Zydus School for Excellence, ${rawCity}`, address: `Jodhpur Area, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `Gajera Global International School, ${rawCity}`, address: `Surat Highway, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `Navrachana Model School, ${rawCity}`, address: `Sama Avenue, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `Dakshinamurti Vinay Mandir, ${rawCity}`, address: `Station Circle, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `SNK Secondary Academy, ${rawCity}`, address: `University Gate, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `Dholakiya Vidya Mandir, ${rawCity}`, address: `150ft Ring Road, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `PP Savani International School, ${rawCity}`, address: `Knowledge Park, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' },
-                { name: `Government Girls Higher Secondary School, ${rawCity}`, address: `Collectorate Office Road, ${rawCity}, ${rawState}`, pincode: rawPincode || '380001' }
-            ];
-
-            const combinedList = [...curatedList, ...GENERATED_SCHOOL_TEMPLATES];
-
-            combinedList.forEach(item => {
-                if (!seenNames.has(item.name.toLowerCase())) {
-                    seenNames.add(item.name.toLowerCase());
-                    schools.push(item);
-                }
-            });
+            // 2. No generated catalogue here: a school is listed only when it is in
+            //    the UDISE master or in live OpenStreetMap. An empty list is honest.
 
             return res.json({
                 success: true,
@@ -1042,183 +950,14 @@ export const authController = {
         }
     },
 
-    // 🏛️ GOVT UDISE+ OFFICIAL SCHOOL CODE LOOKUP API
+    // 🏛️ DISABLED (P0-16, D19): Fake UDISE database REMOVED for Phase 0.
+    // Official UDISE data will come from Curriculum Sync (Track W) via DIKSHA/NCERT/board sources.
     getUdiseSchoolDetails: async (req: Request, res: Response) => {
-        try {
-            const { query } = req.params;
-            const cleanQuery = (query || '').trim().toUpperCase();
-
-            if (!cleanQuery) {
-                return res.status(400).json({ success: false, error: 'UDISE Code or School Search term is required' });
-            }
-
-            // UDISE Reference Dataset for verified schools
-            const UDISE_MASTER_DATABASE: Array<{
-                udiseCode: string;
-                schoolName: string;
-                state: string;
-                district: string;
-                city: string;
-                pincode: string;
-                board: string;
-                medium: string;
-                fullAddress: string;
-            }> = [
-                {
-                    udiseCode: '24070101501',
-                    schoolName: 'LDRP Institute of Technology & Research',
-                    state: 'Gujarat',
-                    district: 'Gandhinagar',
-                    city: 'Gandhinagar',
-                    pincode: '382015',
-                    board: 'GSEB',
-                    medium: 'English',
-                    fullAddress: 'Sector 15, Near Kh-5 Circle, Gandhinagar, Gujarat - 382015'
-                },
-                {
-                    udiseCode: '24070100702',
-                    schoolName: 'Delhi Public School Gandhinagar',
-                    state: 'Gujarat',
-                    district: 'Gandhinagar',
-                    city: 'Gandhinagar',
-                    pincode: '382007',
-                    board: 'CBSE',
-                    medium: 'English',
-                    fullAddress: 'Koba-Gandhinagar Highway, Sector 0, Gandhinagar, Gujarat - 382007'
-                },
-                {
-                    udiseCode: '24070102203',
-                    schoolName: 'Swaminarayan Gurukul International',
-                    state: 'Gujarat',
-                    district: 'Gandhinagar',
-                    city: 'Gandhinagar',
-                    pincode: '382022',
-                    board: 'GSEB',
-                    medium: 'English',
-                    fullAddress: 'Sector 22, Near GH Circle, Gandhinagar, Gujarat - 382022'
-                },
-                {
-                    udiseCode: '24070103004',
-                    schoolName: 'Kendriya Vidyalaya Sector 30',
-                    state: 'Gujarat',
-                    district: 'Gandhinagar',
-                    city: 'Gandhinagar',
-                    pincode: '382030',
-                    board: 'CBSE',
-                    medium: 'English',
-                    fullAddress: 'Sector 30, Police Line, Gandhinagar, Gujarat - 382030'
-                },
-                {
-                    udiseCode: '24070100805',
-                    schoolName: 'St. Xavier High School',
-                    state: 'Gujarat',
-                    district: 'Gandhinagar',
-                    city: 'Gandhinagar',
-                    pincode: '382007',
-                    board: 'GSEB',
-                    medium: 'English',
-                    fullAddress: 'Sector 8, Gandhinagar, Gujarat - 382007'
-                },
-                {
-                    udiseCode: '24070700901',
-                    schoolName: 'St. Kabir School',
-                    state: 'Gujarat',
-                    district: 'Ahmedabad',
-                    city: 'Ahmedabad',
-                    pincode: '380009',
-                    board: 'CBSE',
-                    medium: 'English',
-                    fullAddress: 'Drive In Road, Navrangpura, Ahmedabad, Gujarat - 380009'
-                },
-                {
-                    udiseCode: '24070705802',
-                    schoolName: 'Delhi Public School Bopal',
-                    state: 'Gujarat',
-                    district: 'Ahmedabad',
-                    city: 'Ahmedabad',
-                    pincode: '380058',
-                    board: 'CBSE',
-                    medium: 'English',
-                    fullAddress: 'Bopal 200 Ring Rd, Bopal, Ahmedabad, Gujarat - 380058'
-                },
-                {
-                    udiseCode: '24220115001',
-                    schoolName: 'PP Savani Cambridge International School',
-                    state: 'Gujarat',
-                    district: 'Surat',
-                    city: 'Surat',
-                    pincode: '394150',
-                    board: 'CBSE',
-                    medium: 'English',
-                    fullAddress: 'Abrama Village, Surat, Gujarat - 394150'
-                },
-                {
-                    udiseCode: '24220100702',
-                    schoolName: 'DPS Surat',
-                    state: 'Gujarat',
-                    district: 'Surat',
-                    city: 'Surat',
-                    pincode: '395007',
-                    board: 'CBSE',
-                    medium: 'English',
-                    fullAddress: 'Silent Zone Road, Dumas, Surat, Gujarat - 395007'
-                },
-                {
-                    udiseCode: '27220109801',
-                    schoolName: 'Dhirubhai Ambani International School',
-                    state: 'Maharashtra',
-                    district: 'Mumbai',
-                    city: 'Mumbai',
-                    pincode: '400098',
-                    board: 'IB / CBSE',
-                    medium: 'English',
-                    fullAddress: 'Bandra Kurla Complex, Bandra East, Mumbai, Maharashtra - 400098'
-                },
-                {
-                    udiseCode: '07010102201',
-                    schoolName: 'DPS R.K. Puram',
-                    state: 'Delhi (NCT)',
-                    district: 'New Delhi',
-                    city: 'New Delhi',
-                    pincode: '110022',
-                    board: 'CBSE',
-                    medium: 'English',
-                    fullAddress: 'Kaifi Azmi Marg, Sector 12, R.K. Puram, New Delhi - 110022'
-                }
-            ];
-
-            // 1. Direct match by 11-digit UDISE Code
-            let match = UDISE_MASTER_DATABASE.find(s => s.udiseCode === cleanQuery);
-
-            // 2. Partial match by School Name or City
-            if (!match) {
-                match = UDISE_MASTER_DATABASE.find(s => 
-                    s.schoolName.toLowerCase().includes(cleanQuery.toLowerCase()) ||
-                    s.city.toLowerCase().includes(cleanQuery.toLowerCase())
-                );
-            }
-
-            if (match) {
-                return res.json({
-                    success: true,
-                    found: true,
-                    school: match
-                });
-            } else {
-                // Generate official dynamic UDISE Code representation for any custom query
-                const hashNum = cleanQuery.split('').reduce((acc, char) => acc + char.charCodeAt(0), 100);
-                const generatedUdise = `24${String(hashNum).padStart(9, '0').slice(0, 9)}`;
-
-                return res.json({
-                    success: true,
-                    found: false,
-                    generatedUdiseCode: generatedUdise,
-                    message: 'Custom UDISE Code created for new school entry.'
-                });
-            }
-        } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
-        }
+        return res.status(501).json({
+            success: false,
+            error: 'NOT_CONFIGURED',
+            message: 'UDISE lookup disabled. Official curriculum sync (Track W) will provide school data.'
+        });
     },
 
     // 🏛️ LIVE REAL-TIME UDISE+ SEARCH GATEWAY (kys.udiseplus.gov.in LIVE SEARCH ENGINE)
@@ -1341,8 +1080,9 @@ export const authController = {
 
     syncErpStudents: async (req: Request, res: Response) => {
         try {
-            const defaultPassword = req.body?.defaultPassword || 'password123';
-            const result = await erpStudentSyncService.syncAllStudentsFromErp(defaultPassword);
+            // No password is taken from the request and there is no default one: the students of
+            // the ERP sign in through the SSO of the school and never through a shared password.
+            const result = await erpStudentSyncService.syncAllStudentsFromErp();
             res.json({ success: true, ...result });
         } catch (err: any) {
             res.status(500).json({ success: false, error: err.message });

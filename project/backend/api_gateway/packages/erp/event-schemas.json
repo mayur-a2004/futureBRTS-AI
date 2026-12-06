@@ -1,0 +1,467 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ERP → BRTS Event Payload Schemas",
+  "version": "2.2",
+  "description": "Exact JSON schemas for all 18 ERP event types sent to BRTS via HMAC-signed webhook",
+  "events": {
+    "SCHOOL_CREATED": {
+      "description": "New school onboarded in ERP",
+      "payload": {
+        "eventId": "string (EVT-XXXXXX)",
+        "eventType": "SCHOOL_CREATED",
+        "schoolId": "string (ERP school ID)",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "schoolId": "string",
+          "code": "string (e.g., ABC-INTL)",
+          "name": "string",
+          "board": "string (CBSE, ICSE, GSEB, etc.)",
+          "medium": "string (english, hindi, gujarati)",
+          "trustId": "string",
+          "isTest": "boolean"
+        }
+      }
+    },
+    "SCHOOL_UPDATED": {
+      "description": "School details updated in ERP",
+      "payload": {
+        "eventId": "string",
+        "eventType": "SCHOOL_UPDATED",
+        "schoolId": "string",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "schoolId": "string",
+          "code": "string",
+          "name": "string",
+          "board": "string",
+          "medium": "string",
+          "trustId": "string",
+          "isTest": "boolean",
+          "changedFields": "string[]"
+        }
+      }
+    },
+    "SCHOOL_SUSPENDED": {
+      "description": "School suspended in ERP",
+      "payload": {
+        "eventId": "string",
+        "eventType": "SCHOOL_SUSPENDED",
+        "schoolId": "string",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "schoolId": "string",
+          "reason": "string",
+          "suspendedBy": "string",
+          "suspendedAt": "ISO8601 datetime"
+        }
+      }
+    },
+    "SCHOOL_REACTIVATED": {
+      "description": "Suspended school reactivated",
+      "payload": {
+        "eventId": "string",
+        "eventType": "SCHOOL_REACTIVATED",
+        "schoolId": "string",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "schoolId": "string",
+          "reactivatedBy": "string",
+          "reactivatedAt": "ISO8601 datetime"
+        }
+      }
+    },
+    "STUDENT_ADMITTED": {
+      "description": "New student admitted to school",
+      "payload": {
+        "eventId": "string",
+        "eventType": "STUDENT_ADMITTED",
+        "schoolId": "string",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "studentId": "string (ERP student ID)",
+          "permanentBrtsId": "string (BRTS permanent ID)",
+          "fullName": "string",
+          "email": "string",
+          "phone": "string",
+          "dateOfBirth": "ISO8601 date",
+          "gender": "string",
+          "class": "string (e.g., 10)",
+          "section": "string (e.g., A)",
+          "stream": "string (Science, Commerce, Arts)",
+          "medium": "string",
+          "board": "string",
+          "rollNumber": "string",
+          "enrollmentNo": "string",
+          "erpSectionId": "string",
+          "erpClassId": "string",
+          "erpTrackId": "string",
+          "gradeNumber": "number",
+          "parentDetails": {
+            "parentEmail": "string",
+            "parentPhone": "string"
+          }
+        }
+      }
+    },
+    "STUDENT_TRANSFERRED": {
+      "description": "Student transferred between sections/schools",
+      "payload": {
+        "eventId": "string",
+        "eventType": "STUDENT_TRANSFERRED",
+        "schoolId": "string",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "studentId": "string",
+          "permanentBrtsId": "string",
+          "fromSectionId": "string",
+          "toSectionId": "string",
+          "fromClassId": "string",
+          "toClassId": "string",
+          "fromSchoolId": "string",
+          "toSchoolId": "string",
+          "effectiveFrom": "ISO8601 date"
+        }
+      }
+    },
+    "STUDENT_EXITED": {
+      "description": "Student left school (TC issued)",
+      "payload": {
+        "eventId": "string",
+        "eventType": "STUDENT_EXITED",
+        "schoolId": "string",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "studentId": "string",
+          "permanentBrtsId": "string",
+          "exitReason": "string (TC_ISSUED, EXPELLED, DROPPED_OUT)",
+          "exitDate": "ISO8601 date",
+          "tcNumber": "string"
+        }
+      }
+    },
+    "STAFF_JOINED": {
+      "description": "New teacher/staff joined school",
+      "payload": {
+        "eventId": "string",
+        "eventType": "STAFF_JOINED",
+        "schoolId": "string",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "staffId": "string (ERP staff ID)",
+          "permanentBrtsId": "string",
+          "fullName": "string",
+          "email": "string",
+          "phone": "string",
+          "role": "string (TEACHER, PRINCIPAL, ADMIN, STAFF)",
+          "subjects": "string[]",
+          "assignedClasses": "string[]",
+          "assignedSections": "string[]",
+          "joiningDate": "ISO8601 date",
+          "erpEmployeeId": "string"
+        }
+      }
+    },
+    "STAFF_LEFT": {
+      "description": "Teacher/staff left school",
+      "payload": {
+        "eventId": "string",
+        "eventType": "STAFF_LEFT",
+        "schoolId": "string",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "staffId": "string",
+          "permanentBrtsId": "string",
+          "exitReason": "string",
+          "exitDate": "ISO8601 date"
+        }
+      }
+    },
+    "BRTS_CONSENT_GIVEN": {
+      "description": "Parent gave consent for BRTS data sharing",
+      "payload": {
+        "eventId": "string",
+        "eventType": "BRTS_CONSENT_GIVEN",
+        "schoolId": "string",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "permanentBrtsId": "string",
+          "studentId": "string",
+          "consentState": "GIVEN",
+          "givenBy": "PARENT",
+          "givenAt": "ISO8601 datetime",
+          "consentVersion": "string",
+          "ipAddress": "string",
+          "userAgent": "string"
+        }
+      }
+    },
+    "BRTS_CONSENT_WITHDRAWN": {
+      "description": "Parent withdrew consent for BRTS data sharing",
+      "payload": {
+        "eventId": "string",
+        "eventType": "BRTS_CONSENT_WITHDRAWN",
+        "schoolId": "string",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "permanentBrtsId": "string",
+          "studentId": "string",
+          "consentState": "WITHDRAWN",
+          "withdrawnBy": "PARENT",
+          "withdrawnAt": "ISO8601 datetime",
+          "consentVersion": "string",
+          "ipAddress": "string",
+          "userAgent": "string"
+        }
+      }
+    },
+    "BRTS_LINKED": {
+      "description": "BRTS account linked to ERP user",
+      "payload": {
+        "eventId": "string",
+        "eventType": "BRTS_LINKED",
+        "schoolId": "string",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "permanentBrtsId": "string",
+          "erpUserId": "string",
+          "linkedAt": "ISO8601 datetime",
+          "linkMethod": "SSO | MANUAL | BULK"
+        }
+      }
+    },
+    "BRTS_UNLINKED": {
+      "description": "BRTS account unlinked from ERP user",
+      "payload": {
+        "eventId": "string",
+        "eventType": "BRTS_UNLINKED",
+        "schoolId": "string",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "permanentBrtsId": "string",
+          "erpUserId": "string",
+          "unlinkedAt": "ISO8601 datetime",
+          "unlinkedBy": "USER | ADMIN"
+        }
+      }
+    },
+    "BRTS_HIDDEN": {
+      "description": "User data hidden from BRTS (privacy)",
+      "payload": {
+        "eventId": "string",
+        "eventType": "BRTS_HIDDEN",
+        "schoolId": "string",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "permanentBrtsId": "string",
+          "hiddenBy": "ADMIN | PARENT",
+          "hiddenAt": "ISO8601 datetime",
+          "reason": "string"
+        }
+      }
+    },
+    "FEE_PAID": {
+      "description": "Fee payment received (partial/full)",
+      "payload": {
+        "eventId": "string",
+        "eventType": "FEE_PAID",
+        "schoolId": "string",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "studentId": "string",
+          "permanentBrtsId": "string",
+          "invoiceId": "string",
+          "amountPaid": "number",
+          "currency": "INR",
+          "paymentMode": "UPI | CARD | NET_BANKING | CASH | CHEQUE",
+          "transactionId": "string",
+          "utrNumber": "string",
+          "paidAt": "ISO8601 datetime",
+          "feeType": "TUITION | TRANSPORT | HOSTEL | ACTIVITY | OTHER"
+        }
+      }
+    },
+    "INVOICE_PAID": {
+      "description": "Full invoice marked as paid",
+      "payload": {
+        "eventId": "string",
+        "eventType": "INVOICE_PAID",
+        "schoolId": "string",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "studentId": "string",
+          "permanentBrtsId": "string",
+          "invoiceId": "string",
+          "totalAmount": "number",
+          "currency": "INR",
+          "paidAt": "ISO8601 datetime",
+          "paymentMode": "string"
+        }
+      }
+    },
+    "CLASS_TEST_SCHEDULED": {
+      "description": "Teacher scheduled a class test",
+      "payload": {
+        "eventId": "string",
+        "eventType": "CLASS_TEST_SCHEDULED",
+        "schoolId": "string",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "classTestId": "string",
+          "teacherId": "string",
+          "erpSectionId": "string",
+          "title": "string",
+          "subject": "string",
+          "chapter": "string",
+          "topic": "string",
+          "board": "string",
+          "class": "string",
+          "medium": "string",
+          "scheduledAt": "ISO8601 datetime",
+          "durationMinutes": "number",
+          "totalQuestions": "number",
+          "numberOfSets": "number",
+          "language": "string",
+          "blueprint": "object",
+          "tokenCost": "number"
+        }
+      }
+    },
+    "CLASS_TEST_PUBLISHED": {
+      "description": "Teacher published class test results",
+      "payload": {
+        "eventId": "string",
+        "eventType": "CLASS_TEST_PUBLISHED",
+        "schoolId": "string",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "classTestId": "string",
+          "teacherId": "string",
+          "publishedAt": "ISO8601 datetime",
+          "totalStudents": "number",
+          "attemptedStudents": "number"
+        }
+      }
+    },
+    "HOMEWORK_ASSIGNED": {
+      "description": "Teacher assigned homework",
+      "payload": {
+        "eventId": "string",
+        "eventType": "HOMEWORK_ASSIGNED",
+        "schoolId": "string",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "assignmentId": "string",
+          "teacherId": "string",
+          "erpSectionId": "string",
+          "title": "string",
+          "description": "string",
+          "subject": "string",
+          "chapter": "string",
+          "topic": "string",
+          "assignedAt": "ISO8601 datetime",
+          "dueAt": "ISO8601 datetime",
+          "maxMarks": "number",
+          "allowAiCheck": "boolean",
+          "attachments": "string[]"
+        }
+      }
+    },
+    "HOMEWORK_AI_CHECKED": {
+      "description": "Homework AI check completed",
+      "payload": {
+        "eventId": "string",
+        "eventType": "HOMEWORK_AI_CHECKED",
+        "schoolId": "string",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "assignmentId": "string",
+          "submissionId": "string",
+          "studentId": "string",
+          "permanentBrtsId": "string",
+          "aiScore": "number",
+          "maxMarks": "number",
+          "aiFeedbackSummary": "string",
+          "breakdown": [
+            {
+              "criterion": "string",
+              "aiMarks": "number",
+              "maxMarks": "number",
+              "comment": "string"
+            }
+          ],
+          "aiConfidenceScore": "number",
+          "checkedAt": "ISO8601 datetime",
+          "model": "string",
+          "calibration": "boolean"
+        }
+      }
+    },
+    "NOTE_SHARED": {
+      "description": "Teacher shared notes with students",
+      "payload": {
+        "eventId": "string",
+        "eventType": "NOTE_SHARED",
+        "schoolId": "string",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "noteId": "string",
+          "teacherId": "string",
+          "title": "string",
+          "content": "string",
+          "subject": "string",
+          "chapter": "string",
+          "topic": "string",
+          "sectionIds": "string[]",
+          "sharedAt": "ISO8601 datetime"
+        }
+      }
+    },
+    "PERMISSIONS_CHANGED": {
+      "description": "User permissions/roles changed",
+      "payload": {
+        "eventId": "string",
+        "eventType": "PERMISSIONS_CHANGED",
+        "schoolId": "string",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "userId": "string",
+          "permanentBrtsId": "string",
+          "oldRole": "string",
+          "newRole": "string",
+          "changedBy": "string",
+          "changedAt": "ISO8601 datetime"
+        }
+      }
+    },
+    "ROLE_ASSIGNED": {
+      "description": "Specific role assigned to user",
+      "payload": {
+        "eventId": "string",
+        "eventType": "ROLE_ASSIGNED",
+        "schoolId": "string",
+        "occurredAt": "ISO8601 datetime",
+        "data": {
+          "userId": "string",
+          "permanentBrtsId": "string",
+          "role": "string (TEACHER, STUDENT, PARENT, ADMIN, PRINCIPAL)",
+          "assignedBy": "string",
+          "assignedAt": "ISO8601 datetime",
+          "scope": "SCHOOL | SECTION | CLASS",
+          "scopeId": "string"
+        }
+      }
+    }
+  },
+  "headers": {
+    "x-erp-signature": "HMAC-SHA256 hex digest of (timestamp + '.' + JSON.stringify(body))",
+    "x-erp-timestamp": "Unix timestamp in milliseconds",
+    "x-idempotency-key": "Unique key for idempotency (results ack only)",
+    "content-type": "application/json"
+  },
+  "verification": {
+    "algorithm": "HMAC-SHA256",
+    "payloadFormat": "timestamp + '.' + JSON.stringify(body)",
+    "replayProtection": "Timestamp must be within 5 minutes of server time",
+    "idempotency": "eventId for events, idempotencyKey for results"
+  }
+}

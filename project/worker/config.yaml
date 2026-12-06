@@ -1,0 +1,89 @@
+# Worker Configuration
+server:
+  host: "0.0.0.0"
+  port: 8000
+  workers: 4
+  timeout: 120
+  log_level: "info"
+
+# Database
+database:
+  mongodb_uri: "mongodb://localhost:27017/future-os"
+  redis_url: "redis://localhost:6379"
+
+# External APIs
+apis:
+  openai_api_key: "${OPENAI_API_KEY}"
+  anthropic_api_key: "${ANTHROPIC_API_KEY}"
+  google_api_key: "${GOOGLE_API_KEY}"
+  replicate_api_token: "${REPLICATE_API_TOKEN}"
+  stability_api_key: "${STABILITY_API_KEY}"
+  youtube_api_key: "${YOUTUBE_API_KEY}"
+
+# OCR
+ocr:
+  tesseract_path: "/usr/bin/tesseract"
+  languages: ["eng", "hin", "guj", "mar", "ben", "tam", "tel"]
+  use_paddle: true
+
+# Code Execution
+code_execution:
+  timeout: 120
+  max_memory_mb: 512
+  allowed_imports:
+    - "math"
+    - "random"
+    - "datetime"
+    - "json"
+    - "re"
+    - "itertools"
+    - "collections"
+    - "statistics"
+    - "fractions"
+    - "decimal"
+    - "typing"
+    - "dataclasses"
+
+# Scraping
+scraping:
+  user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+  timeout: 30000
+  max_concurrent: 5
+  delay_range: [1000, 3000]
+
+# YouTube
+youtube:
+  max_results: 10
+  cache_ttl_days: 7
+
+# Image Generation
+image_generation:
+  default_model: "dall-e-3"
+  default_size: "1024x1024"
+  default_quality: "standard"
+  default_style: "vivid"
+
+# Vision
+vision:
+  model: "gpt-4o"
+  max_tokens: 2000
+  temperature: 0.1
+
+# ML Models
+ml:
+  model_path: "./models"
+  use_gpu: false
+  irt:
+    max_iterations: 50
+    tolerance: 0.001
+  sm2:
+    min_easiness: 1.3
+    default_easiness: 2.5
+
+# Logging
+logging:
+  level: "INFO"
+  format: "json"
+  file: "/var/log/worker.log"
+  max_size_mb: 100
+  backup_count: 5

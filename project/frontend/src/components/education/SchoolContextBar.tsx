@@ -21,8 +21,8 @@ export const SchoolContextBar: React.FC<SchoolContextBarProps> = ({
   const parsedUser = storedUser ? JSON.parse(storedUser) : null;
   const userRole = parsedUser?.role || (localStorage.getItem('fbrts_teacher_token') ? 'TEACHER' : 'STUDENT');
 
-  const teacherName = parsedUser ? `${parsedUser.firstName || ''} ${parsedUser.lastName || ''}`.trim() || parsedUser.name : 'Faculty Teacher';
-  const schoolName = parsedUser?.teacherDetails?.schoolName || parsedUser?.schoolName || 'Mount Carmel High School';
+  const teacherName = parsedUser ? `${parsedUser.firstName || ''} ${parsedUser.lastName || ''}`.trim() || parsedUser.name : '';
+  const schoolName = parsedUser?.teacherDetails?.schoolName || parsedUser?.schoolName || '';
 
   const handleTeacherLogout = () => {
     localStorage.removeItem('fbrts_teacher_token');

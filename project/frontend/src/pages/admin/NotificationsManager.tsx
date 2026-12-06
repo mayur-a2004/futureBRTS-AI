@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
     Bell,
     Send,
@@ -10,8 +10,19 @@ import {
     Loader2
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import { useI18n } from '@/i18n';
 
 export default function NotificationsManager() {
+  const { t } = useI18n();
+  const [platformStats, setPlatformStats] = useState<any>(null);
+
+  useEffect(() => {
+    const token = localStorage.getItem('fbrts_token') || '';
+    fetch('/api/admin/platform-stats', { headers: { 'Authorization': `Bearer ${token}` } })
+      .then((r) => r.json())
+      .then((d) => { if (d?.success) setPlatformStats(d); })
+      .catch(() => setPlatformStats(null));
+  }, []);
     const [isLoading, setIsLoading] = useState(false);
     const [notificationType, setNotificationType] = useState('system');
     const [message, setMessage] = useState('');
@@ -52,7 +63,7 @@ export default function NotificationsManager() {
     return (
         <div className="max-w-4xl space-y-8 animate-in fade-in duration-500">
             <div>
-                <h1 className="text-3xl font-black text-white tracking-tighter">Global Broadcast Center</h1>
+                <h1 className="text-3xl font-black text-white tracking-tighter">{t('adm.global.broadcast.center')}</h1>
                 <p className="text-gray-400 mt-1 font-medium">Communicate directly with the entire user base via the neural notification layer.</p>
             </div>
 
@@ -63,7 +74,7 @@ export default function NotificationsManager() {
                             <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20">
                                 <Send size={20} className="text-rose-400" />
                             </div>
-                            <h2 className="text-lg font-black text-white">Broadcast Protocol</h2>
+                            <h2 className="text-lg font-black text-white">{t('adm.broadcast.protocol')}</h2>
                         </div>
 
                         <div className="space-y-4">
@@ -74,9 +85,9 @@ export default function NotificationsManager() {
                                 >
                                     <div className="flex items-center gap-3 mb-2">
                                         <Zap size={18} className={notificationType === 'system' ? 'text-indigo-400' : 'text-gray-600'} />
-                                        <span className="text-xs font-black uppercase tracking-widest">System Alert</span>
+                                        <span className="text-xs font-black uppercase tracking-widest">{t('adm.system.alert')}</span>
                                     </div>
-                                    <p className="text-[10px] font-bold leading-tight opacity-60">High-priority system-wide announcements and updates.</p>
+                                    <p className="text-[10px] font-bold leading-tight opacity-60">{t('adm.high.priority.system.wide.announcements.and.updates')}</p>
                                 </button>
                                 <button
                                     onClick={() => setNotificationType('marketing')}
@@ -84,14 +95,14 @@ export default function NotificationsManager() {
                                 >
                                     <div className="flex items-center gap-3 mb-2">
                                         <Bell size={18} className={notificationType === 'marketing' ? 'text-purple-400' : 'text-gray-600'} />
-                                        <span className="text-xs font-black uppercase tracking-widest">Promotion</span>
+                                        <span className="text-xs font-black uppercase tracking-widest">{t('adm.promotion')}</span>
                                     </div>
-                                    <p className="text-[10px] font-bold leading-tight opacity-60">Engagement signals, feature reveals, and pricing events.</p>
+                                    <p className="text-[10px] font-bold leading-tight opacity-60">{t('adm.engagement.signals.feature.reveals.and.pricing.events')}</p>
                                 </button>
                             </div>
 
                             <div className="space-y-2">
-                                <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Signal Title</label>
+                                <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">{t('adm.signal.title')}</label>
                                 <input
                                     type="text"
                                     value={title}
@@ -102,7 +113,7 @@ export default function NotificationsManager() {
                             </div>
 
                             <div className="space-y-2">
-                                <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Message Body (Markdown Supported)</label>
+                                <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">{t('adm.message.body.markdown.supported')}</label>
                                 <textarea
                                     rows={5}
                                     value={message}
@@ -125,15 +136,15 @@ export default function NotificationsManager() {
                 </div>
 
                 <div className="space-y-6">
-                    <h2 className="text-xl font-black text-white tracking-tight">Signal Analysis</h2>
+                    <h2 className="text-xl font-black text-white tracking-tight">{t('adm.signal.analysis')}</h2>
                     <div className="p-6 rounded-3xl bg-white/[0.02] border border-white/5 space-y-6">
                         <div className="flex items-center gap-4">
                             <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 flex items-center justify-center shrink-0">
                                 <Users size={20} className="text-indigo-400" />
                             </div>
                             <div>
-                                <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Target Audience</p>
-                                <p className="text-lg font-black text-white">4,281 Identities</p>
+                                <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{t('adm.target.audience')}</p>
+                                <p className="text-lg font-black text-white">{platformStats?.audienceCount == null ? '—' : platformStats.audienceCount}</p>
                             </div>
                         </div>
 
@@ -142,24 +153,24 @@ export default function NotificationsManager() {
                                 <div className="p-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 mt-0.5">
                                     <CheckCircle2 size={14} className="text-emerald-400" />
                                 </div>
-                                <p className="text-xs text-gray-400 leading-tight font-bold">Email dispatch protocols verified.</p>
+                                <p className="text-xs text-gray-400 leading-tight font-bold">{t('adm.email.dispatch.protocols.verified')}</p>
                             </div>
                             <div className="flex items-start gap-3">
                                 <div className="p-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 mt-0.5">
                                     <CheckCircle2 size={14} className="text-emerald-400" />
                                 </div>
-                                <p className="text-xs text-gray-400 leading-tight font-bold">In-app UI toast layer synchronized.</p>
+                                <p className="text-xs text-gray-400 leading-tight font-bold">{t('adm.in.app.ui.toast.layer.synchronized')}</p>
                             </div>
                             <div className="flex items-start gap-3">
                                 <div className="p-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 mt-0.5">
                                     <AlertTriangle size={14} className="text-amber-400" />
                                 </div>
-                                <p className="text-xs text-gray-400 leading-tight font-bold">Push notification tokens mapped (82% coverage).</p>
+                                <p className="text-xs text-gray-400 leading-tight font-bold">{t('adm.push.notification.tokens.mapped.82.coverage')}</p>
                             </div>
                         </div>
 
                         <div className="pt-4 border-t border-white/5 space-y-4">
-                            <h3 className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Recent Broadcasts</h3>
+                            <h3 className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{t('adm.recent.broadcasts')}</h3>
                             <div className="space-y-3">
                                 {[
                                     { title: "v1.2.0 Deploy", time: "2h ago", type: "system" },

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Outlet, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import AdminSidebar from './AdminSidebar';
+import { LanguageSwitcher } from '@/components/common/LanguageSwitcher';
 import { ShieldAlert, Bell, Search, User } from 'lucide-react';
 
 export default function AdminLayout() {
@@ -63,6 +64,7 @@ export default function AdminLayout() {
                             <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-indigo-500 rounded-full ring-4 ring-black" />
                         </button>
                         <div className="h-8 w-px bg-white/5 mx-2" />
+                        <LanguageSwitcher className="text-gray-300" />
                         <div className="flex items-center gap-3">
                             <div className="text-right hidden sm:block">
                                 <p className="text-xs font-black text-white">{user?.name}</p>

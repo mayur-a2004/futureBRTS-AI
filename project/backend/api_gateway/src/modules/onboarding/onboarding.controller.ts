@@ -109,7 +109,7 @@ export class OnboardingController {
           id: user._id || user.id,
           city: user.city || '',
           schoolName: user.schoolName || '',
-          tenantOrgId: user.tenantOrgId || 'mount_carmel_school',
+          tenantOrgId: user.tenantOrgId || '',
           educationType: user.educationType || 'k12',
           board: user.board || 'CBSE',
           standard: user.standard || '10',

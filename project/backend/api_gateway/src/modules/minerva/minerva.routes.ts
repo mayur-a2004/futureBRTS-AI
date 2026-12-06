@@ -6,6 +6,14 @@ import { authMiddleware, guestOrAuthMiddleware } from '../../shared/middleware/a
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
+
+// Phase C imports
+import { classTestScheduler } from './services/class_test_scheduler.service';
+import { nepBlueprintPresetsService } from './services/nep_blueprint_presets.service';
+import { teacherBattleNotesService } from './services/teacher_battle_notes.service';
+import { examGeneratorClassTestLink } from './services/exam_generator_class_test_link.service';
+import schoolFilesProxyRouter from '../erp_integration/school_files_proxy.service';
 
 const router = express.Router();
 
@@ -90,6 +98,7 @@ router.post('/translate', authMiddleware, minervaController.translateText);
 router.get('/exams', authMiddleware, minervaController.getExams);
 router.post('/exam/generate', authMiddleware, minervaController.generateExam);
 router.get('/exam/:id', authMiddleware, minervaController.getExam);
+router.get('/exam/:id/peer-comparison', authMiddleware, minervaController.getExamPeerComparison);
 router.delete('/exam/:id', authMiddleware, minervaController.deleteExam);
 router.post('/exam/:id/submit', authMiddleware, minervaController.submitExam);
 router.post('/exam/:id/appeal', authMiddleware, minervaController.appealExamQuestion);
@@ -109,8 +118,10 @@ router.get('/parent/verify', minervaController.verifyParentEmail);
 router.post('/parent/resend-verification', authMiddleware, minervaController.resendParentVerification);
 router.get('/parent/report/:studentEmail', parentController.getStudentReport);
 
-// ─── PYTHON CODE EXECUTION (Guest Allowed) ───────
-router.post('/lab/execute-python', guestOrAuthMiddleware, minervaController.executePythonCode);
+// ─── PYTHON CODE EXECUTION — DISABLED (SEC-1) ─────
+// router.post('/lab/execute-python', guestOrAuthMiddleware, minervaController.executePythonCode);
+// DISABLED 2026-11-23 per owner instruction: SEC-1 remote code execution without login.
+// Re-enable only after a proper sandbox exists (Phase F, OD18).
 
 // ─── QUIZ ARENA (Team Battle) ──────────────────────────────
 import { battleController } from './battle.controller';
@@ -123,7 +134,8 @@ router.get('/battle/room/:roomCode', authMiddleware, battleController.getRoom);
 router.get('/battle/rooms', authMiddleware, battleController.listActiveRooms);
 router.get('/battle/room/:roomCode/monitor', authMiddleware, battleController.monitorRoom);
 router.get('/battle/daily-status', authMiddleware, battleController.getDailyChallengeStatus);
-router.post('/battle/normalize-topic', battleController.normalizeTopic);
+// SEC-8: Add authMiddleware to normalize-topic
+router.post('/battle/normalize-topic', authMiddleware, battleController.normalizeTopic);
 router.get('/battle/teacher/rooms', authMiddleware, battleController.listTeacherRooms);
 router.get('/battle/teacher/room/:roomCode/results', authMiddleware, battleController.classroomResults);
 router.get('/battle/teacher/search-students', authMiddleware, battleController.searchStudents);
@@ -172,6 +184,565 @@ router.get('/spaced-repetition/due-reviews', authMiddleware, async (req: any, re
 // ─── CHAPTER PDF GENERATOR & SEARCH ─────────────────────────
 router.get('/chapter-pdf/download', minervaController.generateChapterPdf);
 router.get('/chapter-pdf/details', minervaController.getChapterPdfDetails);
+
+// ─── PHASE B: CURRICULUM SYNC (Track W) ───────────────────────
+import { curriculumSyncService } from './services/curriculum_sync.service';
+router.get('/curriculum/sync/status', authMiddleware, async (req: any, res: any) => {
+    try {
+        const result = await curriculumSyncService.runDailySync();
+        res.json({ success: true, ...result });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.get('/curriculum/:board/:medium/:class/:subject', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { board, medium, class: class_, subject } = req.params;
+        const curriculum = await curriculumSyncService.getCurriculum(board, medium, class_, subject);
+        res.json({ success: true, curriculum });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.get('/curriculum/sources', authMiddleware, async (req: any, res: any) => {
+    try {
+        const sources = curriculumSyncService.getSourceRegistry();
+        res.json({ success: true, sources });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// ─── PHASE B: MEDIA & LANGUAGE ENGINE (Track V) ───────────────
+import { mediaLanguageEngine } from './services/media_language_engine.service';
+router.get('/media/youtube/search', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { query, language = 'english', maxResults = 5 } = req.query;
+        if (!query) return res.status(400).json({ success: false, error: 'query required' });
+        const results = await mediaLanguageEngine.searchYouTube(query as string, language as string, Number(maxResults));
+        res.json({ success: true, results });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.get('/media/sketchfab/search', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { query, language = 'english', maxResults = 10 } = req.query;
+        if (!query) return res.status(400).json({ success: false, error: 'query required' });
+        const results = await mediaLanguageEngine.searchSketchfab(query as string, language as string, Number(maxResults));
+        res.json({ success: true, results });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/media/mermaid/generate', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { prompt, language = 'english' } = req.body;
+        if (!prompt) return res.status(400).json({ success: false, error: 'prompt required' });
+        const diagram = await mediaLanguageEngine.generateMermaidWithRetry(prompt, language as string);
+        res.json({ success: true, diagram });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/media/smartboard/steps', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { topic, language = 'english' } = req.body;
+        if (!topic) return res.status(400).json({ success: false, error: 'topic required' });
+        const steps = mediaLanguageEngine.getDrawingTemplate(topic, language as string);
+        res.json({ success: true, steps });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.get('/media/language/preference', authMiddleware, async (req: any, res: any) => {
+    try {
+        const userId = req.user?.id || req.user?._id;
+        const language = await mediaLanguageEngine.getUserLanguagePreference(userId);
+        res.json({ success: true, language });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.put('/media/language/preference', authMiddleware, async (req: any, res: any) => {
+    try {
+        const userId = req.user?.id || req.user?._id;
+        const { language } = req.body;
+        await mediaLanguageEngine.setUserLanguagePreference(userId, language);
+        res.json({ success: true, message: 'Language preference updated' });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// ─── PHASE B: EXAM SYSTEM (Track X) ────────────────────────────
+import { examSystemService } from './services/exam_system.service';
+router.post('/exam/blueprint', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { board, medium, class: class_, subject, overrides } = req.body;
+        const blueprint = await examSystemService.generateBlueprint(board, medium, class_, subject, overrides);
+        res.json({ success: true, blueprint });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/exam/generate', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { blueprint, seed, language = 'english' } = req.body;
+        const exam = await examSystemService.generateExamFromBlueprint(blueprint, seed, language);
+        res.json({ success: true, exam });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/exam/class-test/create', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { blueprint, assignedSections, startTime, endTime, allowRetake, shuffleQuestions } = req.body;
+        const test = await examSystemService.createClassTest(req.user.id, { blueprint, assignedSections, startTime, endTime, allowRetake, shuffleQuestions });
+        res.json({ success: true, test });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/exam/class-test/:testId/submit', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { testId } = req.params;
+        const { answers } = req.body;
+        const result = await examSystemService.submitClassTest(testId, req.user.id, answers);
+        res.json({ success: true, result });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/exam/battle-paper', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { subject, board, class: class_, topic, difficulty, totalQuestions, seed } = req.body;
+        const exam = await examSystemService.generateBattlePaper({ subject, board, class: class_, topic, difficulty, totalQuestions, seed });
+        res.json({ success: true, exam });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// ─── PHASE B: VIRTUAL LAB CONTENT (Track Y) ───────────────────
+import { virtualLabContent } from './services/virtual_lab_content.service';
+router.get('/lab/phet/catalog', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { subject, grade, language = 'english' } = req.query;
+        let results = virtualLabContent.phetCatalog;
+        if (subject) results = results.filter(s => s.category === subject);
+        if (grade) results = results.filter(s => s.gradeLevel.includes(grade as string));
+        if (language) results = results.filter(s => s.languages.includes(language as string));
+        res.json({ success: true, simulations: results });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.get('/lab/module', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { board, medium, class: class_, subject, chapter, concepts, language = 'english' } = req.query;
+        if (!board || !class_ || !subject || !chapter) {
+            return res.status(400).json({ success: false, error: 'board, class, subject, chapter required' });
+        }
+        const module = await virtualLabContent.buildLabModule({
+            board: board as string,
+            medium: medium as string,
+            class: class_ as string,
+            subject: subject as string,
+            chapter: chapter as string,
+            concepts: (concepts as string).split(','),
+            language: language as string
+        });
+        res.json({ success: true, module });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.get('/lab/phet/embed/:simulationId', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { simulationId } = req.params;
+        const { language = 'en' } = req.query;
+        const url = virtualLabContent.getPhetEmbedUrl(simulationId, language as string);
+        res.json({ success: true, embedUrl: url });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// ─── PHASE B: HOMEWORK CHECKER (Track Z) ──────────────────────
+import { homeworkCheckerService } from './services/homework_checker.service';
+router.post('/homework/grade', authMiddleware, async (req: any, res: any) => {
+    try {
+        const submission = req.body;
+        submission.studentId = req.user.id;
+        const result = await homeworkCheckerService.gradeNotebookImage(submission);
+        res.json({ success: true, result });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/homework/calibrate', authMiddleware, async (req: any, res: any) => {
+    try {
+        const calibration = req.body;
+        calibration.teacherId = req.user.id;
+        const result = await homeworkCheckerService.calibrateGrade(calibration);
+        res.json({ success: true, result });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/homework/batch-grade', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { submissions } = req.body;
+        const results = await homeworkCheckerService.batchGrade(submissions.map((s: any) => ({ ...s, studentId: req.user.id })));
+        res.json({ success: true, results });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.get('/homework/stats', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { assignmentId } = req.query;
+        const stats = await homeworkCheckerService.getGradingStats(req.user.id, assignmentId as string);
+        res.json({ success: true, stats });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// ─── CHAPTER PDF GENERATOR & SEARCH ─────────────────────────
+router.get('/chapter-pdf/download', minervaController.generateChapterPdf);
+router.get('/chapter-pdf/details', minervaController.getChapterPdfDetails);
+
+// ─── PHASE C: CLASS TEST SCHEDULER (B-15) ───────────────────────
+router.post('/class-test/schedule', authMiddleware, async (req: any, res: any) => {
+    try {
+        const config = req.body;
+        config.teacherId = req.user.id;
+        const result = await classTestScheduler.scheduleClassTest(req.user.id, config);
+        res.json({ success: true, ...result });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/class-test/:testId/generate', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { testId } = req.params;
+        const result = await classTestScheduler.generatePapersAtMinus30(testId);
+        res.json({ success: true, ...result });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/class-test/:testId/retry', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { testId } = req.params;
+        const result = await classTestScheduler.retryGeneration(testId);
+        res.json({ success: true, ...result });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/class-test/:testId/review', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { testId } = req.params;
+        const { action, data } = req.body;
+        const result = await classTestScheduler.teacherReview(testId, req.user.id, action, data);
+        res.json({ success: true, ...result });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.get('/class-test/:testId/student', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { testId } = req.params;
+        const result = await classTestScheduler.getStudentTest(testId, req.user.id);
+        res.json({ success: true, ...result });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/class-test/:testId/submit', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { testId } = req.params;
+        const { answers, timeTakenMinutes, tabSwitchCount, proctoringFlags } = req.body;
+        const result = await classTestScheduler.submitStudentTest(testId, req.user.id, answers, {
+            timeTakenMinutes,
+            tabSwitchCount,
+            proctoringFlags
+        });
+        res.json({ success: true, ...result });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/class-test/:testId/publish', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { testId } = req.params;
+        const result = await classTestScheduler.publishResults(testId, req.user.id);
+        res.json({ success: true, ...result });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.get('/class-test/:testId/results', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { testId } = req.params;
+        const ClassTestSubmission = require('./models/class_test_submission.model').default;
+        const submissions = await ClassTestSubmission.find({ testId }).populate('studentId', 'firstName lastName').lean();
+        res.json({ success: true, submissions });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// ─── PHASE C: NEP BLUEPRINT PRESETS (B-16) ──────────────────────
+router.get('/nep/presets', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { board, class: class_, subject, officialOnly } = req.query;
+        if (!board || !class_ || !subject) {
+            return res.status(400).json({ success: false, error: 'board, class, subject required' });
+        }
+        const presets = await nepBlueprintPresetsService.getPresets(board as string, class_ as string, subject as string, officialOnly === 'true');
+        res.json({ success: true, presets });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.get('/nep/presets/:presetId', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { presetId } = req.params;
+        const preset = await nepBlueprintPresetsService.getPreset(presetId);
+        res.json({ success: true, preset });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/nep/presets', authMiddleware, async (req: any, res: any) => {
+    try {
+        const data = req.body;
+        data.createdBy = req.user.id;
+        const preset = await nepBlueprintPresetsService.createPreset(data);
+        res.json({ success: true, preset });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.put('/nep/presets/:presetId', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { presetId } = req.params;
+        const preset = await nepBlueprintPresetsService.updatePreset(presetId, req.user.id, req.body);
+        res.json({ success: true, preset });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.delete('/nep/presets/:presetId', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { presetId } = req.params;
+        await nepBlueprintPresetsService.deletePreset(presetId, req.user.id);
+        res.json({ success: true, message: 'Preset deleted' });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/nep/presets/:presetId/generate', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { presetId } = req.params;
+        const { seed, language } = req.body;
+        const exam = await nepBlueprintPresetsService.generateFromPreset(presetId, seed, language);
+        res.json({ success: true, exam });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.get('/nep/boards', authMiddleware, async (req: any, res: any) => {
+    try {
+        const boards = await nepBlueprintPresetsService.getAvailableBoards();
+        res.json({ success: true, boards });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.get('/nep/subjects', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { board, class: class_ } = req.query;
+        if (!board || !class_) {
+            return res.status(400).json({ success: false, error: 'board and class required' });
+        }
+        const subjects = await nepBlueprintPresetsService.getSubjectsForBoardClass(board as string, class_ as string);
+        res.json({ success: true, subjects });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// ─── PHASE C: TEACHER CLASS BATTLE & NOTES (B-18) ───────────────
+router.post('/teacher/notes/share', authMiddleware, async (req: any, res: any) => {
+    try {
+        const data = req.body;
+        data.sharedBy = req.user.id;
+        const result = await teacherBattleNotesService.shareNote(req.user.id, data);
+        res.json({ success: true, ...result });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.get('/teacher/notes', authMiddleware, async (req: any, res: any) => {
+    try {
+        const notes = await teacherBattleNotesService.getTeacherSharedNotes(req.user.id);
+        res.json({ success: true, notes });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.get('/notes/student', authMiddleware, async (req: any, res: any) => {
+    try {
+        const notes = await teacherBattleNotesService.getNotesForStudent(req.user.id);
+        res.json({ success: true, notes });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/notes/:noteId/view', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { noteId } = req.params;
+        await teacherBattleNotesService.recordNoteView(noteId);
+        res.json({ success: true });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/notes/:noteId/deactivate', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { noteId } = req.params;
+        await teacherBattleNotesService.deactivateNote(noteId, req.user.id);
+        res.json({ success: true, message: 'Note deactivated' });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/teacher/battle/create', authMiddleware, async (req: any, res: any) => {
+    try {
+        const data = req.body;
+        const result = await teacherBattleNotesService.createClassBattle(req.user.id, data);
+        res.json({ success: true, ...result });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/teacher/battle/:battleId/start', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { battleId } = req.params;
+        const result = await teacherBattleNotesService.startClassBattle(battleId, req.user.id);
+        res.json({ success: true, ...result });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/battle/:battleId/join', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { battleId } = req.params;
+        const result = await teacherBattleNotesService.joinClassBattle(battleId, req.user.id);
+        res.json({ success: true, ...result });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/battle/:battleId/submit', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { battleId } = req.params;
+        const { answers } = req.body;
+        const result = await teacherBattleNotesService.submitBattleAnswers(battleId, req.user.id, answers);
+        res.json({ success: true, ...result });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/teacher/battle/:battleId/end', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { battleId } = req.params;
+        const result = await teacherBattleNotesService.endClassBattle(battleId, req.user.id);
+        res.json({ success: true, ...result });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.get('/teacher/battle/:battleId/results', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { battleId } = req.params;
+        const result = await teacherBattleNotesService.getBattleResults(battleId, req.user.id);
+        res.json({ success: true, ...result });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.get('/teacher/battles', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { status } = req.query;
+        const battles = await teacherBattleNotesService.getTeacherBattles(req.user.id, status as string);
+        res.json({ success: true, battles });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// ─── PHASE C: EXAM GENERATOR <-> CLASS TEST LINK (B-19) ─────────
+router.post('/exam-generator/paper/save', authMiddleware, async (req: any, res: any) => {
+    try {
+        const data = req.body;
+        data.teacherId = req.user.id;
+        const result = await examGeneratorClassTestLink.saveGeneratedPaper(req.user.id, data);
+        res.json({ success: true, ...result });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.get('/exam-generator/papers', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { status } = req.query;
+        const papers = await examGeneratorClassTestLink.getTeacherPapers(req.user.id, status as string);
+        res.json({ success: true, papers });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/exam-generator/paper/:paperId/use-as-test', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { paperId } = req.params;
+        const classTestConfig = req.body;
+        const result = await examGeneratorClassTestLink.createClassTestFromPaper(req.user.id, { paperId, classTestConfig });
+        res.json({ success: true, ...result });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/exam-generator/paper/from-syllabus', authMiddleware, async (req: any, res: any) => {
+    try {
+        const data = req.body;
+        data.teacherId = req.user.id;
+        const result = await examGeneratorClassTestLink.generateFromSyllabus(req.user.id, data);
+        res.json({ success: true, ...result });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+router.post('/exam-generator/paper/from-old-paper', authMiddleware, async (req: any, res: any) => {
+    try {
+        const data = req.body;
+        data.teacherId = req.user.id;
+        const result = await examGeneratorClassTestLink.generateFromOldPaper(req.user.id, data);
+        res.json({ success: true, ...result });
+    } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// ─── PHASE C: SCHOOL FILES PROXY (B-17) ─────────────────────────
+router.use('/school/files', schoolFilesProxyRouter);
+
+// Initialize NEP presets on startup
+nepBlueprintPresetsService.initializePresets().catch(console.error);
 
 export default router;
 // Touched for rebuild

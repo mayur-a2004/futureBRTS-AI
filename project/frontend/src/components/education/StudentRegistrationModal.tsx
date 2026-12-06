@@ -73,7 +73,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                 setCitiesList(res.data.cities);
             }
         } catch (e) {
-            setCitiesList(['Ahmedabad', 'Gandhinagar', 'Surat', 'Vadodara', 'Mumbai', 'Delhi', 'Pune', 'Bangalore']);
+            console.warn('Could not fetch cities:', e);
+            setCitiesList([]);
         }
     };
 
@@ -87,8 +88,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
             const res1 = await axios.get(`/api/v1/onboarding/schools?city=${encodeURIComponent(cleanCity)}`);
             if (res1.data && res1.data.success && Array.isArray(res1.data.schools) && res1.data.schools.length > 0) {
                 list = res1.data.schools.map((s: any) => ({
-                    schoolName: s.schoolName || (typeof s === 'string' ? s : 'City School'),
-                    udiseCode: s.udiseCode || '24070101501',
+                    schoolName: s.schoolName || (typeof s === 'string' ? s : ''),
+                    udiseCode: s.udiseCode || '',
                     fullAddress: s.fullAddress || `${s.schoolName || s}, ${cleanCity}`,
                     board: s.board || 'GSEB',
                     tenantOrgId: (s.schoolName || s.tenantOrgId || '').toString().toLowerCase().replace(/[^a-z0-9]/g, '_')
@@ -120,15 +121,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                 }
             }
 
-            // 3. Fallback: Seeded default schools for any city
-            if (list.length === 0) {
-                list = [
-                    { schoolName: `St. Xavier's High School, ${cleanCity}`, udiseCode: '24070101501', fullAddress: `Main Road, ${cleanCity}`, board: 'GSEB', tenantOrgId: `st_xaviers_${cleanCity.toLowerCase()}` },
-                    { schoolName: `Delhi Public School (DPS), ${cleanCity}`, udiseCode: '24070100702', fullAddress: `Ring Road, ${cleanCity}`, board: 'CBSE', tenantOrgId: `dps_${cleanCity.toLowerCase()}` },
-                    { schoolName: `Kendriya Vidyalaya (KV), ${cleanCity}`, udiseCode: '24070100503', fullAddress: `Cantt Area, ${cleanCity}`, board: 'CBSE', tenantOrgId: `kv_${cleanCity.toLowerCase()}` },
-                    { schoolName: `Divine Child International School, ${cleanCity}`, udiseCode: '24070100904', fullAddress: `Station Road, ${cleanCity}`, board: 'GSEB', tenantOrgId: `divine_child_${cleanCity.toLowerCase()}` }
-                ];
-            }
+            // 3. No seeded list: if the city has no registered school, the student
+            //    registers their own through "Add new school" — nothing is invented here.
 
             setSchoolsList(list);
             if (list.length > 0 && !isCustomSchool) {
@@ -139,15 +133,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
             }
         } catch (e) {
             console.warn('Could not fetch UDISE schools:', e);
-            const fallbackList = [
-                { schoolName: `St. Xavier's High School, ${cleanCity}`, udiseCode: '24070101501', fullAddress: `Main Road, ${cleanCity}`, board: 'GSEB', tenantOrgId: `st_xaviers_${cleanCity.toLowerCase()}` },
-                { schoolName: `Delhi Public School (DPS), ${cleanCity}`, udiseCode: '24070100702', fullAddress: `Ring Road, ${cleanCity}`, board: 'CBSE', tenantOrgId: `dps_${cleanCity.toLowerCase()}` },
-                { schoolName: `Kendriya Vidyalaya (KV), ${cleanCity}`, udiseCode: '24070100503', fullAddress: `Cantt Area, ${cleanCity}`, board: 'CBSE', tenantOrgId: `kv_${cleanCity.toLowerCase()}` }
-            ];
-            setSchoolsList(fallbackList);
-            setSchoolName(fallbackList[0].schoolName);
-            setUdiseCode(fallbackList[0].udiseCode);
-            setSchoolAddress(fallbackList[0].fullAddress);
+            setSchoolsList([]);
         } finally {
             setLoading(false);
         }
@@ -401,7 +387,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                         <div>
                             <span className="text-[10px] text-gray-400 uppercase font-bold block mb-2">Popular Cities in India:</span>
                             <div className="flex flex-wrap gap-2">
-                                {['Ahmedabad', 'Gandhinagar', 'Surat', 'Vadodara', 'Mumbai', 'Delhi', 'Pune', 'Bangalore', 'Jaipur', 'Indore'].map(c => (
+                                {citiesList.map(c => (
                                     <button
                                         key={c}
                                         onClick={() => setCity(c)}

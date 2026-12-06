@@ -5,8 +5,10 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { sanitizeExternalUrl } from "@/utils/url";
 import { ArrowLeft, CheckCircle2, Circle, Calendar, Lock, BarChart3, ListTodo, AlertCircle, Target, Brain, Zap, Navigation, Flag, Youtube, ShieldCheck, MessageSquare, Plus } from "lucide-react";
 import { Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer } from "recharts";
+import { useI18n } from '@/i18n';
 
 export default function TodayTask() {
+  const { t } = useI18n();
     const navigate = useNavigate();
     const [roadmaps, setRoadmaps] = useState<any[]>([]);
     const [selectedRoadmap, setSelectedRoadmap] = useState<any>(null);
@@ -54,19 +56,9 @@ export default function TodayTask() {
                 fullMark: 100
             };
         });
-        
-        // If there's no data or too few categories, return a default set
-        if (chartData.length < 3) {
-            const completedCount = tasks.filter(t => t.status === 'done').length;
-            return [
-                { subject: 'Implementation', A: completedCount > 0 ? 80 : 20, fullMark: 100 },
-                { subject: 'Architecture', A: completedCount > 0 ? 90 : 30, fullMark: 100 },
-                { subject: 'Problem Solving', A: completedCount > 0 ? 70 : 15, fullMark: 100 },
-                { subject: 'Testing', A: completedCount > 0 ? 85 : 10, fullMark: 100 },
-                { subject: 'Security', A: completedCount > 0 ? 75 : 25, fullMark: 100 }
-            ];
-        }
-        
+
+        // the chart shows the concepts that are really on the tasks; when there are
+        // none, the chart stays empty instead of showing made-up numbers
         return chartData.slice(0, 7); // Cap at 7 categories for design cleaness
     };
 
@@ -482,10 +474,10 @@ export default function TodayTask() {
                                     <AlertCircle className="text-amber-400 shrink-0" size={24} />
                                     <div>
                                         <h4 className="font-bold text-white text-sm">Onboarding Incomplete</h4>
-                                        <p className="text-xs text-gray-400">Complete your profile onboarding to generate AI study roadmaps and dynamic study sessions.</p>
+                                        <p className="text-xs text-gray-400">{t('bt.complete')} your profile onboarding to generate AI study roadmaps and dynamic study sessions.</p>
                                     </div>
                                 </div>
-                                <Button onClick={() => navigate('/onboarding')} className="bg-white text-black hover:bg-gray-200 font-bold shrink-0">Complete Onboarding</Button>
+                                <Button onClick={() => navigate('/onboarding')} className="bg-white text-black hover:bg-gray-200 font-bold shrink-0">{t('bt.complete')} Onboarding</Button>
                             </div>
                         )}
 
@@ -560,7 +552,7 @@ export default function TodayTask() {
                                         {(r.stats?.totalTasks || 0) > 0 ? (
                                             <>
                                                 <div className="flex justify-between items-end text-[10px] font-black uppercase tracking-widest text-gray-500">
-                                                    <span>{r.stats?.completed || 0} / {r.stats?.totalTasks} Complete</span>
+                                                    <span>{r.stats?.completed || 0} / {r.stats?.totalTasks} {t('bt.complete')}</span>
                                                     <span className="text-indigo-400">{r.stats?.progress || 0}%</span>
                                                 </div>
                                                 <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">

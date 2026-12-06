@@ -24,10 +24,27 @@ export const getDynamicConfig = async (key: string, defaultValue: any = null) =>
     } catch (error: any) {
         logger.error(`[ConfigUtil] Error fetching key "${key}":`, error.message);
     }
-    
+
     // Fallback to environment variable
     const envVal = process.env[key];
     return (envVal !== undefined && envVal !== null && envVal.trim() !== '') ? envVal.trim() : defaultValue;
+};
+
+/**
+ * 💾 SET DYNAMIC CONFIG - Write to SystemSettings (with optional TTL via description)
+ */
+export const setDynamicConfig = async (key: string, value: any, ttlMs?: number): Promise<void> => {
+    try {
+        const description = ttlMs ? `TTL: ${ttlMs}ms` : 'Dynamic config';
+        await SystemSettings.findOneAndUpdate(
+            { key },
+            { value, description, updatedAt: new Date() },
+            { upsert: true }
+        );
+    } catch (error: any) {
+        logger.error(`[ConfigUtil] Error setting key "${key}":`, error.message);
+        throw error;
+    }
 };
 
 /**

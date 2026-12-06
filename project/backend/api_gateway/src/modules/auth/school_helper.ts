@@ -20,16 +20,13 @@ export const upsertSchoolToUdiseDatabase = async (data: {
         const fullAddress = data.fullAddress || `${sName}, ${city}, ${state}`;
         const board = data.board || 'GSEB';
 
-        let udiseCode = data.udiseCode;
-        if (!udiseCode || udiseCode.length !== 11) {
-            const hashStr = (sName + city).toLowerCase().replace(/[^a-z0-9]/g, '');
-            let hashNum = 0;
-            for (let i = 0; i < hashStr.length; i++) {
-                hashNum = (hashNum << 5) - hashNum + hashStr.charCodeAt(i);
-                hashNum |= 0;
-            }
-            udiseCode = `24${String(Math.abs(hashNum)).padStart(9, '0').slice(0, 9)}`;
-        }
+        // The UDISE code comes from the government (11 digits). It is NEVER made up here:
+        // before, a hash of the school name was turned into a code that looked official and was
+        // not. Without the real code the field stays empty and the school is marked as not
+        // verified, so the person knows to fill it in.
+        const given = String(data.udiseCode || '').trim();
+        const udiseCode = /^[0-9]{11}$/.test(given) ? given : '';
+        const udiseVerified = Boolean(udiseCode);
 
         const incField = data.isTeacher ? { teacherCount: 1 } : { studentCount: 1 };
 

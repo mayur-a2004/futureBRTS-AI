@@ -2,8 +2,12 @@ import { motion } from 'framer-motion';
 import { Zap } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import UniverseBackground from '@/components/ui/UniverseBackground';
+import { useI18n } from '@/i18n';
 
 export default function Prediction() {
+    const { t } = useI18n();
+    // the calibration is not measured anywhere yet: the screen shows a dash until it is
+    const calibration: number | null = null;
     return (
         <div className="min-h-[80vh] flex flex-col items-center justify-center p-4 relative overflow-hidden text-white">
             <UniverseBackground intensity={0.5} />
@@ -49,13 +53,13 @@ export default function Prediction() {
 
                 <div className="space-y-4 pt-4 border-t border-white/5">
                     <div className="flex justify-between items-center text-xs text-gray-500">
-                        <span className="font-bold uppercase tracking-widest">Calibration Progress</span>
-                        <span className="font-bold text-cyan-400">88%</span>
+                        <span className="font-bold uppercase tracking-widest">{t('bt.calibration.progress')}</span>
+                        <span className="font-bold text-cyan-400">{calibration == null ? '—' : `${calibration}%`}</span>
                     </div>
                     <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
                         <motion.div
                             initial={{ width: 0 }}
-                            animate={{ width: "88%" }}
+                            animate={{ width: `${calibration ?? 0}%` }}
                             transition={{ duration: 1.5, ease: "easeOut" }}
                             className="h-full bg-gradient-to-r from-cyan-500 to-indigo-500 rounded-full"
                         />

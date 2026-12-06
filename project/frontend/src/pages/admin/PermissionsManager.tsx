@@ -9,8 +9,10 @@ import {
     AlertCircle
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import { useI18n } from '@/i18n';
 
 export default function PermissionsManager() {
+  const { t } = useI18n();
     const [isLoading, setIsLoading] = useState(false);
     const [roles, setRoles] = useState([
         { id: 'admin', name: 'Supreme Administrator', permissions: ['ALL_ACCESS', 'GSC_CONTROL', 'NEURAL_UPDATE', 'USER_MOD'], level: 99 },
@@ -55,8 +57,8 @@ export default function PermissionsManager() {
     return (
         <div className="max-w-5xl space-y-8 animate-in fade-in duration-500">
             <div>
-                <h1 className="text-3xl font-black text-white tracking-tighter">Authority Matrix</h1>
-                <p className="text-gray-400 mt-1 font-medium">Define Role-Based Access Control (RBAC) and security tiers.</p>
+                <h1 className="text-3xl font-black text-white tracking-tighter">{t('adm.authority.matrix')}</h1>
+                <p className="text-gray-400 mt-1 font-medium">{t('adm.define.role.based.access.control.rbac.and.security.tiers')}</p>
             </div>
 
             <div className="grid grid-cols-1 gap-6">
@@ -86,7 +88,7 @@ export default function PermissionsManager() {
 
                             <div className="flex items-center gap-4 bg-black/40 p-2 rounded-2xl border border-white/5 px-6">
                                 <div className="text-right">
-                                    <p className="text-[10px] font-black text-gray-600 uppercase tracking-widest leading-none">Power Level</p>
+                                    <p className="text-[10px] font-black text-gray-600 uppercase tracking-widest leading-none">{t('adm.power.level')}</p>
                                     <p className="text-lg font-black text-white tabular-nums">{role.level}</p>
                                 </div>
                                 <div className="flex flex-col gap-1">
@@ -103,8 +105,8 @@ export default function PermissionsManager() {
                 <div className="flex items-center gap-4">
                     <AlertCircle className="text-amber-500" size={24} />
                     <div>
-                        <p className="text-sm font-bold text-white">Critical Authority Lock</p>
-                        <p className="text-xs text-gray-500 font-medium mt-0.5">Permission changes are applied instantly to all active neural sessions.</p>
+                        <p className="text-sm font-bold text-white">{t('adm.critical.authority.lock')}</p>
+                        <p className="text-xs text-gray-500 font-medium mt-0.5">{t('adm.permission.changes.are.applied.instantly.to.all.active.neural.sess')}</p>
                     </div>
                 </div>
                 <button

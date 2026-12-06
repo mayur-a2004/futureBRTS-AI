@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: future-os
+  labels:
+    name: future-os
+    environment: production

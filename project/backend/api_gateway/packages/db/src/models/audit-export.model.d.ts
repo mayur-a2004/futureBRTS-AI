@@ -1,0 +1,170 @@
+import mongoose, { Document } from 'mongoose';
+export interface IAuditExportJob extends Document {
+    _id: mongoose.Types.ObjectId;
+    jobId: string;
+    erpSchoolId?: string;
+    requestedBy: string;
+    dateFrom: Date;
+    dateTo: Date;
+    eventTypes: ('LINK' | 'RESULT' | 'USAGE')[];
+    format: 'CSV' | 'JSON' | 'XLSX' | 'ZIP';
+    includeOutboxEvents: boolean;
+    includeSyncLogs: boolean;
+    compress: boolean;
+    password?: string;
+    status: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+    startedAt: Date;
+    completedAt?: Date;
+    filePath?: string;
+    fileSize?: number;
+    recordCount?: number;
+    downloadUrl?: string;
+    expiresAt?: Date;
+    error?: string;
+    createdAt: Date;
+    updatedAt: Date;
+    deletedAt?: Date;
+}
+export declare const AuditExportJob: mongoose.Model<{
+    format: "ZIP" | "JSON" | "CSV" | "XLSX";
+    status: "PENDING" | "COMPLETED" | "FAILED" | "PROCESSING";
+    startedAt: NativeDate;
+    jobId: string;
+    requestedBy: string;
+    dateFrom: NativeDate;
+    dateTo: NativeDate;
+    eventTypes: ("LINK" | "RESULT" | "USAGE")[];
+    includeOutboxEvents: boolean;
+    includeSyncLogs: boolean;
+    compress: boolean;
+    error?: string | null | undefined;
+    erpSchoolId?: string | null | undefined;
+    expiresAt?: NativeDate | null | undefined;
+    completedAt?: NativeDate | null | undefined;
+    password?: string | null | undefined;
+    filePath?: string | null | undefined;
+    fileSize?: number | null | undefined;
+    recordCount?: number | null | undefined;
+    downloadUrl?: string | null | undefined;
+} & mongoose.DefaultTimestampProps, {}, {}, {}, mongoose.Document<unknown, {}, {
+    format: "ZIP" | "JSON" | "CSV" | "XLSX";
+    status: "PENDING" | "COMPLETED" | "FAILED" | "PROCESSING";
+    startedAt: NativeDate;
+    jobId: string;
+    requestedBy: string;
+    dateFrom: NativeDate;
+    dateTo: NativeDate;
+    eventTypes: ("LINK" | "RESULT" | "USAGE")[];
+    includeOutboxEvents: boolean;
+    includeSyncLogs: boolean;
+    compress: boolean;
+    error?: string | null | undefined;
+    erpSchoolId?: string | null | undefined;
+    expiresAt?: NativeDate | null | undefined;
+    completedAt?: NativeDate | null | undefined;
+    password?: string | null | undefined;
+    filePath?: string | null | undefined;
+    fileSize?: number | null | undefined;
+    recordCount?: number | null | undefined;
+    downloadUrl?: string | null | undefined;
+} & mongoose.DefaultTimestampProps, {}, {
+    timestamps: true;
+}> & {
+    format: "ZIP" | "JSON" | "CSV" | "XLSX";
+    status: "PENDING" | "COMPLETED" | "FAILED" | "PROCESSING";
+    startedAt: NativeDate;
+    jobId: string;
+    requestedBy: string;
+    dateFrom: NativeDate;
+    dateTo: NativeDate;
+    eventTypes: ("LINK" | "RESULT" | "USAGE")[];
+    includeOutboxEvents: boolean;
+    includeSyncLogs: boolean;
+    compress: boolean;
+    error?: string | null | undefined;
+    erpSchoolId?: string | null | undefined;
+    expiresAt?: NativeDate | null | undefined;
+    completedAt?: NativeDate | null | undefined;
+    password?: string | null | undefined;
+    filePath?: string | null | undefined;
+    fileSize?: number | null | undefined;
+    recordCount?: number | null | undefined;
+    downloadUrl?: string | null | undefined;
+} & mongoose.DefaultTimestampProps & {
+    _id: mongoose.Types.ObjectId;
+} & {
+    __v: number;
+}, mongoose.Schema<any, mongoose.Model<any, any, any, any, any, any>, {}, {}, {}, {}, {
+    timestamps: true;
+}, {
+    format: "ZIP" | "JSON" | "CSV" | "XLSX";
+    status: "PENDING" | "COMPLETED" | "FAILED" | "PROCESSING";
+    startedAt: NativeDate;
+    jobId: string;
+    requestedBy: string;
+    dateFrom: NativeDate;
+    dateTo: NativeDate;
+    eventTypes: ("LINK" | "RESULT" | "USAGE")[];
+    includeOutboxEvents: boolean;
+    includeSyncLogs: boolean;
+    compress: boolean;
+    error?: string | null | undefined;
+    erpSchoolId?: string | null | undefined;
+    expiresAt?: NativeDate | null | undefined;
+    completedAt?: NativeDate | null | undefined;
+    password?: string | null | undefined;
+    filePath?: string | null | undefined;
+    fileSize?: number | null | undefined;
+    recordCount?: number | null | undefined;
+    downloadUrl?: string | null | undefined;
+} & mongoose.DefaultTimestampProps, mongoose.Document<unknown, {}, mongoose.FlatRecord<{
+    format: "ZIP" | "JSON" | "CSV" | "XLSX";
+    status: "PENDING" | "COMPLETED" | "FAILED" | "PROCESSING";
+    startedAt: NativeDate;
+    jobId: string;
+    requestedBy: string;
+    dateFrom: NativeDate;
+    dateTo: NativeDate;
+    eventTypes: ("LINK" | "RESULT" | "USAGE")[];
+    includeOutboxEvents: boolean;
+    includeSyncLogs: boolean;
+    compress: boolean;
+    error?: string | null | undefined;
+    erpSchoolId?: string | null | undefined;
+    expiresAt?: NativeDate | null | undefined;
+    completedAt?: NativeDate | null | undefined;
+    password?: string | null | undefined;
+    filePath?: string | null | undefined;
+    fileSize?: number | null | undefined;
+    recordCount?: number | null | undefined;
+    downloadUrl?: string | null | undefined;
+} & mongoose.DefaultTimestampProps>, {}, mongoose.ResolveSchemaOptions<{
+    timestamps: true;
+}>> & mongoose.FlatRecord<{
+    format: "ZIP" | "JSON" | "CSV" | "XLSX";
+    status: "PENDING" | "COMPLETED" | "FAILED" | "PROCESSING";
+    startedAt: NativeDate;
+    jobId: string;
+    requestedBy: string;
+    dateFrom: NativeDate;
+    dateTo: NativeDate;
+    eventTypes: ("LINK" | "RESULT" | "USAGE")[];
+    includeOutboxEvents: boolean;
+    includeSyncLogs: boolean;
+    compress: boolean;
+    error?: string | null | undefined;
+    erpSchoolId?: string | null | undefined;
+    expiresAt?: NativeDate | null | undefined;
+    completedAt?: NativeDate | null | undefined;
+    password?: string | null | undefined;
+    filePath?: string | null | undefined;
+    fileSize?: number | null | undefined;
+    recordCount?: number | null | undefined;
+    downloadUrl?: string | null | undefined;
+} & mongoose.DefaultTimestampProps> & {
+    _id: mongoose.Types.ObjectId;
+} & {
+    __v: number;
+}>>;
+export default AuditExportJob;
+//# sourceMappingURL=audit-export.model.d.ts.map

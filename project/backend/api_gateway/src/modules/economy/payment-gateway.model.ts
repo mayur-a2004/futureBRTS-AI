@@ -10,6 +10,7 @@ export interface IPaymentGateway extends Document {
         webhookSecret?: string;
         merchantId?: string;
         upiId?: string; // For GPay/PhonePe manual/deep links
+        mode?: 'test' | 'live'; // which set of keys is saved: test or live
     };
     metadata: {
         label: string;
@@ -29,7 +30,8 @@ const PaymentGatewaySchema: Schema = new Schema({
         apiSecret: { type: String },
         webhookSecret: { type: String },
         merchantId: { type: String },
-        upiId: { type: String }
+        upiId: { type: String },
+        mode: { type: String, enum: ['test', 'live'], default: 'test' }
     },
     metadata: {
         label: { type: String, required: true },

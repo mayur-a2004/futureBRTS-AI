@@ -113,7 +113,8 @@ export const warRoomController = {
 
         } catch (e: any) {
             console.error("War Room Audit Failed:", e.message);
-            await WarRoomAudit.findByIdAndUpdate(auditId, { status: 'FAILED' });
+            // the real reason of the failure is kept, so the screen can show it
+            await WarRoomAudit.findByIdAndUpdate(auditId, { status: 'FAILED', failureReason: String(e.message || 'Unknown error') });
         }
     }
 };

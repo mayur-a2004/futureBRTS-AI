@@ -6,6 +6,8 @@ import PaymentGateway from './payment-gateway.model';
 import PricingPlan from './pricing-plan.model';
 import { Invoice } from './invoice.model';
 import { PaymentService } from './payment.service';
+import { readSecret } from './paymentSecrets';
+import { dailyRefreshAllowance } from '../../shared/middleware/token.middleware';
 import Stripe from 'stripe';
 
 export const getWalletStatus = async (req: any, res: Response) => {
@@ -15,10 +17,13 @@ export const getWalletStatus = async (req: any, res: Response) => {
         // 🛡️ Auto-Seed Logic for Gateways and Plans
         const gatewayCount = await PaymentGateway.countDocuments();
         if (gatewayCount === 0) {
+            // The rows are created, but WITHOUT any key and WITHOUT an invented UPI id: the owner
+            // types the real ones in the admin screen. A gateway without a key stays inactive, so
+            // no payment is ever pretended to work.
             await PaymentGateway.create([
-                { provider: 'razorpay', name: 'Razorpay', isActive: true, metadata: { label: 'Razorpay / Cards / UPI', description: 'Secure Payment Gateway (Live Test Mode)', icon: 'CreditCard' }, config: { apiKey: process.env.RAZORPAY_KEY || 'PENDING_RZP_KEY', apiSecret: process.env.RAZORPAY_SECRET || 'PENDING_RZP_SECRET' } },
-                { provider: 'stripe', name: 'Stripe', isActive: true, metadata: { label: 'Stripe Global', description: 'TEST MODE Enabled', icon: 'Globe' }, config: { apiKey: 'pk_test_placeholder', apiSecret: 'sk_test_placeholder' } },
-                { provider: 'phonepe', name: 'PhonePe', isActive: true, metadata: { label: 'UPI / GPay / PhonePe', description: 'Direct Scan & Pay', icon: 'Smartphone' }, config: { upiId: 'futurebilder@upi' } },
+                { provider: 'razorpay', name: 'Razorpay', isActive: false, metadata: { label: 'Razorpay / Cards / UPI', description: 'Secure Payment Gateway', icon: 'CreditCard' }, config: { apiKey: '', apiSecret: '' } },
+                { provider: 'stripe', name: 'Stripe', isActive: false, metadata: { label: 'Stripe Global', description: 'Stripe Global Payments', icon: 'Globe' }, config: { apiKey: '', apiSecret: '' } },
+                { provider: 'phonepe', name: 'PhonePe', isActive: false, metadata: { label: 'UPI / GPay / PhonePe', description: 'Direct Scan & Pay', icon: 'Smartphone' }, config: { upiId: '' } },
             ]);
         }
 
@@ -41,6 +46,7 @@ export const getWalletStatus = async (req: any, res: Response) => {
         res.json({
             success: true,
             wallet: user,
+            dailyRefreshAllowance: dailyRefreshAllowance(Boolean(user.isPremium)),
             activeGateways,
             activePlans,
             history: transactions,
@@ -71,9 +77,12 @@ export const createCheckout = async (req: any, res: Response) => {
 
         if (gatewayProvider === 'razorpay') {
             const order = await PaymentService.createRazorpayOrder(amount);
+            // the key id is public (the checkout page of Razorpay shows it); the secret is not sent
+            const keyId = readSecret(gateway.config?.apiKey || '');
+            if (!keyId) return res.status(501).json({ success: false, error: 'The Razorpay key id is not saved.' });
             providerResponse = {
                 orderId: order.id,
-                key: gateway.config.apiKey,
+                key: keyId,
                 amount: order.amount,
                 currency: order.currency,
                 name: "Future BRTS",
@@ -122,13 +131,17 @@ export const verifyPayment = async (req: any, res: Response) => {
 
         if (provider === 'razorpay') {
             const crypto = require('crypto');
-            const hmac = crypto.createHmac('sha256', gateway.config.apiSecret);
+            const secret = readSecret(gateway.config?.apiSecret || '');
+            if (!secret) return res.status(501).json({ success: false, error: 'The Razorpay key secret is not saved.' });
+            const hmac = crypto.createHmac('sha256', secret);
             hmac.update(orderId + "|" + paymentId);
             const expectedSignature = hmac.digest('hex');
             verified = expectedSignature === signature;
         }
         else if (provider === 'stripe') {
-            const stripe = new Stripe(gateway.config.apiSecret!, { apiVersion: '2025-01-27' as any });
+            const secret = readSecret(gateway.config?.apiSecret || '');
+            if (!secret) return res.status(501).json({ success: false, error: 'The Stripe key secret is not saved.' });
+            const stripe = new Stripe(secret, { apiVersion: '2025-01-27' as any });
             const session = await stripe.checkout.sessions.retrieve(sessionId);
             verified = session.payment_status === 'paid';
         }

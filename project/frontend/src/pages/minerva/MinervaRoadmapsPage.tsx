@@ -6,6 +6,7 @@ import { ChevronLeft, BookOpen, Plus, Sparkles, Compass, X, Trash2, GraduationCa
 import axios from 'axios';
 import { BOARDS, INDIAN_LANGUAGES } from './MinervaQuizBattlePage';
 import { SchoolContextBar } from '../../components/education/SchoolContextBar';
+import { useI18n } from '@/i18n';
 
 // Complete Explicit List of All Standards (1 to 12, Stream-Specific, Higher Ed & Competitive)
 const ALL_STANDARDS = [
@@ -118,6 +119,7 @@ const HIGHER_ED_DEGREE_MAP: Record<string, { id: string; name: string }[]> = {
 const ALL_LANGUAGES = INDIAN_LANGUAGES;
 
 export const MinervaRoadmapsPage: React.FC = () => {
+  const { t } = useI18n();
     const { token, user } = useAuth() as any;
     const navigate = useNavigate();
     
@@ -977,7 +979,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
                         </button>
                         <div>
                             <h1 className="text-lg sm:text-2xl font-black text-white tracking-tight flex items-center gap-2">
-                                <span>Future Education OS Roadmaps</span>
+                                <span>{t('bt.future.education.os.roadmaps')}</span>
                                 <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] uppercase font-bold tracking-wider">
                                     34+ Boards • Degree &amp; Semester Alignment
                                 </span>
@@ -993,7 +995,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
                         className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-indigo-500 via-purple-600 to-pink-600 hover:opacity-95 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-indigo-500/25 transition-all"
                     >
                         <Plus size={16} />
-                        <span>Start New Study Course</span>
+                        <span>{t('bt.start.new.study.course')}</span>
                     </button>
                 </div>
 
@@ -1004,7 +1006,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
                             <h2 className="text-base font-black text-white flex items-center gap-2">
                                 <BookOpen size={18} className="text-indigo-400" /> Official Class {selectedClass} Curriculum Roadmap
                             </h2>
-                            <p className="text-xs text-gray-400 mt-0.5">Live syllabus pacing and chapter completion status set by your Class Teachers.</p>
+                            <p className="text-xs text-gray-400 mt-0.5">{t('bt.live.syllabus.pacing.and.chapter.completion.status.set.by.your.clas')}</p>
                         </div>
                         <span className="px-3 py-1 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-xs font-bold rounded-xl font-mono">
                             Academic Year 2026-27
@@ -1014,7 +1016,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
                     {teacherRoadmapChapters.length === 0 ? (
                         <div className="p-10 text-center bg-[#0B0915]/50 border border-dashed border-white/10 rounded-3xl space-y-3 shadow-inner">
                             <BookOpen size={36} className="text-indigo-400/50 mx-auto" />
-                            <h3 className="text-sm font-bold text-white">No Official Class Curriculum Roadmap Published Yet</h3>
+                            <h3 className="text-sm font-bold text-white">{t('bt.no.official.class.curriculum.roadmap.published.yet')}</h3>
                             <p className="text-xs text-gray-400 max-w-md mx-auto leading-relaxed">
                                 Class Teachers for <strong className="text-indigo-300">{selectedClass}</strong> have not published official syllabus roadmap chapters yet. You can create your own custom AI study courses below.
                             </p>
@@ -1030,7 +1032,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
                                     <div className="flex items-start justify-between">
                                         <div className="space-y-0.5">
                                             <span className="text-[9px] font-black text-indigo-400 uppercase tracking-widest block flex items-center gap-1">
-                                                Chapter #{idx + 1} • <span className="underline group-hover:text-indigo-300">Click to Open PDF & Notes</span>
+                                                Chapter #{idx + 1} • <span className="underline group-hover:text-indigo-300">{t('bt.click.to.open.pdf.notes')}</span>
                                             </span>
                                             <h3 className="text-sm font-black text-white group-hover:text-indigo-200 transition-colors">{ch.title}</h3>
                                         </div>
@@ -1051,7 +1053,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
                                     </div>
 
                                     <div className="space-y-1.5">
-                                        <span className="text-[9px] font-black text-gray-400 uppercase tracking-wider block">Subtopics:</span>
+                                        <span className="text-[9px] font-black text-gray-400 uppercase tracking-wider block">{t('bt.subtopics')}</span>
                                         <div className="space-y-1 font-mono text-xs">
                                             {(ch.subtopics || []).map((sub: string, sIdx: number) => (
                                                 <div key={sIdx} className="p-1.5 rounded-lg bg-black/40 border border-white/5 text-gray-300 flex items-center gap-1.5 text-[11px]">
@@ -1075,7 +1077,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
                 </div>
 
                 <div className="mb-4">
-                    <h2 className="text-sm font-black text-gray-400 uppercase tracking-wider">Additional Self-Study Courses</h2>
+                    <h2 className="text-sm font-black text-gray-400 uppercase tracking-wider">{t('bt.additional.self.study.courses')}</h2>
                 </div>
 
                 {/* Course Grid */}
@@ -1087,7 +1089,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
                     ) : courses.length === 0 ? (
                         <div className="col-span-full py-16 text-center bg-white/[0.01] border border-white/5 rounded-3xl">
                             <Compass size={40} className="mx-auto text-indigo-400/50 mb-3" />
-                            <h3 className="text-sm font-bold text-gray-300">No Active Study Courses</h3>
+                            <h3 className="text-sm font-bold text-gray-300">{t('bt.no.active.study.courses')}</h3>
                             <p className="text-xs text-gray-500 max-w-sm mx-auto mt-1 mb-4">
                                 Start an official textbook syllabus course or custom skill roadmap to track your progress step-by-step.
                             </p>
@@ -1135,7 +1137,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
 
                                 <div className="space-y-2 pt-3 border-t border-white/5">
                                     <div className="flex justify-between text-[11px] text-gray-400">
-                                        <span className="font-medium">Course Progress</span>
+                                        <span className="font-medium">{t('bt.course.progress')}</span>
                                         <span className="font-bold text-indigo-400">{course.progress_percent || 0}%</span>
                                     </div>
                                     <div className="w-full h-1.5 bg-white/5 rounded-full overflow-hidden border border-white/5">
@@ -1194,7 +1196,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
                                 }`}
                             >
                                 <Globe size={15} />
-                                <span>Out of Syllabus (Custom)</span>
+                                <span>{t('bt.out.of.syllabus.custom')}</span>
                             </button>
                         </div>
 
@@ -1205,7 +1207,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
                                 <>
                                     {/* Standard / Class Selector (All explicit individual entries) */}
                                     <div>
-                                        <label className="text-[9px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">1. Select Student Standard / Education Category</label>
+                                        <label className="text-[9px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">{t('bt.1.select.student.standard.education.category')}</label>
                                         <select
                                             value={gradeLevel}
                                             onChange={e => handleClassChange(e.target.value)}
@@ -1296,7 +1298,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
 
                                     {/* Roadmap Scope Type */}
                                     <div>
-                                        <label className="text-[9px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">Roadmap Scope</label>
+                                        <label className="text-[9px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">{t('bt.roadmap.scope')}</label>
                                         <div className="grid grid-cols-2 gap-2 bg-black/40 border border-white/10 p-1 rounded-xl">
                                             <button
                                                 type="button"
@@ -1323,7 +1325,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
                                     {scopeType === 'single_chapter' && (
                                         <div>
                                             <div className="flex items-center justify-between mb-1.5">
-                                                <label className="text-[9px] text-gray-400 font-bold uppercase tracking-wider block">Select Official Curriculum Unit / Chapter</label>
+                                                <label className="text-[9px] text-gray-400 font-bold uppercase tracking-wider block">{t('bt.select.official.curriculum.unit.chapter')}</label>
                                                 <button
                                                     type="button"
                                                     onClick={() => {
@@ -1364,7 +1366,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
 
                                     {/* Instruction Medium (14+ Languages) */}
                                     <div>
-                                        <label className="text-[9px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">Instruction Medium (14+ Languages)</label>
+                                        <label className="text-[9px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">{t('bt.instruction.medium.14.languages')}</label>
                                         <select
                                             value={language}
                                             onChange={e => setLanguage(e.target.value)}
@@ -1382,7 +1384,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
                             {modalTab === 'custom' && (
                                 <>
                                     <div>
-                                        <label className="text-[9px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">Custom Skill / Course Topic</label>
+                                        <label className="text-[9px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">{t('bt.custom.skill.course.topic')}</label>
                                         <textarea
                                             required={modalTab === 'custom'}
                                             value={customTopic}
@@ -1393,7 +1395,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
                                     </div>
 
                                     <div>
-                                        <label className="text-[9px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">Instruction Medium (14+ Languages)</label>
+                                        <label className="text-[9px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">{t('bt.instruction.medium.14.languages')}</label>
                                         <select
                                             value={language}
                                             onChange={e => setLanguage(e.target.value)}
@@ -1417,7 +1419,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
                                 ) : (
                                     <Sparkles size={14} />
                                 )}
-                                <span>Assemble AI Study Course</span>
+                                <span>{t('bt.assemble.ai.study.course')}</span>
                             </button>
                         </form>
                     </div>
@@ -1445,7 +1447,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
 
                         {/* Chapter Subtopics list */}
                         <div className="space-y-2">
-                            <h4 className="text-xs font-black uppercase text-gray-400 tracking-wider">Chapter Subtopics & Micro-Concepts</h4>
+                            <h4 className="text-xs font-black uppercase text-gray-400 tracking-wider">{t('bt.chapter.subtopics.micro.concepts')}</h4>
                             <div className="space-y-2 font-mono">
                                 {(selectedChapterDetail.subtopics || []).map((sub: string, sIdx: number) => (
                                     <div key={sIdx} className="p-3 rounded-2xl bg-black/40 border border-white/5 text-gray-200 text-xs flex items-center justify-between">
@@ -1455,7 +1457,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
                                             </span>
                                             <span>{sub}</span>
                                         </div>
-                                        <span className="text-[10px] text-emerald-400 font-bold">Concept Ready</span>
+                                        <span className="text-[10px] text-emerald-400 font-bold">{t('bt.concept.ready')}</span>
                                     </div>
                                 ))}
                             </div>
@@ -1466,7 +1468,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-2">
                                     <FileText className="text-indigo-400" size={18} />
-                                    <span className="text-xs font-bold text-white">Official Board Textbook PDF & Solution Notes</span>
+                                    <span className="text-xs font-bold text-white">{t('bt.official.board.textbook.pdf.solution.notes')}</span>
                                 </div>
                                 <div className="flex items-center gap-2 flex-wrap">
                                     {(selectedChapterDetail.official_pdf_url || selectedChapterDetail.official_book_url) && (

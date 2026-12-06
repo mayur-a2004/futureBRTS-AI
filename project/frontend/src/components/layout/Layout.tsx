@@ -1,13 +1,20 @@
 import { Outlet, Link, useLocation, useNavigate } from "react-router-dom"
-import { LayoutDashboard, Zap, LogOut, Clock, Menu, MessageSquare, Map, CheckSquare, Edit2, Check, MoreHorizontal, Trash2, Share2, Pin, Archive, FolderInput, Sparkles, PanelLeftClose, PanelLeftOpen, Settings, User, ChevronRight, ShieldCheck, FileText, GraduationCap, Award, Swords } from "lucide-react"
+import { LayoutDashboard, Zap, LogOut, Clock, Menu, MessageSquare, Map, CheckSquare, Edit2, Check, MoreHorizontal, Trash2, Share2, Pin, Archive, FolderInput, Sparkles, PanelLeftClose, PanelLeftOpen, Settings, User, ChevronRight, ShieldCheck, FileText, GraduationCap, Award, Swords, Sun, Moon, Monitor, Smartphone, Tablet, RotateCcw } from "lucide-react"
 import { useAuth } from "@/context/AuthContext"
-import { useState, useEffect, useRef } from "react";
+import { useI18n } from "@/i18n"
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import TokenWall from "@/components/economy/TokenWall";
 import { useModal } from "@/context/ModalContext";
 import { io } from "socket.io-client";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import WelcomeTour from "@/components/shared/WelcomeTour";
 import StudentRegistrationModal from "@/components/education/StudentRegistrationModal";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { LanguageSwitcher } from "@/components/common/LanguageSwitcher";
+import { PWAInstallButton } from "@/components/ui/PWAInstallButton";
+import { usePWA } from "@/hooks/usePWA";
+import { useTheme } from "@/context/ThemeContext";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 
 
 export default function Layout() {
@@ -15,6 +22,7 @@ export default function Layout() {
     const navigate = useNavigate();
     const { logout, user } = useAuth();
     const { confirm } = useModal();
+    const { t } = useI18n();
 
     // Onboarding welcome tour state (Disabled per user request)
     const [showWelcomeTour, setShowWelcomeTour] = useState(false);
@@ -449,30 +457,30 @@ export default function Layout() {
     };
 
     const navItems = isFutureEd ? [
-        { name: "Student Dashboard", path: "/future-education/dashboard", icon: <LayoutDashboard size={20} /> },
-        { name: "Tutor Chat", path: "/future-education", icon: <MessageSquare size={20} /> },
-        { name: "Study Roadmaps", path: "/future-education/roadmaps", icon: <Map size={20} /> },
-        { name: "Study Tasks", path: "/future-education/tasks", icon: <CheckSquare size={20} /> },
-        { name: "Class Timetable & Routine", path: "/future-education/timetable", icon: <Clock size={20} /> },
-        { name: "1v1 Quiz Battle", path: "/future-education/quiz-battle", icon: <Swords size={20} /> },
-        { name: "E-Builder", path: "/future-education/builder", icon: <Zap size={20} /> },
-        { name: "Practice Exams", path: "/future-education/exams", icon: <FileText size={20} /> },
-        { name: "Academic Results", path: "/future-education/results", icon: <Award size={20} /> },
-        { name: "Teacher & Parent Hub", path: "/future-education/teacher-dashboard", icon: <GraduationCap size={20} /> },
-        { name: "Exit Student OS", path: "/dashboard", icon: <LogOut size={20} /> },
+        { name: t('nav.studentDashboard'), path: "/future-education/dashboard", icon: <LayoutDashboard size={20} /> },
+        { name: t('nav.tutorChat'), path: "/future-education", icon: <MessageSquare size={20} /> },
+        { name: t('nav.studyRoadmaps'), path: "/future-education/roadmaps", icon: <Map size={20} /> },
+        { name: t('nav.studyTasks'), path: "/future-education/tasks", icon: <CheckSquare size={20} /> },
+        { name: t('nav.timetableRoutine'), path: "/future-education/timetable", icon: <Clock size={20} /> },
+        { name: t('nav.quizBattle'), path: "/future-education/quiz-battle", icon: <Swords size={20} /> },
+        { name: t('nav.eBuilder'), path: "/future-education/builder", icon: <Zap size={20} /> },
+        { name: t('nav.practiceExams'), path: "/future-education/exams", icon: <FileText size={20} /> },
+        { name: t('nav.academicResults'), path: "/future-education/results", icon: <Award size={20} /> },
+        { name: t('nav.teacherParentHub'), path: "/future-education/teacher-dashboard", icon: <GraduationCap size={20} /> },
+        { name: t('nav.exitStudentOs'), path: "/dashboard", icon: <LogOut size={20} /> },
     ].filter(item => {
-        if (item.name === "Teacher & Parent Hub") {
+        if (item.path === "/future-education/teacher-dashboard") {
             return user?.role === 'TEACHER' || user?.role === 'teacher' || user?.isTeacher;
         }
         return true;
     }) : [
-        { name: "Dashboard", path: "/dashboard", icon: <LayoutDashboard size={20} /> },
-        { name: "Future Education OS", path: "/future-education", icon: <GraduationCap size={20} /> },
-        { name: "Builder", path: "/builder", icon: <Zap size={20} /> },
+        { name: t('nav.dashboard'), path: "/dashboard", icon: <LayoutDashboard size={20} /> },
+        { name: t('nav.futureEducation'), path: "/future-education", icon: <GraduationCap size={20} /> },
+        { name: t('nav.builder'), path: "/builder", icon: <Zap size={20} /> },
     ];
 
     if (!isFutureEd && user?.role === 'admin') {
-        navItems.push({ name: "Genesis Admin", path: "/admin", icon: <ShieldCheck size={20} className="text-orange-400" /> });
+        navItems.push({ name: t('nav.genesisAdmin'), path: "/admin", icon: <ShieldCheck size={20} className="text-orange-400" /> });
     }
 
     const xp = futureEdStats ? (futureEdStats.completed_topics * 200 + futureEdStats.total_exams_taken * 300 + futureEdStats.total_study_minutes * 5) : 650;
@@ -493,6 +501,13 @@ export default function Layout() {
                     <div className="flex items-center gap-2">
                         <div className="w-6 h-6 rounded bg-gradient-to-br from-indigo-500 via-purple-600 to-pink-600 flex items-center justify-center font-black text-[10px] text-white">F</div>
                         <span className="text-sm font-black tracking-widest uppercase">{isFutureEd ? "Future Ed" : "FutureBRTS"}</span>
+                    </div>
+
+                    {/* The language of the screen, the theme and the PWA install */}
+                    <div className="flex items-center gap-2">
+                        <LanguageSwitcher className="text-gray-300" />
+                        <ThemeToggle />
+                        <PWAInstallButton />
                     </div>
 
                     {/* New Chat Button - Mobile/Tablet Only */}

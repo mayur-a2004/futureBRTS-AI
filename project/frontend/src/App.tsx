@@ -3,6 +3,7 @@ import { HelmetProvider } from 'react-helmet-async';
 import { motion } from 'framer-motion';
 import { BrowserRouter as Router, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { I18nProvider } from './i18n';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
@@ -64,6 +65,7 @@ const MinervaVirtualLabSuitePage = lazy(() => import('./pages/minerva/MinervaVir
 const TeacherWorkspacePage = lazy(() => import('./pages/teacher/TeacherWorkspacePage'));
 const TeacherDashboardPage = lazy(() => import('./pages/minerva/TeacherDashboardPage'));
 const StudentWorkspacePage = lazy(() => import('./pages/student/StudentWorkspacePage'));
+const StudentPortalPage = lazy(() => import('./pages/student/StudentPortalPage'));
 
 
 // Admin Pages
@@ -170,6 +172,20 @@ const ProjectRegistry = lazy(() => import('./pages/admin/ProjectRegistry'));
 const FactoryLiveTracking = lazy(() => import('./pages/projects/FactoryLiveTracking'));
 
 const ExamGenerator = lazy(() => import('./pages/ExamGeneratorPage'));
+
+// New Comprehensive Admin Pages - Import directly from source to avoid re-export issues
+const AIProviders = lazy(() => import('./pages/admin/ai/AIProviders'));
+const FeatureModelMapping = lazy(() => import('./pages/admin/ai/FeatureModelMapping'));
+const AIHealth = lazy(() => import('./pages/admin/ai/AIHealth'));
+const AdsDashboard = lazy(() => import('./pages/admin/ads/AdsDashboard'));
+const SocialMediaManager = lazy(() => import('./pages/admin/social/SocialMediaManager'));
+const SEOAgents = lazy(() => import('./pages/admin/seo/SEOAgents'));
+const WorkflowBuilder = lazy(() => import('./pages/admin/workflows/WorkflowBuilder'));
+const PaymentsDashboard = lazy(() => import('./pages/admin/payments/PaymentsDashboard'));
+const UserCRM = lazy(() => import('./pages/admin/users/UserCRM'));
+const AnalyticsDashboard = lazy(() => import('./pages/admin/analytics/AnalyticsDashboard'));
+const FeatureFlags = lazy(() => import('./pages/admin/features/FeatureFlags'));
+const ChatIntegration = lazy(() => import('./pages/admin/chat/ChatIntegration'));
 
 const MinervaRedirect = () => {
     const target = window.location.pathname.replace(/^\/minerva/, '/future-education');
@@ -309,6 +325,7 @@ function App() {
     return (
         <ErrorBoundary>
             <HelmetProvider>
+                <I18nProvider>
                 <AuthProvider>
                     <ThemeProvider>
                         <ModalProvider>
@@ -424,6 +441,8 @@ function App() {
                                                             <Route path="virtual-lab" element={<MinervaVirtualLabSuitePage />} />
                                                             <Route path="teacher/workspace" element={<TeacherWorkspacePage />} />
                                                             <Route path="student/workspace" element={<StudentWorkspacePage />} />
+                                                            <Route path="student/portal" element={<StudentPortalPage />} />
+                                                            <Route path="future-education/student-portal" element={<StudentPortalPage />} />
                                                             <Route path="future-education/teacher-workspace" element={<TeacherWorkspacePage />} />
                                                             <Route path="future-education/student-workspace" element={<StudentWorkspacePage />} />
                                                             <Route path="future-education/teacher-dashboard" element={<TeacherDashboardPage />} />
@@ -457,6 +476,64 @@ function App() {
                                                     <Route path="education/:tab" element={<EducationOSAdmin />} />
                                                     <Route path="education-os/:tab" element={<EducationOSAdmin />} />
                                                     <Route path="education-os" element={<Navigate to="education/school-management" replace />} />
+
+                                                    {/* New Comprehensive Admin Routes */}
+                                                    <Route path="ai/providers" element={<AIProviders />} />
+                                                    <Route path="ai/models" element={<FeatureModelMapping />} />
+                                                    <Route path="ai/health" element={<AIHealth />} />
+                                                    <Route path="ai/feature-mapping" element={<FeatureModelMapping />} />
+
+                                                    <Route path="ads" element={<AdsDashboard />} />
+                                                    <Route path="ads/campaigns" element={<AdsDashboard />} />
+                                                    <Route path="ads/creatives" element={<AdsDashboard />} />
+                                                    <Route path="ads/audiences" element={<AdsDashboard />} />
+                                                    <Route path="ads/automation" element={<AdsDashboard />} />
+
+                                                    <Route path="social" element={<SocialMediaManager />} />
+                                                    <Route path="social/content" element={<SocialMediaManager />} />
+                                                    <Route path="social/calendar" element={<SocialMediaManager />} />
+                                                    <Route path="social/trends" element={<SocialMediaManager />} />
+                                                    <Route path="social/analytics" element={<SocialMediaManager />} />
+
+                                                    <Route path="seo/agents" element={<SEOAgents />} />
+                                                    <Route path="seo/issues" element={<SEOAgents />} />
+                                                    <Route path="seo/performance" element={<SEOAgents />} />
+
+                                                    <Route path="workflows" element={<WorkflowBuilder />} />
+                                                    <Route path="workflows/builder" element={<WorkflowBuilder />} />
+                                                    <Route path="workflows/templates" element={<WorkflowBuilder />} />
+                                                    <Route path="workflows/executions" element={<WorkflowBuilder />} />
+
+                                                    <Route path="payments" element={<PaymentsDashboard />} />
+                                                    <Route path="payments/transactions" element={<PaymentsDashboard />} />
+                                                    <Route path="payments/subscriptions" element={<PaymentsDashboard />} />
+                                                    <Route path="payments/invoices" element={<PaymentsDashboard />} />
+                                                    <Route path="payments/refunds" element={<PaymentsDashboard />} />
+                                                    <Route path="payments/payouts" element={<PaymentsDashboard />} />
+
+                                                    <Route path="crm" element={<UserCRM />} />
+                                                    <Route path="crm/segments" element={<UserCRM />} />
+                                                    <Route path="crm/campaigns" element={<UserCRM />} />
+                                                    <Route path="crm/consent" element={<UserCRM />} />
+
+                                                    <Route path="analytics" element={<AnalyticsDashboard />} />
+                                                    <Route path="analytics/attribution" element={<AnalyticsDashboard />} />
+                                                    <Route path="analytics/funnels" element={<AnalyticsDashboard />} />
+                                                    <Route path="analytics/cohorts" element={<AnalyticsDashboard />} />
+                                                    <Route path="analytics/predictive" element={<AnalyticsDashboard />} />
+                                                    <Route path="analytics/reports" element={<AnalyticsDashboard />} />
+
+                                                    <Route path="features" element={<FeatureFlags />} />
+                                                    <Route path="features/categories" element={<FeatureFlags />} />
+                                                    <Route path="features/audit" element={<FeatureFlags />} />
+
+                                                    <Route path="chat" element={<ChatIntegration />} />
+                                                    <Route path="chat/sessions" element={<ChatIntegration />} />
+                                                    <Route path="chat/tools" element={<ChatIntegration />} />
+                                                    <Route path="chat/analytics" element={<ChatIntegration />} />
+                                                    <Route path="chat/config" element={<ChatIntegration />} />
+                                                    <Route path="chat/monitoring" element={<ChatIntegration />} />
+
                                                     <Route index element={<Navigate to="dashboard" replace />} />
                                                 </Route>
 
@@ -473,6 +550,7 @@ function App() {
                         </ModalProvider>
                     </ThemeProvider>
                 </AuthProvider>
+                </I18nProvider>
             </HelmetProvider>
         </ErrorBoundary>
     );

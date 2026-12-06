@@ -19,6 +19,7 @@ import {
     Bot
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import { useI18n } from '@/i18n';
 
 // All available NVIDIA NIM models per task type
 const NVIDIA_MODEL_OPTIONS: Record<string, string[]> = {
@@ -57,6 +58,16 @@ const TASK_LABELS: Record<string, { label: string; desc: string; color: string }
 };
 
 export default function AIConfigPanel() {
+  const { t } = useI18n();
+  const [platformStats, setPlatformStats] = useState<any>(null);
+
+  useEffect(() => {
+    const token = localStorage.getItem('fbrts_token') || '';
+    fetch('/api/admin/platform-stats', { headers: { 'Authorization': `Bearer ${token}` } })
+      .then((r) => r.json())
+      .then((d) => { if (d?.success) setPlatformStats(d); })
+      .catch(() => setPlatformStats(null));
+  }, []);
     const [isLoading, setIsLoading] = useState(true);
     const [configs, setConfigs] = useState<any>({
         openrouter: { key: '', isActive: true, isLive: false },
@@ -76,6 +87,9 @@ export default function AIConfigPanel() {
 
     useEffect(() => { fetchConfigs(); }, []);
 
+    const [aiMode, setAiMode] = useState(true);
+    const [aiTimeout, setAiTimeout] = useState(60000);
+
     const fetchConfigs = async () => {
         setIsLoading(true);
         try {
@@ -85,6 +99,8 @@ export default function AIConfigPanel() {
             if (data.success) {
                 const newConfigs = { ...configs };
                 const newModels = { ...nvidiaModels };
+                let aiModeFound = false;
+                let aiTimeoutFound = false;
                 data.settings.forEach((s: any) => {
                     if (s.key === 'AI_OPENROUTER_KEY') newConfigs.openrouter.key = s.value;
                     if (s.key === 'AI_GROQ_KEY') newConfigs.groq.key = s.value;
@@ -106,6 +122,8 @@ export default function AIConfigPanel() {
                     if (s.key === 'NVIDIA_MODEL_VISION_SECONDARY') newModels.vision.secondary = s.value;
                     if (s.key === 'NVIDIA_MODEL_LOGIC_PRIMARY') newModels.logic.primary = s.value;
                     if (s.key === 'NVIDIA_MODEL_LOGIC_SECONDARY') newModels.logic.secondary = s.value;
+                    if (s.key === 'AI_MODE') { aiModeFound = true; setAiMode(s.value === 'true' || s.value === true); }
+                    if (s.key === 'AI_TIMEOUT_MS') { aiTimeoutFound = true; setAiTimeout(parseInt(s.value) || 60000); }
                 });
                 setConfigs(newConfigs);
                 setNvidiaModels(newModels);
@@ -114,6 +132,38 @@ export default function AIConfigPanel() {
             toast.error('Telemetry link failed.');
         } finally {
             setIsLoading(false);
+        }
+    };
+
+    const handleAiModeToggle = async () => {
+        const newVal = !aiMode;
+        setAiMode(newVal);
+        try {
+            const token = localStorage.getItem('fbrts_token');
+            await fetch('/api/admin/settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify({ key: 'AI_MODE', value: String(newVal) })
+            });
+            toast.success(`AI Engine ${newVal ? 'Enabled' : 'Disabled'} - ${newVal ? 'All AI features active' : 'ERP testing mode active'}`);
+        } catch {
+            toast.error('Failed to toggle AI mode');
+        }
+    };
+
+    const handleAiTimeoutChange = async (value: string) => {
+        const timeout = parseInt(value) || 60000;
+        setAiTimeout(timeout);
+        try {
+            const token = localStorage.getItem('fbrts_token');
+            await fetch('/api/admin/settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify({ key: 'AI_TIMEOUT_MS', value: String(timeout) })
+            });
+            toast.success(`AI Timeout updated to ${timeout}ms`);
+        } catch {
+            toast.error('Failed to update timeout');
         }
     };
 
@@ -183,18 +233,67 @@ export default function AIConfigPanel() {
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-3xl font-black text-white tracking-tighter">Neural Engine Management</h1>
+                    <h1 className="text-3xl font-black text-white tracking-tighter">{t('adm.neural.engine.management')}</h1>
                     <p className="text-gray-400 mt-1 font-medium">NVIDIA NIM primary pool + Groq/Gemini fallback. All dynamic from this panel.</p>
                 </div>
-                <button onClick={fetchConfigs} className="p-3 bg-white/5 border border-white/10 rounded-xl text-gray-400 hover:text-white transition-all self-start">
-                    <RefreshCcw size={18} className={isLoading ? 'animate-spin' : ''} />
-                </button>
+                <div className="flex items-center gap-4 flex-wrap">
+                    {/* AI Mode Master Toggle */}
+                    <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 to-indigo-500/10 border border-emerald-500/20 flex items-center gap-4 min-w-[280px]">
+                        <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center flex-shrink-0">
+                            <Bot className="text-emerald-400" size={20} />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                            <h3 className="text-sm font-black text-white tracking-widest uppercase">{t('adm.ai.master.switch')}</h3>
+                            <p className="text-[10px] text-gray-400 font-medium mt-0.5">{t('adm.controls.all.ai.features.across.platform')}</p>
+                        </div>
+                        <button
+                            onClick={handleAiModeToggle}
+                            className={`relative w-14 h-8 rounded-full transition-all flex items-center px-1 ${
+                                aiMode ? 'bg-emerald-500' : 'bg-rose-500/50'
+                            }`}
+                            aria-label={aiMode ? 'Disable AI' : 'Enable AI'}
+                        >
+                            <span className={`w-6 h-6 rounded-full bg-white transition-transform shadow-lg ${
+                                aiMode ? 'translate-x-full' : 'translate-x-0'
+                            }`} />
+                        </button>
+                        <span className={`text-[10px] font-black uppercase tracking-widest ${
+                            aiMode ? 'text-emerald-400' : 'text-rose-400'
+                        } flex-shrink-0 w-24 text-center`}>
+                            {aiMode ? 'AI ENABLED' : 'AI DISABLED'}
+                        </span>
+                    </div>
+                    <button onClick={fetchConfigs} className="p-3 bg-white/5 border border-white/10 rounded-xl text-gray-400 hover:text-white transition-all self-start">
+                        <RefreshCcw size={18} className={isLoading ? 'animate-spin' : ''} />
+                    </button>
+                </div>
+            </div>
+
+            {/* AI Timeout Setting */}
+            <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-500/10 to-purple-500/10 border border-indigo-500/20 flex items-center gap-4 flex-wrap">
+                <div className="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center flex-shrink-0">
+                    <Activity className="text-indigo-400" size={20} />
+                </div>
+                <div className="flex-1 min-w-0">
+                    <h3 className="text-sm font-black text-white tracking-widest uppercase">{t('adm.ai.request.timeout')}</h3>
+                    <p className="text-[10px] text-gray-400 font-medium mt-0.5">{t('adm.maximum.time.to.wait.for.ai.responses.ms')}</p>
+                </div>
+                <input
+                    type="number"
+                    value={aiTimeout}
+                    onChange={(e) => handleAiTimeoutChange(e.target.value)}
+                    min={5000}
+                    max={300000}
+                    step={1000}
+                    className="w-28 bg-black/40 border border-white/10 rounded-xl px-4 py-2.5 text-xs font-mono text-indigo-400 outline-none focus:border-indigo-500/50 transition-all text-right pr-6"
+                />
+                <span className="text-[10px] font-black text-indigo-400 text-center w-16">ms</span>
             </div>
 
             {isLoading ? (
                 <div className="h-96 flex flex-col items-center justify-center gap-4 bg-white/[0.01] border border-white/5 rounded-[48px]">
                     <Loader2 className="animate-spin text-indigo-500" size={32} />
-                    <p className="text-gray-500 font-bold uppercase tracking-widest text-[10px]">Syncing AI Registry...</p>
+                    <p className="text-gray-500 font-bold uppercase tracking-widest text-[10px]">{t('adm.syncing.ai.registry')}</p>
                 </div>
             ) : (
                 <>
@@ -207,10 +306,10 @@ export default function AIConfigPanel() {
                                 </div>
                                 <div>
                                     <div className="flex items-center gap-2 flex-wrap">
-                                        <h2 className="text-2xl font-black text-white tracking-tight">NVIDIA NIM</h2>
-                                        <span className="text-[10px] bg-emerald-500 text-black px-2 py-0.5 rounded-full font-black tracking-wider animate-pulse">PRIMARY ENGINE</span>
+                                        <h2 className="text-2xl font-black text-white tracking-tight">{t('adm.nvidia.nim')}</h2>
+                                        <span className="text-[10px] bg-emerald-500 text-black px-2 py-0.5 rounded-full font-black tracking-wider animate-pulse">{t('adm.primary.engine')}</span>
                                     </div>
-                                    <p className="text-gray-400 text-sm mt-0.5">8-model pool • Auto-failover in 1 second • ₹0 cost</p>
+                                    <p className="text-gray-400 text-sm mt-0.5">{platformStats?.engine ? `${platformStats.engine.modelCount} ${t('adm.models.configured')} · ${platformStats.engine.active || '—'}` : t('adm.engine.pool.desc')}</p>
                                 </div>
                             </div>
                             <button onClick={() => handleProviderToggle('nvidia')} className="text-gray-500 hover:text-white transition-colors">
@@ -304,7 +403,7 @@ export default function AIConfigPanel() {
                                 <span className="text-gray-600">→</span>
                                 <span className="bg-red-500/10 text-red-400 border border-red-500/20 px-2 py-1 rounded-lg">Anthropic</span>
                                 <span className="text-gray-600">→</span>
-                                <span className="bg-purple-500/10 text-purple-400 border border-purple-500/20 px-2 py-1 rounded-lg">OpenRouter</span>
+                                <span className="bg-purple-500/10 text-purple-400 border border-purple-500/20 px-2 py-1 rounded-lg">{t('adm.openrouter')}</span>
                                 <span className="text-gray-600">→</span>
                                 <span className="bg-blue-500/10 text-blue-400 border border-blue-500/20 px-2 py-1 rounded-lg">Gemini</span>
                             </div>
@@ -357,8 +456,16 @@ export default function AIConfigPanel() {
                                 <Shield className="text-black" size={28} />
                             </div>
                             <div>
-                                <h4 className="text-lg font-black text-white tracking-tight">8-Model Failover Active</h4>
-                                <p className="text-gray-400 text-sm font-medium">NVIDIA NIM → Groq → OpenRouter → Gemini. Students never see errors.</p>
+                                <h4 className="text-lg font-black text-white tracking-tight">
+                                    {platformStats?.engine?.modelCount
+                                        ? `${platformStats.engine.modelCount}-Model Failover Active`
+                                        : t('adm.ai.failover.none')}
+                                </h4>
+                                <p className="text-gray-400 text-sm font-medium">
+                                    {platformStats?.engine?.active
+                                        ? `${platformStats.engine.active}: ${(platformStats.engine.models || []).join(', ')}`
+                                        : t('adm.ai.engine.not.connected')}
+                                </p>
                             </div>
                         </div>
                         <a href="https://build.nvidia.com" target="_blank" rel="noreferrer"

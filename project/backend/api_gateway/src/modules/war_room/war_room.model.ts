@@ -15,6 +15,7 @@ export interface IWarRoomAudit extends mongoose.Document {
     }[];
     strategy: string;
     status: 'PENDING' | 'COMPLETED' | 'FAILED';
+    failureReason?: string;
     createdAt: Date;
 }
 
@@ -33,6 +34,7 @@ const WarRoomAuditSchema = new mongoose.Schema({
     }],
     strategy: String,
     status: { type: String, enum: ['PENDING', 'COMPLETED', 'FAILED'], default: 'PENDING' },
+    failureReason: { type: String, default: '' },
     createdAt: { type: Date, default: Date.now }
 }, { strict: false });
 

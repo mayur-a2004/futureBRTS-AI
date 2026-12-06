@@ -57,16 +57,16 @@ export default function Profile() {
     bloodGroup: "O+",
     category: "GENERAL",
     nationality: "Indian",
-    house: "Aryabhata House",
+    house: "",
 
     // Academic Details
-    standard: "Class 10",
-    section: "A",
-    rollNumber: "1",
+    standard: "",
+    section: "",
+    rollNumber: "",
     board: "CBSE",
-    medium: "English Medium",
-    stream: "General Academic",
-    schoolName: "AD 6 Campus (Gandhinagar)",
+    medium: "",
+    stream: "",
+    schoolName: "",
 
     // Parents & Emergency
     fatherName: "",
@@ -80,10 +80,10 @@ export default function Profile() {
 
     // Residential Address & Facilities
     street: "",
-    city: "Gandhinagar",
-    state: "Gujarat",
-    postalCode: "382007",
-    busRouteId: "Not Opted",
+    city: "",
+    state: "",
+    postalCode: "",
+    busRouteId: "",
     optHostel: false
   });
 
@@ -101,15 +101,15 @@ export default function Profile() {
         bloodGroup: e.bloodGroup || "O+",
         category: e.category || "GENERAL",
         nationality: e.nationality || "Indian",
-        house: e.house || "Aryabhata House",
+        house: e.house || "",
 
-        standard: e.currentClassId || user.standard || "Class 10",
-        section: e.currentSectionId || user.section || "A",
-        rollNumber: String(e.rollNumber || user.rollNumber || "1"),
+        standard: e.currentClassId || user.standard || "",
+        section: e.currentSectionId || user.section || "",
+        rollNumber: String(e.rollNumber || user.rollNumber || ""),
         board: e.board || user.board || "CBSE",
-        medium: e.medium || user.medium || "English Medium",
-        stream: e.stream || user.stream || "General Academic",
-        schoolName: e.schoolName || user.schoolName || "AD 6 Campus (Gandhinagar)",
+        medium: e.medium || user.medium || "",
+        stream: e.stream || user.stream || "",
+        schoolName: e.schoolName || user.schoolName || "",
 
         fatherName: p.fatherName || "",
         fatherPhone: p.fatherPhone || p.parentPhone || "",
@@ -121,10 +121,10 @@ export default function Profile() {
         primaryEmergencyPhone: p.primaryEmergencyPhone || p.fatherPhone || "",
 
         street: addr.street || "",
-        city: addr.city || user.city || "Gandhinagar",
-        state: addr.state || "Gujarat",
-        postalCode: addr.postalCode || "382007",
-        busRouteId: e.busRouteId || "Not Opted",
+        city: addr.city || user.city || "",
+        state: addr.state || "",
+        postalCode: addr.postalCode || "",
+        busRouteId: e.busRouteId || "",
         optHostel: !!e.optHostel
       });
     }
@@ -271,7 +271,7 @@ export default function Profile() {
                 </span>
               </div>
               <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                {formData.schoolName || "AD 6 Campus (Gandhinagar)"}
+                {formData.schoolName || ''}
               </h1>
             </div>
           </div>

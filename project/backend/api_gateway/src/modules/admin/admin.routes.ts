@@ -8,67 +8,154 @@ const router = express.Router();
 router.use(authMiddleware);
 router.use(adminMiddleware);
 
-// 👥 User Management
+// ============================================
+// SECTION 1: OVERVIEW
+// ============================================
+router.get('/overview', adminController.getOverview);
+
+// ============================================
+// SECTION 2: USERS & ROLES
+// ============================================
 router.get('/users', adminController.getAllUsers);
-router.put('/user', adminController.updateUserStatus);
+router.put('/users/:userId', adminController.updateUserStatus);
+router.get('/users/bulk-synced', adminController.getBulkSyncedUsersCount);
+router.post('/users/bulk-synced/toggle', adminController.toggleBulkSyncedFlag);
+router.post('/users/:userId/force-logout', adminController.forceUserLogout);
+router.get('/users/:userId/detail', adminController.getUserFullDetail);
+router.get('/users/:userId/sessions', adminController.getUserDetails);
 
-// ⚙️ System Settings
-router.get('/settings', adminController.getSettings);
-router.post('/settings', adminController.updateSetting);
-router.post('/settings/batch', adminController.updateSettingBatch);
+// ============================================
+// SECTION 3: SCHOOLS (ERP)
+// ============================================
+router.get('/schools', adminController.getSchoolsList);
+router.get('/schools/:schoolId', adminController.getSchoolDetail);
+router.post('/schools/:schoolId/switch', adminController.toggleSchoolSwitch);
 
-// 🗺️ Roadmap Management
-router.get('/roadmaps', adminController.getAllRoadmaps);
+// ============================================
+// SECTION 4: LEARNING CONTENT
+// ============================================
+router.get('/learning/curriculum-status', adminController.getCurriculumSyncStatus);
+router.get('/learning/curriculum-review-queue', adminController.getCurriculumReviewQueue);
+router.get('/learning/youtube-channels', adminController.getYoutubeChannelLists);
+router.get('/learning/3d-model-cache', adminController.get3DModelCache);
+router.get('/learning/phet-list', adminController.getPhetList);
 
-// 🎯 Task Management
-router.get('/tasks', adminController.getAllTasks);
+// ============================================
+// SECTION 5: AI & KEYS
+// ============================================
+router.get('/ai/settings', adminController.getAISettings);
+router.post('/ai/settings', adminController.updateAISettings);
+router.get('/ai/keys', adminController.getAIKeysStatus);
+router.get('/ai/usage', adminController.getAIUsageStats);
+router.get('/ai/health', adminController.getAIProviderHealth);
 
-// 📊 Tracking & Logs
-router.get('/tracking', adminController.getTrackingLogs);
+// ============================================
+// SECTION 6: BILLING
+// ============================================
+router.get('/billing/plans', adminController.getPlans);
+router.post('/billing/plans', adminController.updatePlan);
+router.get('/billing/transactions', adminController.getTransactions);
+router.get('/billing/gateways', adminController.getGateways);
+router.post('/billing/gateways', adminController.updateGateway);
+router.post('/billing/inject-tokens', adminController.injectTokensGlobal);
 
-// 💳 Payment Gateway Management
-router.get('/gateways', adminController.getGateways);
-router.post('/gateways', adminController.updateGateway);
+// ── NEW: Payment gateway settings with test/live mode ──
+// The keys are sealed before they are written and the mode (test or live) is checked
+// against the key the owner typed.
+router.get('/settings/payment-gateway', adminController.getGatewaySettings);
+router.put('/settings/payment-gateway', adminController.saveGatewaySettings);
+router.post('/settings/payment-gateway/:provider/test', adminController.testGatewaySettings);
 
-// 💳 Pricing Plans Management
-router.get('/plans', adminController.getPlans);
-router.post('/plans', adminController.updatePlan);
+// ============================================
+// SECTION 7: WEBSITE / SEO
+// ============================================
+router.get('/website/seo', adminController.getSEOSettings);
+router.post('/website/seo', adminController.updateSEOSettings);
+router.get('/website/analytics', adminController.getWebsiteAnalytics);
+router.get('/website/contact-inquiries', adminController.getContactInquiries);
+router.patch('/website/contact-inquiries/:id', adminController.updateContactInquiry);
 
-// 📊 Global Stats
+// ============================================
+// SECTION 8: ANALYTICS
+// ============================================
+router.get('/analytics/visitors', adminController.getVisitors);
+router.get('/analytics/dashboard', adminController.getPlatformAnalytics);
+router.post('/analytics/track-visitor', adminController.trackVisitor);
+router.get('/analytics/system-stats', adminController.getSystemStats);
+router.get('/platform-stats', adminController.getPlatformStats);
+router.get('/analytics/intelligence', adminController.getIntelligenceAnalytics);
+router.get('/analytics/tracking', adminController.getTrackingLogs);
+router.get('/analytics/seo-keywords', adminController.getSEOKeywordAnalytics);
+
+// ============================================
+// SECTION 9: SAFETY
+// ============================================
+router.get('/safety/chat-logs', adminController.getChatLogs);
+router.get('/safety/sessions/:sessionId/messages', adminController.getSessionMessages);
+router.get('/safety/audit-log', adminController.getAdminAuditLog);
+router.get('/safety/emergency-lockdown', adminController.getEmergencyLockdownStatus);
+router.post('/safety/emergency-lockdown', adminController.toggleEmergencyLockdown);
+router.get('/safety/incident-contacts', adminController.getIncidentContacts);
+
+// ============================================
+// SECTION 10: INTEGRATION & SYSTEM
+// ============================================
+router.get('/integration/erp-status', adminController.getERPIntegrationStatus);
+router.get('/integration/phase0-proof', adminController.getPhase0Proof);
+router.get('/integration/health', adminController.getSystemHealth);
+router.get('/integration/live-telemetry', adminController.getLiveTrackingFeed);
+
+// ============================================
+// LEGACY ROUTES (for backward compatibility - will be deprecated)
+// ============================================
 router.get('/stats', adminController.getSystemStats);
 router.get('/intelligence', adminController.getIntelligenceAnalytics);
 router.post('/broadcast', adminController.sendBroadcast);
-
-// 💳 Economy & Finance Hub
+router.get('/roadmaps', adminController.getAllRoadmaps);
+router.get('/tasks', adminController.getAllTasks);
+router.get('/tracking', adminController.getTrackingLogs);
+router.get('/gateways', adminController.getGateways);
+router.post('/gateways', adminController.updateGateway);
+router.get('/plans', adminController.getPlans);
+router.post('/plans', adminController.updatePlan);
 router.get('/transactions', adminController.getTransactions);
 router.post('/inject-tokens', adminController.injectTokensGlobal);
-
-// 🕵️ Traffic & Surveillance
 router.get('/visitors', adminController.getVisitors);
 router.post('/track-visitor', adminController.trackVisitor);
+// ============================================
+// SECTION: SEGMENTS, CAMPAIGNS, WORKFLOWS AND THE CHAT SESSIONS
+// The records of the platform: the admin screens read them from here.
+// ============================================
+router.get('/segments', adminController.getSegments);
+router.post('/segments', adminController.createSegment);
+router.put('/segments/:id', adminController.updateSegment);
+router.delete('/segments/:id', adminController.deleteSegment);
 
-// 💬 Neural Chat Monitor
+router.get('/campaigns', adminController.getCampaigns);
+router.post('/campaigns', adminController.createCampaign);
+router.put('/campaigns/:id', adminController.updateCampaign);
+router.delete('/campaigns/:id', adminController.deleteCampaign);
+
+router.get('/workflows', adminController.getWorkflows);
+router.post('/workflows', adminController.createWorkflow);
+router.put('/workflows/:id', adminController.updateWorkflow);
+router.delete('/workflows/:id', adminController.deleteWorkflow);
+
+router.get('/chat/sessions', adminController.getChatSessions);
+router.get('/chat/sessions/:sessionId/messages', adminController.getChatSessionMessages);
+router.get('/chat/tool-calls', adminController.getChatToolCalls);
+router.get('/ai/feature-mappings', adminController.getFeatureModelMappings);
+router.put('/ai/feature-mappings', adminController.updateFeatureModelMapping);
+
 router.get('/chats', adminController.getChatLogs);
-
-// 🏆 Project Registry
 router.get('/projects', adminController.getAllCollageProjects);
-
-// 🔍 Deep Inspection (New)
 router.get('/user/:userId', adminController.getUserFullDetail);
 router.get('/session/:sessionId/messages', adminController.getSessionMessages);
 router.get('/seo-analytics', adminController.getSEOKeywordAnalytics);
 router.get('/seo-keyword-analytics', adminController.getSEOKeywordAnalytics);
-router.post('/radar/scrape', adminController.scrapeSatelliteGeoLeads);
-router.post('/public-leads/stream', adminController.scrapeRandomPublicLeadsStream);
-
-// 🛡️ Advanced Config (New)
 router.post('/settings/ai', adminController.updateAISettings);
 router.post('/settings/payment-gateway', adminController.updatePaymentGatewayConfig);
-
-// 🗺️🎯✅ Full Pipeline: Chat → Roadmap → Task → VIVA Verification
 router.get('/pipeline', adminController.getChatRoadmapTaskOverview);
-
-// 🎓 Future Education OS Analytics Tracking
 router.get('/education/tutor-chats', adminController.getEducationTutorChats);
 router.get('/education/roadmaps', adminController.getEducationRoadmaps);
 router.get('/education/tasks', adminController.getEducationTasks);
@@ -77,16 +164,14 @@ router.get('/education/builder', adminController.getEducationBuilderProjects);
 router.get('/education/exams', adminController.getEducationExams);
 router.get('/education/results', adminController.getEducationResults);
 router.get('/education/parents', adminController.getEducationParents);
-
-// 🚨 Emergency Lockdown & Live Telemetry
 router.get('/user-details/:userId', adminController.getUserDetails);
 router.get('/emergency-lockdown', adminController.getEmergencyLockdownStatus);
 router.post('/emergency-lockdown', adminController.toggleEmergencyLockdown);
 router.get('/live-telemetry', adminController.getLiveTrackingFeed);
-
-// 🔐 Admin Security 2FA OTP Credential Change Routes
 router.post('/request-credential-otp', adminController.requestAdminCredentialOtp);
 router.post('/update-credentials-otp', adminController.updateAdminCredentialsWithOtp);
+router.post('/user/force-logout', adminController.forceUserLogout);
+router.get('/users/bulk-synced', adminController.getBulkSyncedUsersCount);
+router.post('/users/bulk-synced/toggle', adminController.toggleBulkSyncedFlag);
 
 export default router;
-

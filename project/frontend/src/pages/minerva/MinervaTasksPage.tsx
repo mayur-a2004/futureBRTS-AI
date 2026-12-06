@@ -7,8 +7,10 @@ import axios from 'axios';
 import { LevelUpModal } from '../../components/ui/LevelUpModal';
 import { SchoolContextBar } from '../../components/education/SchoolContextBar';
 import { STANDARD_SUBJECTS_MAP } from './MinervaQuizBattlePage';
+import { useI18n } from '@/i18n';
 
 const MinervaTasksPage: React.FC = () => {
+  const { t: tr } = useI18n();
     const { user, token } = useAuth() as any;
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
@@ -342,7 +344,7 @@ const MinervaTasksPage: React.FC = () => {
                                         <div className="w-8 h-8 rounded-lg bg-red-500/10 flex items-center justify-center text-red-550 font-black text-[10px]">PDF</div>
                                         <div>
                                             <div className="text-xs font-bold text-gray-300">{task.attachmentName || 'Reference Document.pdf'}</div>
-                                            <div className="text-[9px] text-gray-550">Click to open or view below</div>
+                                            <div className="text-[9px] text-gray-550">{tr('bt.click.to.open.or.view.below')}</div>
                                         </div>
                                     </div>
                                     <a 
@@ -447,7 +449,7 @@ const MinervaTasksPage: React.FC = () => {
                                     className="px-4 py-2 bg-white/[0.03] hover:bg-white/10 text-indigo-400 border border-white/5 rounded-2xl text-[11px] font-semibold transition-all inline-flex items-center gap-1.5 active:scale-95"
                                 >
                                     <MessageSquare size={12} />
-                                    <span>Ask Doubt about Feedback</span>
+                                    <span>{tr('bt.ask.doubt.about.feedback')}</span>
                                 </button>
                             </div>
                         </div>
@@ -483,7 +485,7 @@ const MinervaTasksPage: React.FC = () => {
                                         ) : (
                                             <Send size={12} />
                                         )}
-                                        <span>Submit to AI Teacher</span>
+                                        <span>{tr('bt.submit.to.ai.teacher')}</span>
                                     </button>
                                 </div>
                             </form>
@@ -600,7 +602,7 @@ const MinervaTasksPage: React.FC = () => {
                     </div>
                     <div className="h-4 w-px bg-white/10 hidden sm:block" />
                     <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.02] border border-white/5 select-none text-[9px] font-black text-gray-400 tracking-wider uppercase">
-                        <span>Tasks & Homework</span>
+                        <span>{tr('bt.tasks.homework')}</span>
                     </div>
                 </div>
                 <div className="flex items-center gap-3 shrink-0">
@@ -609,8 +611,8 @@ const MinervaTasksPage: React.FC = () => {
                         className="px-3 py-1.5 md:px-4 md:py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-xs transition-colors shadow-lg flex items-center gap-1 active:scale-95 shrink-0"
                     >
                         <Plus size={13} />
-                        <span className="hidden sm:inline">Add Custom Homework</span>
-                        <span className="sm:hidden">Custom</span>
+                        <span className="hidden sm:inline">{tr('bt.add.custom.homework')}</span>
+                        <span className="sm:hidden">{tr('bt.custom')}</span>
                     </button>
                 </div>
             </header>
@@ -635,7 +637,7 @@ const MinervaTasksPage: React.FC = () => {
                             <div className="bg-[#0B0915]/60 border border-white/[0.05] hover:border-indigo-500/20 rounded-3xl p-5 shadow-2xl relative overflow-hidden flex flex-col justify-between">
                                 <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/5 rounded-full blur-2xl pointer-events-none" />
                                 <div>
-                                    <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 block mb-3">Overall Progress</span>
+                                    <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 block mb-3">{tr('bt.overall.progress')}</span>
                                     <div className="flex items-center gap-4">
                                         <div className="relative w-16 h-16 shrink-0 flex items-center justify-center">
                                             <svg className="absolute w-full h-full transform -rotate-90">
@@ -648,7 +650,7 @@ const MinervaTasksPage: React.FC = () => {
                                         <div>
                                             <div className="text-xs font-black text-white">{db.completedHw} / {db.totalHw} Homework</div>
                                             <div className="text-[10px] text-indigo-400 font-bold mt-0.5">{db.completedSelf} / {db.totalSelf} Study Tasks</div>
-                                            <div className="text-[9px] text-slate-500 mt-1">Completion rate</div>
+                                            <div className="text-[9px] text-slate-500 mt-1">{tr('bt.completion.rate')}</div>
                                         </div>
                                     </div>
                                 </div>
@@ -692,7 +694,7 @@ const MinervaTasksPage: React.FC = () => {
                                             </p>
                                         </div>
                                     ) : (
-                                        <p className="text-[10px] text-slate-500 mt-2 font-medium">No pending homework assignments!</p>
+                                        <p className="text-[10px] text-slate-500 mt-2 font-medium">{tr('bt.no.pending.homework.assignments')}</p>
                                     )}
                                 </div>
                             </div>
@@ -702,8 +704,8 @@ const MinervaTasksPage: React.FC = () => {
                                 <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/5 rounded-full blur-2xl pointer-events-none" />
                                 <div>
                                     <span className="text-[9px] font-black uppercase tracking-wider text-emerald-400 block mb-2">⚡ Micro-Tasks & Self-Study</span>
-                                    <div className="text-2xl font-black text-white">{db.totalSelf - db.completedSelf} <span className="text-xs text-slate-400 font-normal">Tasks Pending</span></div>
-                                    <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">Solve topic practice questions to earn XP and level up your Student Profile.</p>
+                                    <div className="text-2xl font-black text-white">{db.totalSelf - db.completedSelf} <span className="text-xs text-slate-400 font-normal">{tr('bt.tasks.pending')}</span></div>
+                                    <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">{tr('bt.solve.topic.practice.questions.to.earn.xp.and.level.up.your.student')}</p>
                                 </div>
                             </div>
                         </div>
@@ -716,7 +718,7 @@ const MinervaTasksPage: React.FC = () => {
                         onClick={() => { setActiveTab('topics'); setSelectedTopic(null); }}
                         className={`px-6 py-3 text-xs font-black uppercase tracking-widest transition-all relative ${activeTab === 'topics' ? 'text-indigo-400' : 'text-gray-500 hover:text-gray-400'}`}
                     >
-                        <span>Topic Dashboard</span>
+                        <span>{tr('bt.topic.dashboard')}</span>
                         {activeTab === 'topics' && (
                             <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full" />
                         )}
@@ -766,7 +768,7 @@ const MinervaTasksPage: React.FC = () => {
                                         return (
                                             <div className="text-center py-16 bg-[#0B0915]/30 border border-dashed border-white/5 rounded-3xl p-8 shadow-md">
                                                 <CheckCircle2 className="w-12 h-12 text-gray-700 mx-auto mb-4" />
-                                                <h3 className="text-gray-300 font-bold text-sm">No topics assigned yet</h3>
+                                                <h3 className="text-gray-300 font-bold text-sm">{tr('bt.no.topics.assigned.yet')}</h3>
                                             </div>
                                         );
                                     }
@@ -794,7 +796,7 @@ const MinervaTasksPage: React.FC = () => {
                                                     
                                                     <div className="border-t border-white/[0.05] pt-4">
                                                         <div className="flex justify-between text-[10px] font-semibold mb-1.5">
-                                                            <span className="text-gray-450">Course Progress</span>
+                                                            <span className="text-gray-450">{tr('bt.course.progress')}</span>
                                                             <span className="text-indigo-400 font-mono">{t.progress}%</span>
                                                         </div>
                                                         <div className="w-full h-1.5 bg-black/40 rounded-full overflow-hidden">
@@ -818,7 +820,7 @@ const MinervaTasksPage: React.FC = () => {
                                             ← Back to Topics
                                         </button>
                                         <div>
-                                            <h3 className="text-[9px] font-black text-slate-500 uppercase tracking-widest">Active Topic</h3>
+                                            <h3 className="text-[9px] font-black text-slate-500 uppercase tracking-widest">{tr('bt.active.topic')}</h3>
                                             <h2 className="text-xs font-black text-white mt-0.5">{selectedTopic}</h2>
                                         </div>
                                     </div>
@@ -883,7 +885,7 @@ const MinervaTasksPage: React.FC = () => {
                             {pendingTasks.length === 0 ? (
                                 <div className="text-center py-16 bg-[#0B0915]/30 border border-dashed border-white/5 rounded-3xl p-8 shadow-md">
                                     <CheckCircle2 className="w-12 h-12 text-gray-700 mx-auto mb-4" />
-                                    <h3 className="text-gray-300 font-bold text-sm mb-1">All caught up!</h3>
+                                    <h3 className="text-gray-300 font-bold text-sm mb-1">{tr('bt.all.caught.up')}</h3>
                                     <p className="text-gray-500 text-xs max-w-sm mx-auto leading-relaxed">
                                         Awesome job! You have no pending study tasks or homework. Keep learning!
                                     </p>
@@ -988,13 +990,13 @@ const MinervaTasksPage: React.FC = () => {
                                                                 </p>
 
                                                                 <div className="flex flex-wrap items-center gap-3 text-xs text-gray-400 pt-1">
-                                                                    <span>Teacher: <strong className="text-white">{hw.teacherName || 'Class Teacher'}</strong></span>
+                                                                    <span>{tr('bt.teacher')} <strong className="text-white">{hw.teacherName || 'Class Teacher'}</strong></span>
                                                                     <span>•</span>
-                                                                    <span>Chapter: <strong className="text-indigo-300">{hw.chapter || 'Core Chapter'}</strong></span>
+                                                                    <span>{tr('bt.chapter')} <strong className="text-indigo-300">{hw.chapter || 'Core Chapter'}</strong></span>
                                                                     {hw.topic && (
                                                                         <>
                                                                             <span>•</span>
-                                                                            <span>Topic: <strong className="text-purple-300">{hw.topic}</strong></span>
+                                                                            <span>{tr('bt.topic')} <strong className="text-purple-300">{hw.topic}</strong></span>
                                                                         </>
                                                                     )}
                                                                 </div>
@@ -1039,7 +1041,7 @@ const MinervaTasksPage: React.FC = () => {
                                                         {/* 🖼️ TEACHER ATTACHMENTS ROW (Photo, PDF, Video Links) */}
                                                         {(hw.attachmentUrl || hw.videoUrl) && (
                                                             <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-white/[0.06]">
-                                                                <span className="text-[10px] font-black uppercase tracking-wider text-gray-400">TEACHER ATTACHMENTS:</span>
+                                                                <span className="text-[10px] font-black uppercase tracking-wider text-gray-400">{tr('bt.teacher.attachments')}</span>
                                                                 {hw.attachmentUrl && (
                                                                     <button
                                                                         onClick={() => setViewAttachmentModalUrl({ url: hw.attachmentUrl, title: hw.title, type: hw.attachmentType || 'IMAGE' })}
@@ -1121,7 +1123,7 @@ const MinervaTasksPage: React.FC = () => {
                         {completedTasks.length === 0 ? (
                             <div className="text-center py-16 bg-[#0B0915]/30 border border-dashed border-white/5 rounded-3xl p-8 shadow-md">
                                 <CheckCircle2 className="w-12 h-12 text-gray-700 mx-auto mb-4" />
-                                <h3 className="text-gray-300 font-bold text-sm mb-1">No completed tasks</h3>
+                                <h3 className="text-gray-300 font-bold text-sm mb-1">{tr('bt.no.completed.tasks')}</h3>
                                 <p className="text-gray-500 text-xs max-w-sm mx-auto leading-relaxed">
                                     When you submit answers to homework or micro-tasks, they will show up here.
                                 </p>
@@ -1145,7 +1147,7 @@ const MinervaTasksPage: React.FC = () => {
                         </button>
 
                         <div>
-                            <span className="text-[10px] font-black uppercase text-indigo-400 tracking-wider block">Official Teacher Assignment</span>
+                            <span className="text-[10px] font-black uppercase text-indigo-400 tracking-wider block">{tr('bt.official.teacher.assignment')}</span>
                             <h3 className="text-lg font-black text-white mt-1">{submittingTeacherHw.title}</h3>
                             <p className="text-xs text-gray-400 mt-1">{submittingTeacherHw.description}</p>
                         </div>
@@ -1175,7 +1177,7 @@ const MinervaTasksPage: React.FC = () => {
                         ) : (
                             <form onSubmit={handleSubmitTeacherHw} className="space-y-4">
                                 <div>
-                                    <label className="block text-[10px] font-black uppercase text-gray-400 mb-1.5 tracking-wider">Notebook / Handwritten Solution Photo (Upload or Camera)</label>
+                                    <label className="block text-[10px] font-black uppercase text-gray-400 mb-1.5 tracking-wider">{tr('bt.notebook.handwritten.solution.photo.upload.or.camera')}</label>
                                     <div className="relative border border-dashed border-indigo-500/30 bg-indigo-950/20 rounded-2xl p-4 text-center hover:border-indigo-500/60 transition-all">
                                         <input 
                                             type="file"
@@ -1196,8 +1198,8 @@ const MinervaTasksPage: React.FC = () => {
                                             className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
                                         />
                                         <Upload className="w-8 h-8 text-indigo-400 mx-auto mb-2" />
-                                        <p className="text-xs font-bold text-white">Click or Drop Notebook Photo / PDF</p>
-                                        <p className="text-[10px] text-gray-400 mt-1">Supports PNG, JPG, PDF (AI Auto-Grading ready)</p>
+                                        <p className="text-xs font-bold text-white">{tr('bt.click.or.drop.notebook.photo.pdf')}</p>
+                                        <p className="text-[10px] text-gray-400 mt-1">{tr('bt.supports.png.jpg.pdf.ai.auto.grading.ready')}</p>
                                     </div>
                                 </div>
 
@@ -1222,7 +1224,7 @@ const MinervaTasksPage: React.FC = () => {
                                                 <span className="text-xs font-bold text-white block truncate">
                                                     {notebookFileType === 'PDF' ? '📄 Handwritten PDF Solution Attached' : '📷 Notebook Photo Solution Attached'}
                                                 </span>
-                                                <span className="text-[10px] text-emerald-400 font-mono">Ready for Vision AI evaluation</span>
+                                                <span className="text-[10px] text-emerald-400 font-mono">{tr('bt.ready.for.vision.ai.evaluation')}</span>
                                             </div>
                                         </div>
                                     </div>
@@ -1242,7 +1244,7 @@ const MinervaTasksPage: React.FC = () => {
                                         className="px-6 py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:opacity-90 disabled:opacity-50 text-white font-black rounded-xl text-xs uppercase tracking-wider transition-all flex items-center gap-2 shadow-lg"
                                     >
                                         {isSubmittingHw ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send size={14} />}
-                                        <span>Submit for AI Grading</span>
+                                        <span>{tr('bt.submit.for.ai.grading')}</span>
                                     </button>
                                 </div>
                             </form>
@@ -1267,8 +1269,8 @@ const MinervaTasksPage: React.FC = () => {
                                 <Plus size={18} />
                             </div>
                             <div>
-                                <h3 className="font-display font-black text-sm uppercase tracking-wider text-white">Add Custom Homework</h3>
-                                <p className="text-[10px] text-indigo-400 font-bold uppercase tracking-wider">Assign independent study task</p>
+                                <h3 className="font-display font-black text-sm uppercase tracking-wider text-white">{tr('bt.add.custom.homework')}</h3>
+                                <p className="text-[10px] text-indigo-400 font-bold uppercase tracking-wider">{tr('bt.assign.independent.study.task')}</p>
                             </div>
                         </div>
                         
@@ -1286,7 +1288,7 @@ const MinervaTasksPage: React.FC = () => {
                             </div>
                             
                             <div>
-                                <label className="block text-[10px] font-black uppercase text-slate-400 mb-1.5 tracking-wider">Topic / Chapter Name</label>
+                                <label className="block text-[10px] font-black uppercase text-slate-400 mb-1.5 tracking-wider">{tr('bt.topic.chapter.name')}</label>
                                 <input 
                                     type="text" 
                                     required
@@ -1298,7 +1300,7 @@ const MinervaTasksPage: React.FC = () => {
                             </div>
                             
                             <div>
-                                <label className="block text-[10px] font-black uppercase text-slate-400 mb-1.5 tracking-wider">Homework Prompt / Question</label>
+                                <label className="block text-[10px] font-black uppercase text-slate-400 mb-1.5 tracking-wider">{tr('bt.homework.prompt.question')}</label>
                                 <textarea 
                                     required
                                     rows={3}
@@ -1311,16 +1313,16 @@ const MinervaTasksPage: React.FC = () => {
                             
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-[10px] font-black uppercase text-slate-400 mb-1.5 tracking-wider">Marks Weightage</label>
+                                    <label className="block text-[10px] font-black uppercase text-slate-400 mb-1.5 tracking-wider">{tr('bt.marks.weightage')}</label>
                                     <select 
                                         value={customMarks}
                                         onChange={(e) => setCustomMarks(Number(e.target.value))}
                                         className="w-full bg-[#120F24]/80 border border-white/[0.06] rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500 transition-colors"
                                     >
-                                        <option value={2}>2 Marks</option>
-                                        <option value={5}>5 Marks</option>
-                                        <option value={10}>10 Marks</option>
-                                        <option value={20}>20 Marks</option>
+                                        <option value={2}>{tr('bt.2.marks')}</option>
+                                        <option value={5}>{tr('bt.5.marks')}</option>
+                                        <option value={10}>{tr('bt.10.marks')}</option>
+                                        <option value={20}>{tr('bt.20.marks')}</option>
                                     </select>
                                 </div>
                                 <div>
@@ -1332,13 +1334,13 @@ const MinervaTasksPage: React.FC = () => {
                                     >
                                         <option value="easy">Easy</option>
                                         <option value="medium">Medium</option>
-                                        <option value="hard">Hard</option>
+                                        <option value="hard">{tr('bt.hard')}</option>
                                     </select>
                                 </div>
                             </div>
                             
                             <div>
-                                <label className="block text-[10px] font-black uppercase text-slate-400 mb-1.5 tracking-wider">Due Date (Optional)</label>
+                                <label className="block text-[10px] font-black uppercase text-slate-400 mb-1.5 tracking-wider">{tr('bt.due.date.optional')}</label>
                                 <input 
                                     type="date" 
                                     value={customDueDate}
@@ -1348,7 +1350,7 @@ const MinervaTasksPage: React.FC = () => {
                             </div>
                             
                             <div>
-                                <label className="block text-[10px] font-black uppercase text-slate-400 mb-1.5 tracking-wider">Reference File (Photo or PDF)</label>
+                                <label className="block text-[10px] font-black uppercase text-slate-400 mb-1.5 tracking-wider">{tr('bt.reference.file.photo.or.pdf')}</label>
                                 <div className="relative flex items-center justify-center border border-dashed border-white/[0.08] hover:border-indigo-500/30 bg-[#120F24]/50 rounded-2xl p-4 transition-colors">
                                     <input 
                                         type="file" 
@@ -1381,7 +1383,7 @@ const MinervaTasksPage: React.FC = () => {
                                     className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-bold rounded-xl text-xs transition-colors shadow-lg flex items-center gap-1.5 active:scale-95"
                                 >
                                     {customSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                                    <span>Add Homework</span>
+                                    <span>{tr('bt.add.homework')}</span>
                                 </button>
                             </div>
                         </form>

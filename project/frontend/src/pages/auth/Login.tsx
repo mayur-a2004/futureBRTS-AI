@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/Button"
 import { Link, useNavigate } from "react-router-dom"
-import { Github, ArrowRight } from "lucide-react"
+import { Github, ArrowRight, School } from "lucide-react"
 import { useAuth } from "@/context/AuthContext"
 import { useState, useEffect } from "react"
 import { authApi } from "../../api/auth.api"
@@ -20,6 +20,20 @@ const DEFAULT_UI = {
     footerLinkPath: "/auth/register"
 };
 
+// The reason the school login came back without a login (the error codes of the SSO callback).
+const SCHOOL_LOGIN_ERRORS: Record<string, string> = {
+    erp_not_configured: "Login with your school is not connected yet.",
+    erp_sso_state: "The school login took too long or was opened twice. Please try again.",
+    erp_access_denied: "The school login was cancelled.",
+    erp_consent_required: "A parent has to give consent in the school app before this login can be used.",
+    erp_school_suspended: "Your school's account is paused. Please contact the school.",
+    erp_already_linked: "This school account is already connected to another BRTS account.",
+    erp_sso_account_missing: "The BRTS account to connect was not found. Please log in again.",
+    erp_sso_no_identity: "The school did not send who you are. Please contact the school.",
+};
+const schoolLoginError = (code: string) =>
+    SCHOOL_LOGIN_ERRORS[code] || (code.startsWith("erp_") ? "The school login did not work. Please try again." : "Login did not work. Please try again.");
+
 export default function Login() {
     const navigate = useNavigate();
     const { login } = useAuth();
@@ -27,13 +41,17 @@ export default function Login() {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [loading, setLoading] = useState(false);
-    const [error] = useState("");
+    const [error, setError] = useState("");
+    const [schoolSso, setSchoolSso] = useState<boolean | null>(null);
 
     // 👉 Backend se UI content fetch karne ke liye useEffect aur social redirection handling
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
         const tokenVal = params.get("token");
         const userJson = params.get("user");
+        const ssoError = params.get("error");
+        if (ssoError) setError(schoolLoginError(ssoError));
+        authApi.schoolSsoStatus().then(setSchoolSso);
 
         if (tokenVal && userJson) {
             try {
@@ -117,6 +135,7 @@ export default function Login() {
     // 👉 Social Authentication Handlers
     const handleGoogleLogin = () => authApi.googleLogin();
     const handleGithubLogin = () => authApi.githubLogin();
+    const handleSchoolLogin = () => authApi.schoolLogin();
 
     const content = ui || DEFAULT_UI;
 
@@ -186,6 +205,19 @@ export default function Login() {
                 <Button variant="outline" onClick={handleGithubLogin} className="w-full py-3.5 md:py-4.5 rounded-xl border-white/10 bg-white/[0.01] hover:bg-white/[0.05] transition-all text-[8px] md:text-[9px] font-black uppercase tracking-[0.15em] flex items-center justify-center"><Github className="mr-2 h-3.5 w-3.5" /> {content.socialText.github}</Button>
                 <Button variant="outline" onClick={handleGoogleLogin} className="w-full py-3.5 md:py-4.5 rounded-xl border-white/10 bg-white/[0.01] hover:bg-white/[0.05] transition-all text-[8px] md:text-[9px] font-black uppercase tracking-[0.15em] flex items-center justify-center"><div className="mr-2 h-3 w-3 rounded-full bg-white flex items-center justify-center text-black font-black text-[7px]">G</div> {content.socialText.google}</Button>
             </div>
+
+            <Button
+                variant="outline"
+                onClick={handleSchoolLogin}
+                disabled={!schoolSso}
+                title={schoolSso === false ? "Login with your school is not connected yet." : undefined}
+                className="w-full mt-3 py-3.5 rounded-xl border-indigo-500/30 bg-indigo-500/[0.05] hover:bg-indigo-500/[0.1] transition-all text-[9px] font-black uppercase tracking-[0.15em] flex items-center justify-center disabled:opacity-40"
+            >
+                <School className="mr-2 h-3.5 w-3.5" /> Login with your school (FutureBuilder)
+            </Button>
+            {schoolSso === false && (
+                <p className="mt-1.5 text-center text-[9px] text-gray-600 font-bold uppercase tracking-widest">School login: not connected</p>
+            )}
 
             <div className="mt-6 text-center text-xs text-gray-500 font-medium">
                 {content.footerActionText} <Link to={content.footerLinkPath} className="text-indigo-400 hover:text-indigo-300 font-bold transition-colors">{content.footerLinkText}</Link>

@@ -3,6 +3,35 @@ import { Server, Socket } from 'socket.io';
 import { logger } from '../shared/utils/logger';
 import ArenaRoom, { calculateTeamHP, BASE_HP_PER_PLAYER } from '../modules/minerva/models/quiz_battle.model';
 
+// ── The room that goes to the players ───────────────────────────────────────────
+// The server keeps the correct answers. The room that is broadcast to the players must not
+// carry them: a player could read the answer in the browser before answering. (The REST call
+// already removed them; the socket broadcast did not, so the players had the answers anyway.)
+const roomForPlayers = (room: any) => {
+    const plain = typeof room?.toJSON === 'function' ? room.toJSON() : JSON.parse(JSON.stringify(room || {}));
+    const strip = (questions: any) => (Array.isArray(questions) ? questions.map((q: any) => {
+        if (!q || typeof q !== 'object') return q;
+        const { correctAnswer, explanation, ...safe } = q;
+        return safe;
+    }) : questions);
+    if (plain.playerQuestions && typeof plain.playerQuestions === 'object') {
+        const map = plain.playerQuestions;
+        if (typeof map?.forEach === 'function' && !Array.isArray(map)) {
+            const out: any = {};
+            for (const [key, value] of Object.entries(map)) out[key] = strip(value);
+            plain.playerQuestions = out;
+        } else if (Array.isArray(map)) {
+            plain.playerQuestions = map.map((v: any) => strip(v));
+        }
+    }
+    if (Array.isArray(plain.sharedQuestionSets)) {
+        const out: any = {};
+        for (const [key, value] of Object.entries(plain.sharedQuestionSets)) out[key] = strip(value);
+        plain.sharedQuestionSets = out;
+    }
+    return plain;
+};
+
 // â”€â”€â”€ Damage calculation based on answer speed â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function calculateDamage(timeMs: number, isDoubleStrike: boolean): number {
     let base = 0;
@@ -55,7 +84,7 @@ async function simulateAIAnswer(
     const roundComplete = await (SocketService as any)._evaluateRoundComplete(room, roundIndex, roomCode, io);
 
     io.to(roomCode).emit('arena_update', {
-        room: room.toJSON(),
+        room: roomForPlayers(room),
         event: 'AI_ANSWER',
         answeredBy: 'AI',
         team: opponentTeam,
@@ -130,7 +159,7 @@ export class SocketService {
                             (roundState.teamBAnswers as any).set('AI', { option: -1, isCorrect: false, timeMs: 15000 });
                             const roundComplete = await SocketService._evaluateRoundComplete(room, roundIndex, roomCode, io);
                             io.to(roomCode).emit('arena_update', {
-                                room: room.toJSON(),
+                                room: roomForPlayers(room),
                                 event: 'AI_ANSWER',
                                 answeredBy: 'AI',
                                 team: opponentTeam,
@@ -173,7 +202,7 @@ export class SocketService {
                             (roundState.teamBAnswers as any).set('AI', { option: -1, isCorrect: false, timeMs: 15000 });
                             const roundComplete = await SocketService._evaluateRoundComplete(room, roundIndex, roomCode, io);
                             io.to(roomCode).emit('arena_update', {
-                                room: room.toJSON(),
+                                room: roomForPlayers(room),
                                 event: 'AI_ANSWER',
                                 answeredBy: 'AI',
                                 team: 'B',
@@ -486,8 +515,18 @@ export class SocketService {
                 newTurn = room.currentTurn;
             }
 
+            // When the round is over the server tells the players which option was right.
+            // The answer is revealed only now — never before the round ends.
+            let correctOption: number | null = null;
+            if (roundComplete) {
+                const anyQs = (room.playerQuestions as any);
+                const first = anyQs?.get?.(userId) || (anyQs && typeof anyQs === 'object' ? Object.values(anyQs)[0] : null);
+                const q = first?.[roundIndex];
+                if (q && typeof q.correctAnswer === 'number') correctOption = q.correctAnswer;
+            }
+
             io.to(roomCode).emit('arena_update', {
-                room: room.toJSON(),
+                room: roomForPlayers(room),
                 event: 'ANSWER',
                 answeredBy: userId,
                 playerName: (player as any).firstName,
@@ -499,6 +538,7 @@ export class SocketService {
                 shieldUsed,
                 xpDeducted: !isCorrect && !shieldUsed ? 10 : 0,
                 roundComplete,
+                correctOption,
                 activeTurn: newTurn
             });
 
@@ -661,7 +701,7 @@ export class SocketService {
         await room.save();
 
         if (winnerTeam) {
-            io.to(roomCode).emit('arena_finished', { room: room.toJSON() });
+            io.to(roomCode).emit('arena_finished', { room: roomForPlayers(room) })   // the game is over: the result shows the answers;
         }
 
         return roundComplete;
@@ -706,7 +746,7 @@ export class SocketService {
                         .populate('players.userId', 'firstName lastName grade')
                         .populate('hostId', 'firstName lastName');
 
-                    this.io.to(roomCode).emit('arena_lobby_update', { room: updated ? updated.toJSON() : null });
+                    this.io.to(roomCode).emit('arena_lobby_update', { room: updated ? roomForPlayers(updated) : null });
 
                     // Notify host (and everyone in room) with joiner's choice details
                     if (player) {
@@ -848,7 +888,7 @@ export class SocketService {
                     room.markModified('roundStates');
                     await room.save();
 
-                    this.io.to(roomCode).emit('arena_started', { room: room.toJSON() });
+                    this.io.to(roomCode).emit('arena_started', { room: roomForPlayers(room) });
 
                     // Start server-side round timer to auto-advance if players don't answer
                     SocketService.startRoundTimer(roomCode, 0, this.io);
@@ -954,7 +994,7 @@ export class SocketService {
                     await room.save();
                     // Broadcast updated room state to all clients so they instantly see powerup used/greyed out
                     this.io.to(roomCode).emit('arena_update', {
-                        room: room.toJSON(),
+                        room: roomForPlayers(room),
                         event: 'POWERUP_USED',
                         answeredBy: userId,
                         powerup,
@@ -1008,7 +1048,7 @@ export class SocketService {
                     await room.save();
 
                     this.io.to(room.roomCode).emit('arena_forfeit', {
-                        room: room.toJSON(),
+                        room: roomForPlayers(room),
                         forfeitedBy: (leavingPlayer as any).userId,
                         forfeitedTeam: (leavingPlayer as any).team
                     });
@@ -1026,7 +1066,7 @@ export class SocketService {
                     const LiveExamRoom = (await import('../modules/minerva/models/live_exam.model')).default;
                     const room = await LiveExamRoom.findOne({ roomCode: roomCode.toUpperCase() });
                     if (room) {
-                        this.io.to(room.roomCode).emit('live_exam_update', { room });
+                        this.io.to(room.roomCode).emit('live_exam_update', { room: roomForPlayers(room) });
                     }
                 } catch (e: any) {
                     logger.error('[SocketService] join_live_exam_lobby error:', e.message);
@@ -1040,7 +1080,7 @@ export class SocketService {
                     const LiveExamRoom = (await import('../modules/minerva/models/live_exam.model')).default;
                     const room = await LiveExamRoom.findOne({ roomCode: roomCode.toUpperCase() });
                     if (room) {
-                        this.io.to(room.roomCode).emit('live_exam_started', { room });
+                        this.io.to(room.roomCode).emit('live_exam_started', { room: roomForPlayers(room) });
                     }
                 } catch (e: any) {
                     logger.error('[SocketService] start_live_exam error:', e.message);
@@ -1054,7 +1094,7 @@ export class SocketService {
                     const LiveExamRoom = (await import('../modules/minerva/models/live_exam.model')).default;
                     const room = await LiveExamRoom.findOne({ roomCode: roomCode.toUpperCase() });
                     if (room) {
-                        this.io.to(room.roomCode).emit('live_exam_update', { room });
+                        this.io.to(room.roomCode).emit('live_exam_update', { room: roomForPlayers(room) });
                     }
                 } catch (e: any) {
                     logger.error('[SocketService] submit_live_exam error:', e.message);
@@ -1095,7 +1135,7 @@ export class SocketService {
 
                     if (room.status === 'FINISHED') {
                         this.io.to(room.roomCode).emit('arena_forfeit', {
-                            room: room.toJSON(),
+                            room: roomForPlayers(room),
                             forfeitedBy: (leavingPlayer as any).userId,
                             forfeitedTeam: (leavingPlayer as any).team
                         });

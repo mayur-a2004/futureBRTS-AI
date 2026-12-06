@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react"
 import { Shield, Lock, Eye, Database, RefreshCcw, Activity, Fingerprint, Key, ArrowRight, ShieldCheck, Cpu } from "lucide-react"
 import { motion, useScroll, useTransform } from "framer-motion"
 import { Button } from "@/components/ui/Button"
@@ -5,6 +6,26 @@ import { Button } from "@/components/ui/Button"
 export default function Privacy() {
     const { scrollYProgress } = useScroll();
     const rotateValue = useTransform(scrollYProgress, [0, 1], [0, 180]);
+    // the manifest the running server really produces — nothing is written in the page
+    const [manifest, setManifest] = useState<any>(null);
+
+    useEffect(() => {
+        fetch('/api/landing/security-manifest')
+            .then((r) => r.json())
+            .then((d) => { if (d?.success) setManifest(d.manifest); })
+            .catch(() => setManifest(null));
+    }, []);
+
+    const downloadManifest = () => {
+        if (!manifest) return;
+        const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'futurebrts-security-manifest.json';
+        a.click();
+        URL.revokeObjectURL(url);
+    };
 
     return (
         <div className="pt-24 pb-16 px-6 max-w-7xl mx-auto space-y-16 md:space-y-20 text-white font-sans overflow-x-hidden relative">
@@ -142,9 +163,17 @@ export default function Privacy() {
                                 </motion.div>
                                 <div className="space-y-1">
                                     <h3 className="text-lg font-black italic tracking-tighter uppercase">ZERO_LEAK_HISTORY</h3>
-                                    <p className="text-[9px] text-emerald-400 font-black tracking-[0.4em] uppercase font-mono">Uptime Since Inception: 99.998%</p>
+                                    <p className="text-[9px] text-emerald-400 font-black tracking-[0.4em] uppercase font-mono">
+                                        {manifest
+                                            ? `Uptime ${Math.floor(manifest.serverUptimeSeconds / 3600)}h ${Math.floor((manifest.serverUptimeSeconds % 3600) / 60)}m · TLS ${manifest.tlsEnforced ? 'ON' : 'OFF'} · ${manifest.securityHeaders.length} security headers`
+                                            : 'Manifest unavailable'}
+                                    </p>
                                 </div>
-                                <Button className="w-full h-14 bg-emerald-500 text-white font-[1000] uppercase tracking-[0.2em] text-[10px] rounded-xl hover:bg-emerald-400 hover:shadow-[0_0_30px_rgba(16,185,129,0.3)] transition-all border-none">
+                                <Button
+                                    onClick={downloadManifest}
+                                    disabled={!manifest}
+                                    className="w-full h-14 bg-emerald-500 text-white font-[1000] uppercase tracking-[0.2em] text-[10px] rounded-xl hover:bg-emerald-400 hover:shadow-[0_0_30px_rgba(16,185,129,0.3)] transition-all border-none disabled:opacity-40 disabled:cursor-not-allowed"
+                                >
                                     DOWNLOAD_SECURITY_MANIFEST
                                 </Button>
                             </div>

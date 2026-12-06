@@ -7,15 +7,17 @@ import SEO from "@/components/SEO"
 import { ErrorBoundary } from "@/components/ErrorBoundary"
 import { FutureBrtsLogo } from "@/components/FutureBrtsLogo"
 import {
-    ArrowRight, CheckCircle, Globe, Zap,
+    ArrowRight, CheckCircle, CheckCircle2, Globe, Zap,
     Cpu, Rocket, Terminal, Activity,
     Shield, Star, ChevronDown,
     Database, Brain, Workflow, Code,
     MessageSquare, Lock, Sparkles, TrendingUp,
     Quote, Cog, GraduationCap, BookOpen
 } from "lucide-react"
+import { useI18n } from '@/i18n';
 
 export default function LandingPage() {
+  const { t } = useI18n();
     return (
         <ErrorBoundary>
             <LandingPageContent />
@@ -102,13 +104,45 @@ const techStack = [
 ];
 
 function LandingPageContent() {
+    const { t } = useI18n();
     const navigate = useNavigate();
     const { isAuthenticated } = useAuth();
     const [prompt, setPrompt] = useState("");
     const [activeSlide, setActiveSlide] = useState(0);
     const [direction, setDirection] = useState(1);
     const [consoleLogs, setConsoleLogs] = useState<string[]>([]);
+    // what this device really is — read from the browser, not written in the page
+    const [deviceInfo, setDeviceInfo] = useState<{ cores: number | null; memoryGb: number | null; connection: string }>({ cores: null, memoryGb: null, connection: '' });
+    // the real platform numbers, counted by the server
+    const [publicStats, setPublicStats] = useState<any>(null);
+    // how long this page really took to open, as the browser measured it
+    const [loadMs, setLoadMs] = useState<number | null>(null);
     const containerRef = useRef(null);
+
+    useEffect(() => {
+        // the real platform numbers, counted by the server right now
+        fetch('/api/landing/stats')
+            .then((r) => r.json())
+            .then((d) => { if (d?.success) setPublicStats(d.stats); })
+            .catch(() => setPublicStats(null));
+        // how long the browser really needed for this page
+        try {
+            const nav = window.performance?.getEntriesByType?.('navigation')?.[0] as any;
+            const ms = nav && Number.isFinite(nav.duration) ? Math.round(nav.duration) : null;
+            setLoadMs(ms);
+        } catch { setLoadMs(null); }
+    }, []);
+
+    useEffect(() => {
+        // the real device: the browser tells us the cores, the memory and the connection
+        const nav: any = typeof navigator !== 'undefined' ? navigator : null;
+        const conn: any = nav && (nav as any).connection ? (nav as any).connection : null;
+        setDeviceInfo({
+            cores: nav?.hardwareConcurrency ?? null,
+            memoryGb: nav?.deviceMemory ?? null,
+            connection: conn ? String(conn.effectiveType || conn.type || '') : '',
+        });
+    }, []);
 
     useEffect(() => {
         const logs = [
@@ -116,10 +150,10 @@ function LandingPageContent() {
             "DB: ESTABLISHING SECURE HANDSHAKE PROTOCOL WITH COGNITIVE NODE...",
             "BUILDER: PARSING INGESTED SYLLABUS DOCUMENT STRUCTURE...",
             "BUILDER: LOGICAL CONCEPT MICRO-CHUNKS SUCCESSFULLY CREATED [OK]",
-            "ROADMAP: PLOTTING NON-LINEAR TRAVERSAL GRAPH (42 NODES FOUND)...",
-            "TODAYTASK: COMPILED 3 HIGH-PRIORITY ACTIVE STUDY QUESTS...",
+            "ROADMAP: PLOTTING NON-LINEAR TRAVERSAL GRAPH...",
+            "TODAYTASK: COMPILING YOUR ACTIVE STUDY QUESTS...",
             "STRATEGIES: INSTANTIATING SOCRATIC DIALOGUE VERIFIER...",
-            "SYS: RETENTION METRICS ONLINE - OPTIMIZED AT 100% YIELD...",
+            "SYS: RETENTION METRICS ONLINE...",
             "SYS: ENGINE HANDSHAKE READY FOR SYNCHRONIZATION."
         ];
         
@@ -567,7 +601,8 @@ function LandingPageContent() {
                                 </motion.div>
                             </div>
 
-                            {/* Floating Tech HUD Telemetry 1 (Top Left) */}
+                            {/* Floating Tech HUD Telemetry 1 (Top Left) — the values come from the
+                                browser and the server, never from the page */}
                             <motion.div
                                 initial={{ opacity: 0, x: -20 }}
                                 whileInView={{ opacity: 1, x: 0 }}
@@ -577,9 +612,9 @@ function LandingPageContent() {
                                     <Cpu size={12} /> MECH_DIAGNOSTICS
                                 </div>
                                 <div className="space-y-1">
-                                    <div>SYS_TEMP: <span className="text-white">36.5 °C</span></div>
-                                    <div>LOAD_INDEX: <span className="text-white">42.8%</span></div>
-                                    <div>CORE_FREQ: <span className="text-cyan-400">4.8 GHz</span></div>
+                                    <div>CPU_CORES: <span className="text-white">{deviceInfo.cores ?? '—'}</span></div>
+                                    <div>MEMORY_GB: <span className="text-white">{deviceInfo.memoryGb ?? '—'}</span></div>
+                                    <div>NETWORK: <span className="text-cyan-400">{deviceInfo.connection ?? '—'}</span></div>
                                 </div>
                                 <div className="flex gap-1 h-1.5 w-24 bg-white/10 rounded-full overflow-hidden">
                                     <motion.div
@@ -614,7 +649,9 @@ function LandingPageContent() {
                                         transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
                                     />
                                 </svg>
-                                <div className="text-[8px] text-gray-500 uppercase tracking-widest text-right">SYNC_INTEGRITY: 99.4%</div>
+                                <div className="text-[8px] text-gray-500 uppercase tracking-widest text-right">
+                                    SYNC_INTEGRITY: {publicStats == null ? '—' : `${publicStats.people.toLocaleString()} USERS`}
+                                </div>
                             </motion.div>
 
                             {/* Floating Tech HUD Telemetry 3 (Bottom Left) */}
@@ -662,12 +699,12 @@ function LandingPageContent() {
                                 transition={{ duration: 40, repeat: Infinity, ease: "linear" }}
                                 className="flex gap-20 text-[10px] font-bold text-gray-500 uppercase tracking-widest italic whitespace-nowrap"
                             >
-                                <span>Deployment: Python Worker 8000 initialized in Gujarat</span>
-                                <span>Roadmap: Fullstack Architect arc generated for user_492</span>
-                                <span>System: 99.4% Integrity maintained across 12k nodes</span>
-                                <span>Intel: New API documentation ingested for React 19</span>
-                                <span>Security: AES-256 handshake completed for private vault</span>
-                                <span>Yield: User_102 achieved mission milestone 04/06</span>
+                                <span>Roadmaps built: {publicStats?.roadmaps == null ? '—' : publicStats.roadmaps.toLocaleString()}</span>
+                                <span>Study sessions: {publicStats?.sessions == null ? '—' : publicStats.sessions.toLocaleString()}</span>
+                                <span>People on the platform: {publicStats?.people == null ? '—' : publicStats.people.toLocaleString()}</span>
+                                <span>Visits recorded: {publicStats?.visitors == null ? '—' : publicStats.visitors.toLocaleString()}</span>
+                                <span>Visits in the last 30 days: {publicStats?.monthlyVisitors == null ? '—' : publicStats.monthlyVisitors.toLocaleString()}</span>
+                                <span>Every answer comes from the database of the platform</span>
                             </motion.div>
                         </div>
                     </div>
@@ -677,10 +714,10 @@ function LandingPageContent() {
             {/* --- SECTION 3: THE DATA PULSE (Statistics) --- */}
             <section className="py-8 md:py-12 bg-white/[0.01] border-y border-white/5 relative overflow-hidden">
                 <div className="max-w-7xl mx-auto px-6 grid md:grid-cols-4 gap-12 text-center">
-                    <StatBox label="ACTIVE_MISSIONS" value="12,402" icon={<Rocket size={20} />} />
-                    <StatBox label="NEURAL_PATH_GEN" value="4.2M" icon={<Zap size={20} />} />
-                    <StatBox label="GLOBAL_NODES" value="128" icon={<Globe size={20} />} />
-                    <StatBox label="SUCC_PROTOCOL" value="98.2%" icon={<CheckCircle size={20} />} />
+                    <StatBox label="ACTIVE_MISSIONS" value={publicStats?.roadmaps == null ? '—' : publicStats.roadmaps.toLocaleString()} icon={<Rocket size={20} />} />
+                    <StatBox label="NEURAL_PATH_GEN" value={publicStats?.sessions == null ? '—' : publicStats.sessions.toLocaleString()} icon={<Zap size={20} />} />
+                    <StatBox label="GLOBAL_NODES" value={publicStats?.people == null ? '—' : publicStats.people.toLocaleString()} icon={<Globe size={20} />} />
+                    <StatBox label="SUCC_PROTOCOL" value={publicStats?.monthlyVisitors == null ? '—' : publicStats.monthlyVisitors.toLocaleString()} icon={<CheckCircle size={20} />} />
                 </div>
             </section>
 
@@ -813,7 +850,7 @@ function LandingPageContent() {
                             
                             {/* Mini telemetry stats on bottom of terminal */}
                             <div className="flex justify-between items-center text-[8px] text-gray-600 border-t border-white/5 pt-3 relative z-10">
-                                <span>PING: 14ms // PKT_LOSS: 0.0%</span>
+                                <span>LOAD: {loadMs == null ? '—' : `${loadMs} ms`}</span>
                                 <span>ENCRYPTION: AES_256_GCM</span>
                             </div>
                         </div>
@@ -1004,9 +1041,9 @@ function LandingPageContent() {
                             </h2>
                         </div>
                         <div className="space-y-8">
-                            <SpecItem title="Latency Management" desc="Average response time of 400ms across 20+ LLM providers using our Groq/Gemini hybrid layer." icon={<Zap size={20} />} />
-                            <SpecItem title="Data Integrity" desc="Deterministic roadmap validation ensures 0% hallucination in project dependency chains." icon={<ShieldIcon size={20} />} />
-                            <SpecItem title="Market Sync" desc="Real-time ingestion of 10k+ daily industry updates to recalibrate skill priorities." icon={<ActivityIcon size={20} />} />
+                            <SpecItem title="Latency Management" desc={t('bt.latency.management.desc')} icon={<Zap size={20} />} />
+                            <SpecItem title="Data Integrity" desc={t('bt.data.integrity.desc')} icon={<ShieldIcon size={20} />} />
+                            <SpecItem title="Market Sync" desc={t('bt.market.sync.desc')} icon={<ActivityIcon size={20} />} />
                         </div>
                     </div>
                     <div className="relative p-8 rounded-[3rem] bg-indigo-500/5 border border-indigo-500/20 shadow-3xl overflow-hidden group text-left">
@@ -1016,10 +1053,10 @@ function LandingPageContent() {
                         <div className="relative space-y-8">
                             <h4 className="text-2xl font-black italic uppercase tracking-tighter">CAPABILITY_INDEX</h4>
                             <div className="space-y-6">
-                                <CapabilityBar label="Neural Parsing" value="98%" />
-                                <CapabilityBar label="Trajectory Accuracy" value="94%" />
-                                <CapabilityBar label="Resource Linking" value="89%" />
-                                <CapabilityBar label="Emotion Sync" value="92%" />
+                                <CapabilityItem label={t('bt.capability.syllabus.parsing')} />
+                                <CapabilityItem label={t('bt.capability.roadmap.generation')} />
+                                <CapabilityItem label={t('bt.capability.task.tracking')} />
+                                <CapabilityItem label={t('bt.capability.socratic.revision')} />
                             </div>
                             <div className="pt-6">
                                 <div className="px-6 py-4 rounded-2xl bg-white/5 border border-white/10 text-[10px] font-black uppercase tracking-widest text-gray-400 italic">
@@ -1180,21 +1217,11 @@ function SpecItem({ title, desc, icon }: any) {
     )
 }
 
-function CapabilityBar({ label, value }: any) {
+function CapabilityItem({ label }: { label: string }) {
     return (
-        <div className="space-y-2">
-            <div className="flex justify-between text-[10px] font-black uppercase tracking-widest">
-                <span className="text-gray-400">{label}</span>
-                <span className="text-indigo-400">{value}</span>
-            </div>
-            <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
-                <motion.div
-                    initial={{ width: 0 }}
-                    whileInView={{ width: value }}
-                    transition={{ duration: 1.5, ease: "easeOut" }}
-                    className="h-full bg-gradient-to-r from-indigo-500 to-purple-600"
-                />
-            </div>
+        <div className="flex items-center gap-3">
+            <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
+            <span className="text-[10px] font-black uppercase tracking-widest text-gray-300">{label}</span>
         </div>
     )
 }

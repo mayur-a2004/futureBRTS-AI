@@ -9,8 +9,10 @@ import {
     Loader2
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import { useI18n } from '@/i18n';
 
 export default function GoogleServices() {
+  const { t } = useI18n();
     const [isLoading, setIsLoading] = useState(false);
     const [configs, setConfigs] = useState({
         ga_id: "",
@@ -41,7 +43,7 @@ export default function GoogleServices() {
                     ga_id: map['GOOGLE_ANALYTICS_ID'] || map['SEO_GOOGLE_ANALYTICS_ID'] || "",
                     gsc_id: map['GOOGLE_SEARCH_CONSOLE_ID'] || map['SEO_GOOGLE_SITE_VERIFICATION'] || "",
                     maps_api_key: map['GOOGLE_MAPS_API_KEY'] || "",
-                    adsense_client_id: map['GOOGLE_ADSENSE_CLIENT_ID'] || map['SEO_GOOGLE_ADSENSE_ID'] || "",
+                    adsense_client_id: map['GOOGLE_ADSENSE_CLIENT_ID'] || map['SEO_GOOGLE_ADSENSE_ID'] || map['GOOGLE_ADSENSE_ID'] || "",
                     tag_manager_id: map['GOOGLE_TAG_MANAGER_ID'] || "",
                     facebook_pixel_id: map['FACEBOOK_PIXEL_ID'] || map['SEO_META_PIXEL_ID'] || "",
                     google_ads_id: map['GOOGLE_ADS_ID'] || ""
@@ -57,12 +59,20 @@ export default function GoogleServices() {
         try {
             const token = localStorage.getItem('fbrts_token');
             const settingsToUpdate = [
+                // Standard keys (HeadManager expects these)
                 { key: 'GOOGLE_ANALYTICS_ID', value: configs.ga_id, description: 'Google Analytics 4 Measurement ID' },
                 { key: 'GOOGLE_TAG_MANAGER_ID', value: configs.tag_manager_id, description: 'Google Tag Manager ID' },
                 { key: 'GOOGLE_ADSENSE_CLIENT_ID', value: configs.adsense_client_id, description: 'Google AdSense Publisher ID' },
                 { key: 'GOOGLE_SEARCH_CONSOLE_ID', value: configs.gsc_id, description: 'Search Console Property Trace ID' },
                 { key: 'FACEBOOK_PIXEL_ID', value: configs.facebook_pixel_id, description: 'Meta/Facebook Ads Pixel ID' },
-                { key: 'GOOGLE_ADS_ID', value: configs.google_ads_id, description: 'Google Ads Conversion ID' }
+                { key: 'GOOGLE_ADS_ID', value: configs.google_ads_id, description: 'Google Ads Conversion ID' },
+
+                // Alias keys for compatibility
+                { key: 'SEO_GOOGLE_ANALYTICS_ID', value: configs.ga_id, description: 'Google Analytics GA4 ID (SEO prefix)' },
+                { key: 'SEO_GOOGLE_ADSENSE_ID', value: configs.adsense_client_id, description: 'Google AdSense Publisher ID (SEO prefix)' },
+                { key: 'SEO_META_PIXEL_ID', value: configs.facebook_pixel_id, description: 'Meta Facebook Pixel ID (SEO prefix)' },
+                { key: 'SEO_GOOGLE_SITE_VERIFICATION', value: configs.gsc_id, description: 'Google Search Console Tag (SEO prefix)' },
+                { key: 'GOOGLE_ADSENSE_ID', value: configs.adsense_client_id, description: 'Google AdSense Publisher ID (alias)' },
             ];
 
             const res = await fetch('/api/admin/settings/batch', {
@@ -91,7 +101,7 @@ export default function GoogleServices() {
         <div className="max-w-4xl space-y-8 animate-in fade-in duration-500">
             <div className="flex items-center justify-between">
                 <div>
-                    <h1 className="text-3xl font-black text-white tracking-tighter">Marketing Ecosystem Integration</h1>
+                    <h1 className="text-3xl font-black text-white tracking-tighter">{t('adm.marketing.ecosystem.integration')}</h1>
                     <p className="text-gray-400 mt-1 font-medium">Coordinate Google Cloud, Meta Pixel, AdSense & Marketing services with the Genesis Core.</p>
                 </div>
                 <div className="w-14 h-14 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-center">
@@ -106,11 +116,11 @@ export default function GoogleServices() {
                         <div className="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20">
                             <BarChart3 size={20} className="text-indigo-400" />
                         </div>
-                        <h2 className="text-lg font-black text-white">Analytics Intelligence</h2>
+                        <h2 className="text-lg font-black text-white">{t('adm.analytics.intelligence')}</h2>
                     </div>
                     <div className="space-y-4">
                         <div className="space-y-2">
-                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Measurement ID (GA4)</label>
+                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">{t('adm.measurement.id.ga4')}</label>
                             <input
                                 type="text"
                                 value={configs.ga_id}
@@ -120,7 +130,7 @@ export default function GoogleServices() {
                             />
                         </div>
                         <div className="space-y-2">
-                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Tag Manager ID (GTM)</label>
+                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">{t('adm.tag.manager.id.gtm')}</label>
                             <input
                                 type="text"
                                 value={configs.tag_manager_id}
@@ -138,11 +148,11 @@ export default function GoogleServices() {
                         <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20">
                             <Code size={20} className="text-amber-400" />
                         </div>
-                        <h2 className="text-lg font-black text-white">Monetization Unit</h2>
+                        <h2 className="text-lg font-black text-white">{t('adm.monetization.unit')}</h2>
                     </div>
                     <div className="space-y-4">
                         <div className="space-y-2">
-                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">AdSense Client ID</label>
+                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">{t('adm.adsense.client.id')}</label>
                             <input
                                 type="text"
                                 value={configs.adsense_client_id}
@@ -163,11 +173,11 @@ export default function GoogleServices() {
                         <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/20">
                             <Globe size={20} className="text-purple-400" />
                         </div>
-                        <h2 className="text-lg font-black text-white">Ads & Retargeting</h2>
+                        <h2 className="text-lg font-black text-white">{t('adm.ads.retargeting')}</h2>
                     </div>
                     <div className="space-y-4">
                         <div className="space-y-2">
-                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Meta (Facebook) Pixel ID</label>
+                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">{t('adm.meta.facebook.pixel.id')}</label>
                             <input
                                 type="text"
                                 value={configs.facebook_pixel_id}
@@ -177,7 +187,7 @@ export default function GoogleServices() {
                             />
                         </div>
                         <div className="space-y-2">
-                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Google Ads Conversion ID</label>
+                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">{t('adm.google.ads.conversion.id')}</label>
                             <input
                                 type="text"
                                 value={configs.google_ads_id}
@@ -195,11 +205,11 @@ export default function GoogleServices() {
                         <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
                             <CheckCircle2 size={20} className="text-emerald-400" />
                         </div>
-                        <h2 className="text-lg font-black text-white">Search Console Identity</h2>
+                        <h2 className="text-lg font-black text-white">{t('adm.search.console.identity')}</h2>
                     </div>
                     <div className="space-y-4">
                         <div className="space-y-2">
-                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Property Trace ID</label>
+                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">{t('adm.property.trace.id')}</label>
                             <input
                                 type="text"
                                 value={configs.gsc_id}
@@ -208,7 +218,7 @@ export default function GoogleServices() {
                             />
                         </div>
                         <div className="flex flex-col justify-center">
-                            <p className="text-xs text-gray-500 leading-relaxed font-bold">Verify your site ownership using Google Search Console.</p>
+                            <p className="text-xs text-gray-500 leading-relaxed font-bold">{t('adm.verify.your.site.ownership.using.google.search.console')}</p>
                         </div>
                     </div>
                 </div>

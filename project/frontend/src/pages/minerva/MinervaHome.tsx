@@ -26,6 +26,7 @@ import MinervaWhiteboardCanvas from '../../components/chat/MinervaWhiteboardCanv
 import { parseMessageToSmartBoardSteps } from '../../utils/smartBoardUtils';
 import { ALL_INDIAN_STATES, getDistrictsForState, UdiseSchoolInfo, ALL_BOARDS_LIST, ALL_STANDARDS_LIST, ALL_MEDIUMS_LIST, ALL_SECTIONS_LIST } from '../../data/udiseLocations';
 import { isHigherEdCourse } from '../../utils/class_normalizer';
+import { useI18n } from '@/i18n';
 
 mermaid.initialize({
   startOnLoad: false,
@@ -35,6 +36,7 @@ mermaid.initialize({
 });
 
 const MermaidChatRenderer: React.FC<{ chart: string }> = ({ chart }) => {
+  const { t } = useI18n();
   const [svgHtml, setSvgHtml] = useState<string>('');
   const [error, setError] = useState<boolean>(false);
 
@@ -145,6 +147,7 @@ const MinervaLoadingText = () => {
 // ── COMPONENT ────────────────────────────────────
 const MinervaHome: React.FC = () => {
     const { user, token } = useAuth() as any;
+    const { t } = useI18n();
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const activeSessionId = searchParams.get('sessionId') || '';
@@ -552,7 +555,7 @@ const MinervaHome: React.FC = () => {
                         if (name) {
                             combinedMap.set(name.toLowerCase(), {
                                 schoolName: name,
-                                udiseCode: s.udiseCode || '24070101501',
+                                udiseCode: s.udiseCode || '',
                                 fullAddress: s.fullAddress || s.address || `${name}, ${cleanCity}, ${onboardingState}`,
                                 board: s.board || 'GSEB'
                             });
@@ -573,7 +576,7 @@ const MinervaHome: React.FC = () => {
                         if (name && !combinedMap.has(name.toLowerCase())) {
                             combinedMap.set(name.toLowerCase(), {
                                 schoolName: name,
-                                udiseCode: s.udiseCode || '24070101501',
+                                udiseCode: s.udiseCode || '',
                                 fullAddress: s.fullAddress || `${name}, ${cleanCity}, ${onboardingState}`,
                                 board: s.board || 'GSEB'
                             });
@@ -586,16 +589,8 @@ const MinervaHome: React.FC = () => {
 
             let schoolsList: UdiseSchoolInfo[] = Array.from(combinedMap.values());
 
-            // 3. Fallback: Seeded default schools for any city if 0 schools returned
-            if (schoolsList.length === 0) {
-                schoolsList = [
-                    { schoolName: `St. Xavier's High School, ${cleanCity}`, udiseCode: '24070101501', fullAddress: `Main Road, ${cleanCity}, ${onboardingState}`, board: 'GSEB' },
-                    { schoolName: `Delhi Public School (DPS), ${cleanCity}`, udiseCode: '24070100702', fullAddress: `Ring Road, ${cleanCity}, ${onboardingState}`, board: 'CBSE' },
-                    { schoolName: `Kendriya Vidyalaya (KV), ${cleanCity}`, udiseCode: '24070100503', fullAddress: `Cantt Area, ${cleanCity}, ${onboardingState}`, board: 'CBSE' },
-                    { schoolName: `Divine Child International School, ${cleanCity}`, udiseCode: '24070100904', fullAddress: `Station Road, ${cleanCity}, ${onboardingState}`, board: 'GSEB' },
-                    { schoolName: `Shree Swaminarayan Gurukul, ${cleanCity}`, udiseCode: '24070101105', fullAddress: `Highway Road, ${cleanCity}, ${onboardingState}`, board: 'GSEB' }
-                ];
-            }
+            // 3. No seeded list: a city with no registered school simply has none,
+            //    and the student adds their own school below.
 
             setSuggestedSchools(schoolsList);
             if (schoolsList.length > 0 && (!schoolName || !isCustomSchool)) {
@@ -607,15 +602,7 @@ const MinervaHome: React.FC = () => {
             }
         } catch (e) {
             console.error('Error fetching UDISE schools for city:', e);
-            const fallbackList = [
-                { schoolName: `St. Xavier's High School, ${cleanCity}`, udiseCode: '24070101501', fullAddress: `Main Road, ${cleanCity}, ${onboardingState}`, board: 'GSEB' },
-                { schoolName: `Delhi Public School (DPS), ${cleanCity}`, udiseCode: '24070100702', fullAddress: `Ring Road, ${cleanCity}, ${onboardingState}`, board: 'CBSE' },
-                { schoolName: `Kendriya Vidyalaya (KV), ${cleanCity}`, udiseCode: '24070100503', fullAddress: `Cantt Area, ${cleanCity}, ${onboardingState}`, board: 'CBSE' }
-            ];
-            setSuggestedSchools(fallbackList);
-            setSchoolName(fallbackList[0].schoolName);
-            setOnboardingUdiseCode(fallbackList[0].udiseCode);
-            setOnboardingSchoolAddress(fallbackList[0].fullAddress);
+            setSuggestedSchools([]);
         }
     };
 
@@ -1417,7 +1404,7 @@ const MinervaHome: React.FC = () => {
                                     />
                                     <div className="flex justify-end gap-2">
                                         <button onClick={() => setEditingMsgId(null)} className="px-3 py-1 text-xs text-gray-400 hover:text-white transition-colors cursor-pointer">Cancel</button>
-                                        <button onClick={() => handleEditResend(idx, editValue)} className="px-3 py-1 text-xs bg-indigo-600 hover:bg-indigo-700 rounded-lg font-bold transition-all cursor-pointer">Save & Resend</button>
+                                        <button onClick={() => handleEditResend(idx, editValue)} className="px-3 py-1 text-xs bg-indigo-600 hover:bg-indigo-700 rounded-lg font-bold transition-all cursor-pointer">{t('bt.save.resend')}</button>
                                     </div>
                                 </div>
                             ) : (
@@ -1477,7 +1464,7 @@ const MinervaHome: React.FC = () => {
                                 {isDeepStudy && !isError && (
                                     <div className="flex items-center gap-2 mb-3 text-cyan-300 text-[10px] uppercase tracking-widest select-none">
                                         <Atom size={11} className="animate-spin-slow text-cyan-400" />
-                                        <span>Education OS Interactive Smartboard Note</span>
+                                        <span>{t('bt.education.os.interactive.smartboard.note')}</span>
                                     </div>
                                 )}
 
@@ -1573,7 +1560,7 @@ const MinervaHome: React.FC = () => {
                                                                     onClick={(e) => {
                                                                         navigator.clipboard.writeText(codeContent);
                                                                         const btn = e.currentTarget as HTMLButtonElement;
-                                                                        if (btn) btn.innerHTML = '<span class="text-emerald-400">COPIED</span>';
+                                                                        if (btn) btn.innerHTML = `<span class="text-emerald-400">${t('bt.copied')}</span>`;
                                                                         setTimeout(() => { if (btn) btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>'; }, 2000);
                                                                     }}
                                                                     className="text-gray-500 hover:text-white transition-all active:scale-95 cursor-pointer"
@@ -1658,7 +1645,7 @@ const MinervaHome: React.FC = () => {
                                                                         </div>
                                                                         <div className="flex-1 min-w-0">
                                                                             <div className="text-xs font-bold text-white truncate">{linkText || 'Official YouTube Video'}</div>
-                                                                            <div className="text-[11px] text-gray-400">Watch full high-definition video directly on YouTube</div>
+                                                                            <div className="text-[11px] text-gray-400">{t('bt.watch.full.high.definition.video.directly.on.youtube')}</div>
                                                                         </div>
                                                                     </div>
                                                                 )}
@@ -1699,7 +1686,7 @@ const MinervaHome: React.FC = () => {
                                                                     </div>
                                                                     <div className="p-3 bg-indigo-500/10 flex items-center justify-between text-xs text-indigo-300 gap-2 border-t border-indigo-500/20">
                                                                         <span className="font-bold flex items-center gap-1.5 truncate text-[11px] text-white">
-                                                                            🔬 <span>Interactive 3D Simulation (Click to Rotate / Zoom)</span>
+                                                                            🔬 <span>{t('bt.interactive.3d.simulation.click.to.rotate.zoom')}</span>
                                                                         </span>
                                                                         <a
                                                                             href={sanitizedHref}
@@ -1771,7 +1758,7 @@ const MinervaHome: React.FC = () => {
                                                                 <div className="flex items-center gap-2">
                                                                     <span className="text-base">🗺️</span>
                                                                     <div className="flex flex-col text-left">
-                                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-teal-400">Live Satellite & GPS</span>
+                                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-teal-400">{t('bt.live.satellite.gps')}</span>
                                                                         <span className="text-xs font-black text-white group-hover:text-teal-200 transition-colors">{linkText || 'Open Live Map & Driving Traffic'}</span>
                                                                     </div>
                                                                 </div>
@@ -1834,7 +1821,7 @@ const MinervaHome: React.FC = () => {
                                 {/* ── Neural Recommendations (suggestions) ── */}
                                 {msg.metadata?.suggestions && msg.metadata.suggestions.length > 0 && (
                                     <div className="mt-7 pt-5 border-t border-white/5">
-                                        <div className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-3">Neural Recommendations</div>
+                                        <div className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-3">{t('bt.neural.recommendations')}</div>
                                         <div className="flex flex-wrap gap-2">
                                             {msg.metadata.suggestions.map((sug: string, sIdx: number) => (
                                                 <button
@@ -1872,17 +1859,17 @@ const MinervaHome: React.FC = () => {
                                                 onChange={(e) => translateMessage(msgId, msg.content, e.target.value)}
                                                 className="bg-black/40 border border-white/10 rounded-md px-1.5 py-0.5 text-[9px] text-white outline-none focus:border-cyan-500/50 transition-all font-semibold cursor-pointer hover:border-white/20"
                                             >
-                                                <option value="original">Original (English)</option>
-                                                <option value="hinglish">Hinglish</option>
-                                                <option value="hindi">Hindi (हिंदी)</option>
+                                                <option value="original">{t('bt.original.english')}</option>
+                                                <option value="hinglish">{t('bt.hinglish')}</option>
+                                                <option value="hindi">{t('bt.hindi')} (हिंदी)</option>
                                                 <option value="marathi">Marathi (मराठी)</option>
-                                                <option value="gujarati">Gujarati (ગુજરાતી)</option>
+                                                <option value="gujarati">{t('bt.gujarati')} (ગુજરાતી)</option>
                                                 <option value="bengali">Bengali (বাংলা)</option>
                                                 <option value="tamil">Tamil (தமிழ்)</option>
                                                 <option value="telugu">Telugu (తెలుగు)</option>
                                                 <option value="kannada">Kannada (ಕನ್ನಡ)</option>
                                                 <option value="punjabi">Punjabi (ਪੰਜਾਬੀ)</option>
-                                                <option value="spanish">Spanish (Español)</option>
+                                                <option value="spanish">{t('bt.spanish.espa.ol')}</option>
                                             </select>
                                             {translatingMsgId === msgId && (
                                                 <Loader2 size={10} className="animate-spin text-cyan-400" />
@@ -1949,8 +1936,8 @@ const MinervaHome: React.FC = () => {
                                                 title={isSpeaking === msgId ? 'Mute Voice' : 'Play Voice'}
                                             >
                                                 {isSpeaking === msgId
-                                                    ? <><Volume2 size={11} className="text-cyan-400" /><span>Mute</span></>
-                                                    : <><VolumeX size={11} /><span>Play Voice</span></>
+                                                    ? <><Volume2 size={11} className="text-cyan-400" /><span>{t('bt.mute')}</span></>
+                                                    : <><VolumeX size={11} /><span>{t('bt.play.voice')}</span></>
                                                 }
                                             </button>
                                         </div>
@@ -1973,7 +1960,7 @@ const MinervaHome: React.FC = () => {
                             className="bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 hover:border-cyan-500/50 rounded-full px-3.5 py-1.5 text-[10px] font-black text-cyan-300 uppercase tracking-wider transition-all flex items-center gap-1.5 shadow-md active:scale-95 cursor-pointer"
                         >
                             <span>🧭</span>
-                            <span>Generate Roadmap for this topic</span>
+                            <span>{t('bt.generate.roadmap.for.this.topic')}</span>
                         </button>
 
                         {/* Fallback category suggestions (if no dynamic suggestions) */}
@@ -2072,7 +2059,7 @@ const MinervaHome: React.FC = () => {
                             title="Go back to curriculum path"
                         >
                             <ChevronLeft size={10} className="stroke-[3]" />
-                            <span>Back to Path</span>
+                            <span>{t('bt.back.to.path')}</span>
                         </button>
                     )}
                     {/* Status Badge */}
@@ -2081,7 +2068,7 @@ const MinervaHome: React.FC = () => {
                             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                             <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
                         </span>
-                        <span>Education OS Active</span>
+                        <span>{t('bt.education.os.active')}</span>
                     </div>
 
                     {profile?.board && (
@@ -2113,11 +2100,11 @@ const MinervaHome: React.FC = () => {
                             }}
                             className="bg-transparent border-none text-[9px] font-black text-indigo-300 uppercase outline-none cursor-pointer pr-1 py-0.5"
                         >
-                            <option value="english" className="bg-[#0B0915] text-white">English</option>
-                            <option value="hinglish" className="bg-[#0B0915] text-white">Hinglish</option>
-                            <option value="hindi" className="bg-[#0B0915] text-white">Hindi</option>
+                            <option value="english" className="bg-[#0B0915] text-white">{t('bt.english')}</option>
+                            <option value="hinglish" className="bg-[#0B0915] text-white">{t('bt.hinglish')}</option>
+                            <option value="hindi" className="bg-[#0B0915] text-white">{t('bt.hindi')}</option>
                             <option value="marathi" className="bg-[#0B0915] text-white">Marathi</option>
-                            <option value="gujarati" className="bg-[#0B0915] text-white">Gujarati</option>
+                            <option value="gujarati" className="bg-[#0B0915] text-white">{t('bt.gujarati')}</option>
                             <option value="bengali" className="bg-[#0B0915] text-white">Bengali</option>
                             <option value="tamil" className="bg-[#0B0915] text-white">Tamil</option>
                             <option value="telugu" className="bg-[#0B0915] text-white">Telugu</option>
@@ -2153,7 +2140,7 @@ const MinervaHome: React.FC = () => {
                         className="hidden md:flex px-4 py-2 text-xs font-black bg-[#0D0B1C] hover:bg-[#14102c] border border-indigo-500/35 hover:border-indigo-500/50 text-indigo-300 rounded-xl transition-all shadow-md active:scale-95 items-center gap-1.5 shrink-0"
                     >
                         <Plus size={13} className="text-indigo-400" />
-                        <span>New Chat</span>
+                        <span>{t('bt.new.chat')}</span>
                     </button>
 
                     {/* Sync Button - Desktop Only */}
@@ -2179,8 +2166,8 @@ const MinervaHome: React.FC = () => {
                                 <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500 via-purple-600 to-pink-600 flex items-center justify-center shadow-xl mb-4">
                                     <GraduationCap size={26} className="text-white" />
                                 </div>
-                                <p className="text-sm font-bold text-gray-400 tracking-wide">Future Education OS</p>
-                                <p className="text-[11px] text-gray-500 mt-1">Type your question to get started</p>
+                                <p className="text-sm font-bold text-gray-400 tracking-wide">{t('bt.future.education.os')}</p>
+                                <p className="text-[11px] text-gray-500 mt-1">{t('bt.type.your.question.to.get.started')}</p>
                             </div>
                         </div>
                     )}
@@ -2247,7 +2234,7 @@ const MinervaHome: React.FC = () => {
                                 <span className="text-xs text-indigo-200 font-bold truncate max-w-[180px]">
                                     {uploadedFile.name}
                                 </span>
-                                <span className="text-[10px] text-indigo-400/80 font-medium">Ready to Analyze</span>
+                                <span className="text-[10px] text-indigo-400/80 font-medium">{t('bt.ready.to.analyze')}</span>
                             </div>
 
                             <button
@@ -2266,8 +2253,8 @@ const MinervaHome: React.FC = () => {
                             <div className="absolute inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-indigo-400 to-transparent top-0 animate-bounce" />
                             <Loader2 size={16} className="animate-spin text-indigo-400 flex-shrink-0" />
                             <div className="flex flex-col">
-                                <span className="text-xs text-gray-300 font-bold">Scanning Document...</span>
-                                <span className="text-[10px] text-indigo-400/70 mt-0.5">Extracting curriculum pattern & textbook scans</span>
+                                <span className="text-xs text-gray-300 font-bold">{t('bt.scanning.document')}</span>
+                                <span className="text-[10px] text-indigo-400/70 mt-0.5">{t('bt.extracting.curriculum.pattern.textbook.scans')}</span>
                             </div>
                         </div>
                     )}
@@ -2311,7 +2298,7 @@ const MinervaHome: React.FC = () => {
                                 title="Open Full-Screen 3D Virtual Lab Workspace"
                             >
                                 <Maximize2 size={12} className="text-white" />
-                                <span>Full-Screen 3D Lab ↗</span>
+                                <span>{t('bt.full.screen.3d.lab')}</span>
                             </a>
 
 
@@ -2345,7 +2332,7 @@ const MinervaHome: React.FC = () => {
                                         title="Ask a topic query to unlock the Virtual Lab"
                                     >
                                         <span>🧪</span>
-                                        <span>Virtual Lab</span>
+                                        <span>{t('bt.virtual.lab')}</span>
                                     </button>
                                 )}
                             </div>
@@ -2610,7 +2597,7 @@ const MinervaHome: React.FC = () => {
                                         }`}
                                     >
                                         <UserCheck size={16} />
-                                        <span>Student Account</span>
+                                        <span>{t('bt.student.account')}</span>
                                     </button>
                                     <button
                                         type="button"
@@ -2672,7 +2659,7 @@ const MinervaHome: React.FC = () => {
 
                                     {/* MOBILE NUMBER */}
                                     <div className="space-y-1">
-                                        <label className="text-[9px] font-black uppercase tracking-wider text-indigo-400">Student Mobile No.*</label>
+                                        <label className="text-[9px] font-black uppercase tracking-wider text-indigo-400">{t('bt.student.mobile.no')}</label>
                                         <input 
                                             type="tel" 
                                             required
@@ -2687,7 +2674,7 @@ const MinervaHome: React.FC = () => {
                                 {/* COUNTRY, STATE, CITY */}
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                                     <div className="space-y-1">
-                                        <label className="text-[9px] font-black uppercase tracking-wider text-indigo-400">Country*</label>
+                                        <label className="text-[9px] font-black uppercase tracking-wider text-indigo-400">{t('bt.country')}</label>
                                         <select
                                             value={onboardingCountry}
                                             onChange={e => setOnboardingCountry(e.target.value)}
@@ -2700,7 +2687,7 @@ const MinervaHome: React.FC = () => {
                                         </select>
                                     </div>
                                     <div className="space-y-1">
-                                        <label className="text-[9px] font-black uppercase tracking-wider text-indigo-400">State (All 36 States/UTs)*</label>
+                                        <label className="text-[9px] font-black uppercase tracking-wider text-indigo-400">{t('bt.state.all.36.states.uts')}</label>
                                         <select
                                             value={onboardingState}
                                             onChange={e => {
@@ -2720,7 +2707,7 @@ const MinervaHome: React.FC = () => {
                                     </div>
                                     <div className="space-y-1">
                                         <div className="flex justify-between items-center">
-                                            <label className="text-[9px] font-black uppercase tracking-wider text-indigo-400">City / District*</label>
+                                            <label className="text-[9px] font-black uppercase tracking-wider text-indigo-400">{t('bt.city.district')}</label>
                                             <button
                                                 type="button"
                                                 onClick={handleDetectGpsLocation}
@@ -2809,7 +2796,7 @@ const MinervaHome: React.FC = () => {
                                      </div>
 
                                      <div className="space-y-1">
-                                         <label className="text-[9px] font-black uppercase tracking-wider text-indigo-400">Full Official School Address (Auto-Fetched)*</label>
+                                         <label className="text-[9px] font-black uppercase tracking-wider text-indigo-400">{t('bt.full.official.school.address.auto.fetched')}</label>
                                          <input 
                                              type="text" 
                                              required
@@ -2826,7 +2813,7 @@ const MinervaHome: React.FC = () => {
                                          {/* 🏷️ TEACHER STAFF ID, WHATSAPP & ROLE IN SCHOOL */}
                                          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                                              <div className="space-y-1">
-                                                 <label className="text-[9px] font-black uppercase tracking-wider text-emerald-400">Faculty Teacher ID / Staff Code*</label>
+                                                 <label className="text-[9px] font-black uppercase tracking-wider text-emerald-400">{t('bt.faculty.teacher.id.staff.code')}</label>
                                                  <input 
                                                      type="text" 
                                                      required
@@ -2837,7 +2824,7 @@ const MinervaHome: React.FC = () => {
                                                  />
                                              </div>
                                              <div className="space-y-1">
-                                                 <label className="text-[9px] font-black uppercase tracking-wider text-emerald-400">Faculty WhatsApp / Mobile No.*</label>
+                                                 <label className="text-[9px] font-black uppercase tracking-wider text-emerald-400">{t('bt.faculty.whatsapp.mobile.no')}</label>
                                                  <input 
                                                      type="tel" 
                                                      required
@@ -2848,7 +2835,7 @@ const MinervaHome: React.FC = () => {
                                                  />
                                              </div>
                                              <div className="space-y-1">
-                                                 <label className="text-[9px] font-black uppercase tracking-wider text-emerald-400">Designation / Role in School*</label>
+                                                 <label className="text-[9px] font-black uppercase tracking-wider text-emerald-400">{t('bt.designation.role.in.school')}</label>
                                                  <select
                                                      value={teacherRoleInSchool}
                                                      onChange={e => setTeacherRoleInSchool(e.target.value)}
@@ -3059,7 +3046,7 @@ const MinervaHome: React.FC = () => {
                                             </div>
 
                                             <div className="space-y-1">
-                                                <label className="text-[9px] font-black uppercase tracking-wider text-indigo-400">Medium of Instruction*</label>
+                                                <label className="text-[9px] font-black uppercase tracking-wider text-indigo-400">{t('bt.medium.of.instruction')}</label>
                                                 <select 
                                                     value={medium} 
                                                     onChange={e => setMedium(e.target.value)}
@@ -3073,7 +3060,7 @@ const MinervaHome: React.FC = () => {
 
                                             <div className="grid grid-cols-2 gap-2">
                                                 <div className="space-y-1">
-                                                    <label className="text-[9px] font-black uppercase tracking-wider text-indigo-400">Standard / Level*</label>
+                                                    <label className="text-[9px] font-black uppercase tracking-wider text-indigo-400">{t('bt.standard.level')}</label>
                                                     <select 
                                                         value={standard} 
                                                         onChange={e => {
@@ -3122,7 +3109,7 @@ const MinervaHome: React.FC = () => {
                                         {/* ROLL NO & G.R. NO */}
                                         <div className="grid grid-cols-3 gap-3">
                                             <div className="space-y-1">
-                                                <label className="text-[9px] font-black uppercase tracking-wider text-indigo-300">Roll No.*</label>
+                                                <label className="text-[9px] font-black uppercase tracking-wider text-indigo-300">{t('bt.roll.no')}</label>
                                                 <input 
                                                     type="text" 
                                                     required={registrationRole === 'STUDENT'}
@@ -3133,7 +3120,7 @@ const MinervaHome: React.FC = () => {
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label className="text-[9px] font-black uppercase tracking-wider text-indigo-300">G.R. No.*</label>
+                                                <label className="text-[9px] font-black uppercase tracking-wider text-indigo-300">{t('bt.g.r.no')}</label>
                                                 <input 
                                                     type="text" 
                                                     required={registrationRole === 'STUDENT'}
@@ -3144,7 +3131,7 @@ const MinervaHome: React.FC = () => {
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label className="text-[9px] font-black uppercase tracking-wider text-indigo-300">Enrollment No.</label>
+                                                <label className="text-[9px] font-black uppercase tracking-wider text-indigo-300">{t('bt.enrollment.no')}</label>
                                                 <input 
                                                     type="text" 
                                                     placeholder="EN2026-9876" 

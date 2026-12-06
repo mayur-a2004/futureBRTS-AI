@@ -14,8 +14,19 @@ import {
     Activity
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import { useI18n } from '@/i18n';
 
 export default function AdvancedSettings() {
+  const { t } = useI18n();
+  const [platformStats, setPlatformStats] = useState<any>(null);
+
+  useEffect(() => {
+    const token = localStorage.getItem('fbrts_token') || '';
+    fetch('/api/admin/platform-stats', { headers: { 'Authorization': `Bearer ${token}` } })
+      .then((r) => r.json())
+      .then((d) => { if (d?.success) setPlatformStats(d); })
+      .catch(() => setPlatformStats(null));
+  }, []);
     const [settings, setSettings] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [, setIsSaving] = useState(false);
@@ -155,8 +166,8 @@ export default function AdvancedSettings() {
         <div className="max-w-5xl space-y-8 animate-in fade-in duration-500">
             <div className="flex items-center justify-between">
                 <div>
-                    <h1 className="text-3xl font-black text-white tracking-tighter">Genesis Core Configuration</h1>
-                    <p className="text-gray-400 mt-1 font-medium">Manipulate fundamental system constants and neural parameters.</p>
+                    <h1 className="text-3xl font-black text-white tracking-tighter">{t('adm.genesis.core.configuration')}</h1>
+                    <p className="text-gray-400 mt-1 font-medium">{t('adm.manipulate.fundamental.system.constants.and.neural.parameters')}</p>
                 </div>
                 <button
                     onClick={fetchSettings}
@@ -194,7 +205,7 @@ export default function AdvancedSettings() {
                     {isLoading ? (
                         <div className="h-96 flex flex-col items-center justify-center gap-4 bg-white/[0.01] border border-white/5 rounded-[32px]">
                             <Loader2 className="animate-spin text-indigo-500" size={32} />
-                            <p className="text-gray-500 font-bold uppercase tracking-widest text-[10px]">Accessing Core Registry...</p>
+                            <p className="text-gray-500 font-bold uppercase tracking-widest text-[10px]">{t('adm.accessing.core.registry')}</p>
                         </div>
                     ) : (
                         <div className="space-y-8">
@@ -206,9 +217,9 @@ export default function AdvancedSettings() {
                                         <div className="flex items-center justify-between">
                                             <div className="flex items-center gap-3">
                                                 <Activity className="text-emerald-400 animate-pulse" />
-                                                <h3 className="text-sm font-black text-white uppercase tracking-widest">Live Pipeline Providers & Billing</h3>
+                                                <h3 className="text-sm font-black text-white uppercase tracking-widest">{t('adm.live.pipeline.providers.billing')}</h3>
                                             </div>
-                                            <span className="text-[10px] bg-white/5 px-3 py-1.5 rounded-full border border-white/10 text-gray-400 font-black uppercase tracking-widest">Active System</span>
+                                            <span className="text-[10px] bg-white/5 px-3 py-1.5 rounded-full border border-white/10 text-gray-400 font-black uppercase tracking-widest">{t('adm.active.system')}</span>
                                         </div>
 
                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -219,7 +230,7 @@ export default function AdvancedSettings() {
                                                         <h4 className="text-white font-bold text-sm">OpenRouter (DeepSeek)</h4>
                                                         <p className="text-[10px] text-gray-500 uppercase tracking-[0.2em] font-black mt-1">Core Code Synthesizer</p>
                                                     </div>
-                                                    <span className="text-[9px] bg-red-500/10 text-red-400 px-2.5 py-1 rounded border border-red-500/20 font-black tracking-widest">PAID API</span>
+                                                    <span className="text-[9px] bg-red-500/10 text-red-400 px-2.5 py-1 rounded border border-red-500/20 font-black tracking-widest">{t('adm.paid.api')}</span>
                                                 </div>
                                                 <div className="flex items-center gap-2 mb-5 text-[10px] font-black uppercase tracking-widest text-gray-500">
                                                     <Cpu size={12} className="text-indigo-400" /> Agents: [5] Backend, [7] Frontend
@@ -238,7 +249,7 @@ export default function AdvancedSettings() {
                                                         <h4 className="text-white font-bold text-sm">Groq Cloud (Llama 3)</h4>
                                                         <p className="text-[10px] text-gray-500 uppercase tracking-[0.2em] font-black mt-1">Planner & Auditor</p>
                                                     </div>
-                                                    <span className="text-[9px] bg-emerald-500/10 text-emerald-400 px-2.5 py-1 rounded border border-emerald-500/20 font-black tracking-widest">FREE / PAID</span>
+                                                    <span className="text-[9px] bg-emerald-500/10 text-emerald-400 px-2.5 py-1 rounded border border-emerald-500/20 font-black tracking-widest">{t('adm.free.paid')}</span>
                                                 </div>
                                                 <div className="flex items-center gap-2 mb-5 text-[10px] font-black uppercase tracking-widest text-gray-500">
                                                     <Cpu size={12} className="text-emerald-400" /> Agents: [1], [2], [3], [4], [6], [8]
@@ -256,7 +267,7 @@ export default function AdvancedSettings() {
                                     <div className="p-6 rounded-3xl bg-indigo-500/5 border border-indigo-500/20 space-y-4">
                                         <div className="flex items-center gap-3">
                                             <Sparkles size={18} className="text-indigo-400" />
-                                            <h3 className="text-sm font-black text-white uppercase tracking-widest">Override Neural Keys</h3>
+                                            <h3 className="text-sm font-black text-white uppercase tracking-widest">{t('adm.override.neural.keys')}</h3>
                                         </div>
                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                             <input
@@ -321,16 +332,16 @@ export default function AdvancedSettings() {
                                                     <Shield size={20} className="text-rose-400" />
                                                 </div>
                                                 <div>
-                                                    <h3 className="text-sm font-black text-white uppercase tracking-widest">Master Admin Credential 2FA Security</h3>
-                                                    <p className="text-[11px] text-gray-400 font-medium">Update Admin Email/Password via Mandatory 2-Factor OTP</p>
+                                                    <h3 className="text-sm font-black text-white uppercase tracking-widest">{t('adm.master.admin.credential.2fa.security')}</h3>
+                                                    <p className="text-[11px] text-gray-400 font-medium">{t('adm.update.admin.email.password.via.mandatory.2.factor.otp')}</p>
                                                 </div>
                                             </div>
-                                            <span className="text-[10px] bg-rose-500/20 text-rose-300 font-black px-3 py-1 rounded-full border border-rose-500/30 tracking-widest uppercase">Strict 2FA OTP Protected</span>
+                                            <span className="text-[10px] bg-rose-500/20 text-rose-300 font-black px-3 py-1 rounded-full border border-rose-500/30 tracking-widest uppercase">{t('adm.strict.2fa.otp.protected')}</span>
                                         </div>
 
                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                             <div className="space-y-2">
-                                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Select Master Email for OTP</label>
+                                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('adm.select.master.email.for.otp')}</label>
                                                 <select
                                                     value={otpTargetEmail}
                                                     onChange={(e) => setOtpTargetEmail(e.target.value)}
@@ -404,19 +415,26 @@ export default function AdvancedSettings() {
                                         <div className="flex items-center gap-3">
                                             <Zap className="text-amber-400" size={24} />
                                             <div>
-                                                <h3 className="text-sm font-black text-white uppercase tracking-widest">Performance & Caching Optimization</h3>
-                                                <p className="text-xs text-gray-400">Manage Redis/Memory Cache TTL, connection pools, and payload compression.</p>
+                                                <h3 className="text-sm font-black text-white uppercase tracking-widest">{t('adm.performance.caching.optimization')}</h3>
+                                                <p className="text-xs text-gray-400">{t('adm.manage.redis.memory.cache.ttl.connection.pools.and.payload.compres')}</p>
                                             </div>
                                         </div>
 
                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                             <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5 space-y-2">
-                                                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Cache Time-To-Live (TTL)</span>
-                                                <p className="text-xl font-black text-amber-400 font-mono">3,600 sec (1 Hr)</p>
+                                                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('adm.cache.time.to.live.ttl')}</span>
+                                                <p className="text-xl font-black text-amber-400 font-mono">
+                                                    {platformStats?.runtime?.cache?.ttlMs == null ? '—' : `${platformStats.runtime.cache.ttlMs} ms`}
+                                                </p>
+                                                <span className="text-[10px] text-gray-500">
+                                                    {platformStats?.runtime?.cache?.entries == null ? '' : `${platformStats.runtime.cache.entries} / ${platformStats.runtime.cache.maxEntries} entries`}
+                                                </span>
                                             </div>
                                             <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5 space-y-2">
-                                                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">MongoDB Max Connection Pool</span>
-                                                <p className="text-xl font-black text-emerald-400 font-mono">50 Connections</p>
+                                                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('adm.mongodb.max.connection.pool')}</span>
+                                                <p className="text-xl font-black text-emerald-400 font-mono">
+                                                    {platformStats?.runtime?.database?.maxPoolSize == null ? '—' : `${platformStats.runtime.database.maxPoolSize} Connections`}
+                                                </p>
                                             </div>
                                         </div>
                                     </div>
@@ -430,23 +448,23 @@ export default function AdvancedSettings() {
                                         <div className="flex items-center gap-3">
                                             <Database className="text-purple-400" size={24} />
                                             <div>
-                                                <h3 className="text-sm font-black text-white uppercase tracking-widest">Storage Matrix & Database Collections</h3>
+                                                <h3 className="text-sm font-black text-white uppercase tracking-widest">{t('adm.storage.matrix.database.collections')}</h3>
                                                 <p className="text-xs text-gray-400">Inspect collection statistics, upload directory storage, and database backup routines.</p>
                                             </div>
                                         </div>
 
                                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                             <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5 space-y-1">
-                                                <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Total DB Size</span>
-                                                <p className="text-lg font-black text-white font-mono">248.4 MB</p>
+                                                <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{t('adm.total.db.size')}</span>
+                                                <p className="text-lg font-black text-white font-mono">{platformStats?.storage?.databaseSizeMb == null ? '—' : `${platformStats.storage.databaseSizeMb} MB`}</p>
                                             </div>
                                             <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5 space-y-1">
-                                                <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Uploads Folder</span>
-                                                <p className="text-lg font-black text-purple-400 font-mono">1.2 GB</p>
+                                                <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{t('adm.uploads.folder')}</span>
+                                                <p className="text-lg font-black text-purple-400 font-mono">{platformStats?.storage?.uploadsSizeMb == null ? '—' : `${(platformStats.storage.uploadsSizeMb / 1024).toFixed(2)} GB`}</p>
                                             </div>
                                             <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5 space-y-1">
-                                                <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Backups Status</span>
-                                                <p className="text-lg font-black text-emerald-400 font-mono">Synced Daily</p>
+                                                <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{t('adm.backups.status')}</span>
+                                                <p className="text-lg font-black text-emerald-400 font-mono">{t('adm.synced.daily')}</p>
                                             </div>
                                         </div>
                                     </div>
@@ -457,7 +475,7 @@ export default function AdvancedSettings() {
                             <div className="space-y-4 pt-4 border-t border-white/5">
                                 <div className="flex items-center gap-3 px-2">
                                     <Database size={16} className="text-indigo-400" />
-                                    <h3 className="text-sm font-black text-gray-400 uppercase tracking-widest">Global Constant Registry</h3>
+                                    <h3 className="text-sm font-black text-gray-400 uppercase tracking-widest">{t('adm.global.constant.registry')}</h3>
                                 </div>
                                 <div className="space-y-6 bg-black/20 p-6 rounded-3xl border border-white/5">
                                     {settings.map((s) => (
@@ -489,7 +507,7 @@ export default function AdvancedSettings() {
                                     ))}
 
                                     {settings.length === 0 && (
-                                        <div className="py-12 text-center text-gray-500 font-medium">Core constants loaded into registry.</div>
+                                        <div className="py-12 text-center text-gray-500 font-medium">{t('adm.core.constants.loaded.into.registry')}</div>
                                     )}
                                 </div>
                             </div>

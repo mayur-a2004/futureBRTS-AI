@@ -21,8 +21,8 @@ export default function SchoolLeaderboardPage() {
     const [leaderboard, setLeaderboard] = useState<SchoolEntry[]>([]);
     const [loading, setLoading] = useState(true);
     const [period, setPeriod] = useState<'all' | 'weekly' | 'monthly'>('all');
-    const [cityFilter, setCityFilter] = useState('Gandhinagar');
-    const [cities, setCities] = useState<string[]>(['Gandhinagar']);
+    const [cityFilter, setCityFilter] = useState('all');
+    const [cities, setCities] = useState<string[]>([]);
     const [searchInput, setSearchInput] = useState('');
 
     const fetchCities = async () => {
@@ -30,11 +30,7 @@ export default function SchoolLeaderboardPage() {
             const res = await fetch('/api/minerva/school/cities');
             const data = await res.json();
             if (data.success) {
-                const uniqueCities = (data.cities || []).filter(Boolean);
-                if (!uniqueCities.some((c: string) => c.toLowerCase() === 'gandhinagar')) {
-                    uniqueCities.push('Gandhinagar');
-                }
-                setCities(uniqueCities);
+                setCities((data.cities || []).filter(Boolean));
             }
         } catch (e) {
             console.error('Cities list fetch failed', e);

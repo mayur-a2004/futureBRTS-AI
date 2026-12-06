@@ -6,7 +6,8 @@ import path from 'path';
 
 dotenv.config();
 
-const MONGO_URI = process.env.MONGO_URI || "mongodb+srv://doadmin:q37r1940I8SgA5P2@db-mongodb-blr1-83863-1279099c.mongo.ondigitalocean.com/future_builder_db?authSource=admin&replicaSet=db-mongodb-blr1-83863&tls=true";
+// The address of the database comes from the .env of the owner; it never sits in the code.
+const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017';
 
 const seedAcademicData = async () => {
     try {

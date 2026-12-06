@@ -1,6 +1,15 @@
 import mongoose from 'mongoose';
 
-const MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://kanjiyaparas2002_db_user:B7s6IUNngw5AVfAS@cluster0.1hl7shv.mongodb.net/futurebilder_tool?retryWrites=true&w=majority';
+// The address of the database comes from the .env of the owner; it never sits in the code.
+// This script DELETES records, so it only ever runs against a test database (the name must end
+// with "_test"). Run it with:  TEST_API_DB_NAME=futurebilder_tool_test node ...
+const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017';
+const DB_NAME = process.env.TEST_API_DB_NAME || 'futurebilder_tool_test';
+if (!/_test/.test(DB_NAME)) {
+  console.error('❌ This script deletes records. It only runs against a database whose name ends with "_test".');
+  console.error(`   The name now is "${DB_NAME}". Set TEST_API_DB_NAME to a test database and run it again.`);
+  process.exit(1);
+}
 
 async function clearTeacherData() {
     try {

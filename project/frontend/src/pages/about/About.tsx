@@ -1,8 +1,10 @@
 import { ShieldCheck, Zap, Cpu, ChevronRight, Fingerprint, Box, Activity } from "lucide-react"
 import { motion, useScroll, useTransform } from "framer-motion"
 import { Button } from "../../components/ui/Button"
+import { useI18n } from '@/i18n';
 
 export default function About() {
+    const { t } = useI18n();
     const { scrollYProgress } = useScroll();
     const rotateValue = useTransform(scrollYProgress, [0, 1], [0, 360]);
 
@@ -123,8 +125,8 @@ export default function About() {
                                     <Box size={72} className="text-indigo-400 drop-shadow-[0_0_15px_rgba(99,102,241,0.3)]" />
                                 </motion.div>
                                 <div className="space-y-2 relative z-10">
-                                    <h3 className="text-2xl font-black italic tracking-tighter uppercase text-white">98% TRUST_RATING</h3>
-                                    <p className="text-[9px] text-cyan-400 font-black tracking-[0.4em] uppercase">Based on 50,000+ Deployments</p>
+                                    <h3 className="text-2xl font-black italic tracking-tighter uppercase text-white">{t('bt.trust.rating')}</h3>
+                                    <p className="text-[9px] text-cyan-400 font-black tracking-[0.4em] uppercase">{t('bt.trust.rating.note')}</p>
                                 </div>
                                 <Button className="w-full bg-indigo-600 text-white font-black uppercase tracking-widest text-[10px] py-6 rounded-2xl hover:bg-white hover:text-black transition-all hover:scale-105 shadow-[0_0_30px_rgba(79,70,229,0.3)] border-none relative overflow-hidden group/btn">
                                     <motion.span 

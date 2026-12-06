@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import GuestChat from '../public/GuestChat';
+import { useI18n } from '@/i18n';
 
 export const EmbedOSPage: React.FC = () => {
+  const { t } = useI18n();
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token');
   const [isValid, setIsValid] = useState<boolean | null>(null);
@@ -97,7 +99,7 @@ export const EmbedOSPage: React.FC = () => {
               background: '#22c55e',
               boxShadow: '0 0 8px #22c55e'
             }} />
-            <strong style={{ color: '#f8fafc' }}>Future Education OS AI</strong>
+            <strong style={{ color: '#f8fafc' }}>{t('bt.future.education.os')} AI</strong>
             <span style={{ color: '#64748b' }}>|</span>
             <span style={{ color: '#a7f3d0' }}>{tenantMeta.name || 'Student Session'}</span>
           </div>

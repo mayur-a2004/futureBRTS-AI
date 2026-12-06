@@ -8,6 +8,7 @@ import {
     Swords, ArrowLeft, Loader2, Copy, Check, Shield, Zap, Clock, Shuffle,
     Bot, Crown, Flame, Star, ChevronRight, Play, BookOpen, HelpCircle, X
 } from 'lucide-react';
+import { useI18n } from '@/i18n';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface ArenaPlayer {
@@ -664,6 +665,7 @@ function CartoonAvatar3D() {
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function MinervaQuizBattlePage() {
+  const { t } = useI18n();
     const { user } = useAuth();
     const navigate = useNavigate();
     const { showAlert, confirm } = useModal();
@@ -983,6 +985,9 @@ export default function MinervaQuizBattlePage() {
     const [comboMsg, setComboMsg] = useState<string | null>(null);
     const [roundComplete, setRoundComplete] = useState(false);
     const [teammateWrong, setTeammateWrong] = useState<{ wrongOption: number } | null>(null);
+        // The correct option of the round, as the SERVER revealed it when the round ended.
+        // The browser never decides this itself (the server keeps the answer away from the players).
+        const [revealedCorrect, setRevealedCorrect] = useState<number | null>(null);
     const [battleFeed, setBattleFeed] = useState<string[]>([]);
     const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const watchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1001,6 +1006,7 @@ export default function MinervaQuizBattlePage() {
 
         setHasSubmitted(true);
         setSelectedOption(-1); // special value for timeout
+        setRevealedCorrect(null);   // the answer of the last round is not the answer of this one
         socket?.emit('submit_arena_answer', {
             roomCode: room.roomCode,
             userId: user?._id,
@@ -1143,12 +1149,14 @@ export default function MinervaQuizBattlePage() {
         });
 
         s.on('arena_update', (d: {
-            room: ArenaRoom; team: string; isCorrect: boolean;
+            room: ArenaRoom; team: string; isCorrect: boolean; correctOption?: number | null;
             damage: number; selfDamage: number; roundComplete: boolean;
             event: string; answeredBy: string; playerName?: string; xpDeducted?: number;
             shieldUsed?: boolean; activeTurn?: 'A' | 'B';
         }) => {
             setRoom(d.room);
+            // The server reveals the right option when the round is over.
+            if (typeof d.correctOption === 'number') setRevealedCorrect(d.correctOption);
 
             // Add detailed battle feed activity message
             if (d.event === 'AI_ANSWER') {
@@ -1775,25 +1783,10 @@ export default function MinervaQuizBattlePage() {
             timeMs: (15 - timeLeft) * 1000
         });
 
-        // 🔄 Real-Time Live Sync to Teacher Host Proctoring Dashboard
-        try {
-            const isRight = myQuestion ? myQuestion.correctAnswer === optIdx : false;
-            fetch('/api/v1/teacher-workspace/live-rooms/submit-answer', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    roomCode: room.roomCode.toUpperCase(),
-                    studentId: user?._id || user?.id || `STU-${Math.floor(1000 + Math.random() * 9000)}`,
-                    answer: {
-                        qId: currentRound + 1,
-                        type: 'MCQ',
-                        text: myQuestion?.options?.[optIdx] ? `Option ${String.fromCharCode(65 + optIdx)} (${myQuestion.options[optIdx]})` : `Option ${optIdx + 1}`,
-                        isCorrect: isRight,
-                        score: isRight ? 2 : 0
-                    }
-                })
-            }).catch(() => {});
-        } catch (e) {}
+        // The server alone decides whether the answer was right: the browser never gets the
+        // correct answer (the server keeps it away from the players), so a client that decides
+        // for itself always says "wrong" — and a tampered client could say anything.
+        // The server sends the result to the teacher in the room broadcast.
     };
 
     const usePowerup = (pu: string) => {
@@ -2521,11 +2514,11 @@ export default function MinervaQuizBattlePage() {
                             <div className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5 font-display">Quiz Language</div>
                             <select value={selLanguage} onChange={e => setSelLanguage(e.target.value)}
                                 className="w-full bg-[#080a13] border border-slate-850 rounded-xl px-4 py-3 text-xs text-white outline-none focus:border-indigo-500/50">
-                                <option value="english">English (English)</option>
-                                <option value="hinglish">Hinglish (Mix)</option>
-                                <option value="hindi">Hindi (हिंदी)</option>
+                                <option value="english">{t('bt.english')} (English)</option>
+                                <option value="hinglish">{t('bt.hinglish')} (Mix)</option>
+                                <option value="hindi">{t('bt.hindi')} (हिंदी)</option>
                                 <option value="marathi">Marathi (मराठी)</option>
-                                <option value="gujarati">Gujarati (ગુજરાતી)</option>
+                                <option value="gujarati">{t('bt.gujarati')} (ગુજરાતી)</option>
                                 <option value="bengali">Bengali (বাংলা)</option>
                                 <option value="tamil">Tamil (தமிழ்)</option>
                                 <option value="telugu">Telugu (తెలుగు)</option>
@@ -2555,7 +2548,7 @@ export default function MinervaQuizBattlePage() {
                         {/* AI Difficulty */}
                         {selMode === 'SOLO_VS_AI' && (
                             <div className="mb-6">
-                                <div className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-2">Future Education OS AI Difficulty</div>
+                                <div className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-2">{t('bt.future.education.os')} AI Difficulty</div>
                                 <div className="grid grid-cols-3 gap-3">
                                     {AI_DIFFS.map(a => (
                                         <button key={a.id} onClick={() => setSelAiDiff(a.id)}
@@ -3025,7 +3018,7 @@ export default function MinervaQuizBattlePage() {
                                         {room.mode === 'SOLO_VS_AI' ? (
                                             <div className="flex items-center gap-3 bg-[#1d080c]/60 border border-rose-950/30 px-3.5 py-2.5 rounded-2xl">
                                                 <div className="w-7 h-7 rounded-full bg-rose-600 flex items-center justify-center"><Bot className="w-4 h-4 text-white" /></div>
-                                                <span className="font-bold text-sm">Future Education OS Bot</span>
+                                                <span className="font-bold text-sm">{t('bt.future.education.os')} Bot</span>
                                                 <span className="ml-auto text-[10px] bg-rose-900/40 text-rose-300 px-2.5 py-0.5 rounded-full font-black">{room.aiDifficulty}</span>
                                             </div>
                                         ) : (
@@ -3355,7 +3348,8 @@ export default function MinervaQuizBattlePage() {
                                         {myQuestion.options?.map((opt, idx) => {
                                             if (hiddenOptions.includes(idx)) return null;
                                             const isSelected = selectedOption === idx;
-                                            const isCorrectOpt = myQuestion.correctAnswer === idx;
+                                            // The right option comes from the server (revealed when the round ended).
+                                            const isCorrectOpt = revealedCorrect === idx;
                                             const isTeammateWrong = teammateWrong?.wrongOption === idx;
                                             // ALTERNATING: lock buttons if it's not my turn or if I am not the designated active player
                                             const isMyIndividualTurn = room.activePlayerId ? room.activePlayerId.toString() === user?._id?.toString() : false;
@@ -3561,7 +3555,7 @@ export default function MinervaQuizBattlePage() {
                                         {room.mode === 'SOLO_VS_AI' && teamKey === 'B' ? (
                                             <div className="flex items-center gap-3 bg-slate-900/40 rounded-2xl px-4 py-3">
                                                 <Bot className="w-5 h-5 text-rose-455" />
-                                                <span className="font-bold text-sm">Future Education OS Bot</span>
+                                                <span className="font-bold text-sm">{t('bt.future.education.os')} Bot</span>
                                                 <span className="ml-auto text-xs text-slate-500 font-bold">Grade Adaptive AI ({room.aiDifficulty})</span>
                                             </div>
                                         ) : players.map(p => {

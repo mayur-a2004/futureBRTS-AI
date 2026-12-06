@@ -11,6 +11,7 @@ import {
     ThumbsUp,
     ThumbsDown
 } from 'lucide-react';
+import { useI18n } from '@/i18n';
 
 const AnalysisCard = ({ title, children, icon: Icon, color }: any) => (
     <div className="p-6 rounded-3xl bg-white/[0.02] border border-white/5 relative group hover:bg-white/[0.04] transition-all">
@@ -30,6 +31,7 @@ const AnalysisCard = ({ title, children, icon: Icon, color }: any) => (
 );
 
 export default function IntelligenceDashboard() {
+  const { t } = useI18n();
     const [data, setData] = useState<any>(null);
     const [isLoading, setIsLoading] = useState(true);
 
@@ -57,7 +59,7 @@ export default function IntelligenceDashboard() {
         return (
             <div className="h-[60vh] flex flex-col items-center justify-center">
                 <div className="w-12 h-12 border-2 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin mb-4" />
-                <span className="text-[10px] font-black uppercase tracking-[0.4em] text-indigo-500 animate-pulse">Syncing Neural Insights</span>
+                <span className="text-[10px] font-black uppercase tracking-[0.4em] text-indigo-500 animate-pulse">{t('adm.syncing.neural.insights')}</span>
             </div>
         );
     }
@@ -68,10 +70,10 @@ export default function IntelligenceDashboard() {
             <div>
                 <div className="flex items-center gap-2 mb-2">
                     <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <span className="text-[10px] font-black text-emerald-500 uppercase tracking-[0.3em]">Live Intelligence Feed Active</span>
+                    <span className="text-[10px] font-black text-emerald-500 uppercase tracking-[0.3em]">{t('adm.live.intelligence.feed.active')}</span>
                 </div>
-                <h1 className="text-4xl font-black text-white tracking-tighter">Strategic Intelligence</h1>
-                <p className="text-gray-400 mt-2 font-medium">Deep SEO analysis, user intent tracking, and geospatial behavior.</p>
+                <h1 className="text-4xl font-black text-white tracking-tighter">{t('adm.strategic.intelligence')}</h1>
+                <p className="text-gray-400 mt-2 font-medium">{t('adm.deep.seo.analysis.user.intent.tracking.and.geospatial.behavior')}</p>
             </div>
 
             {/* Sentiment Quick Stats */}
@@ -81,7 +83,7 @@ export default function IntelligenceDashboard() {
                         <ThumbsUp size={18} className="text-emerald-500" />
                     </div>
                     <div>
-                        <p className="text-[10px] font-black text-emerald-500/50 uppercase tracking-widest">Neural Approval</p>
+                        <p className="text-[10px] font-black text-emerald-500/50 uppercase tracking-widest">{t('adm.neural.approval')}</p>
                         <h4 className="text-xl font-black text-white">{data?.sentiment?.likes || 0}</h4>
                     </div>
                 </div>
@@ -90,7 +92,7 @@ export default function IntelligenceDashboard() {
                         <ThumbsDown size={18} className="text-rose-500" />
                     </div>
                     <div>
-                        <p className="text-[10px] font-black text-rose-500/50 uppercase tracking-widest">Refinement Signals</p>
+                        <p className="text-[10px] font-black text-rose-500/50 uppercase tracking-widest">{t('adm.refinement.signals')}</p>
                         <h4 className="text-xl font-black text-white">{data?.sentiment?.dislikes || 0}</h4>
                     </div>
                 </div>
@@ -118,7 +120,7 @@ export default function IntelligenceDashboard() {
                             </div>
                         ))}
                         {(!data?.keywords || data.keywords.length === 0) && (
-                            <p className="text-center py-10 text-gray-600 text-xs italic">Gathering intelligence...</p>
+                            <p className="text-center py-10 text-gray-600 text-xs italic">{t('adm.gathering.intelligence')}</p>
                         )}
                     </div>
                 </AnalysisCard>
@@ -151,7 +153,7 @@ export default function IntelligenceDashboard() {
                         <Brain size={24} className="text-purple-400" />
                         Extracted Intent Streams
                     </h2>
-                    <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Real-time Analysis</span>
+                    <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{t('adm.real.time.analysis')}</span>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -184,7 +186,7 @@ export default function IntelligenceDashboard() {
                         </div>
                         <h2 className="text-2xl font-black text-white tracking-tight">Market Strategy &amp; Competitor War Room</h2>
                     </div>
-                    <span className="text-xs font-black text-indigo-400 bg-indigo-950/80 px-4 py-1.5 rounded-full border border-indigo-500/30 uppercase tracking-widest">Active Moat Matrix</span>
+                    <span className="text-xs font-black text-indigo-400 bg-indigo-950/80 px-4 py-1.5 rounded-full border border-indigo-500/30 uppercase tracking-widest">{t('adm.active.moat.matrix')}</span>
                 </div>
 
                 {/* Competitor Moat Comparison Table */}
@@ -202,7 +204,7 @@ export default function IntelligenceDashboard() {
                             </div>
                             <p className="text-[11px] text-gray-400">1-Way Pre-recorded Video Batch Courses</p>
                             <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-[11px] text-indigo-300 font-medium">
-                                🚀 <strong className="text-white font-bold">Future BRTS Moat:</strong> Minerva AI 3D Anatomy/Chemistry Labs + Auto-Handwritten Smart Whiteboard.
+                                🚀 <strong className="text-white font-bold">{t('adm.future.brts.moat')}</strong> Minerva AI 3D Anatomy/Chemistry Labs + Auto-Handwritten Smart Whiteboard.
                             </div>
                         </div>
 
@@ -214,7 +216,7 @@ export default function IntelligenceDashboard() {
                             </div>
                             <p className="text-[11px] text-gray-400">Generic Video Explanations &amp; Static Quizzes</p>
                             <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/20 text-[11px] text-purple-300 font-medium">
-                                🚀 <strong className="text-white font-bold">Future BRTS Moat:</strong> 34+ State Boards Dynamic Exam Blueprints + Adaptive Daily Task System.
+                                🚀 <strong className="text-white font-bold">{t('adm.future.brts.moat')}</strong> 34+ State Boards Dynamic Exam Blueprints + Adaptive Daily Task System.
                             </div>
                         </div>
 
@@ -226,7 +228,7 @@ export default function IntelligenceDashboard() {
                             </div>
                             <p className="text-[11px] text-gray-400">Basic Online Text Code Editor</p>
                             <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-300 font-medium">
-                                🚀 <strong className="text-white font-bold">Future BRTS Moat:</strong> Full-Stack Natural Language E-Builder with Live Web Renders.
+                                🚀 <strong className="text-white font-bold">{t('adm.future.brts.moat')}</strong> Full-Stack Natural Language E-Builder with Live Web Renders.
                             </div>
                         </div>
 
@@ -238,7 +240,7 @@ export default function IntelligenceDashboard() {
                             </div>
                             <p className="text-[11px] text-gray-400">Solo MCQ Practice Drills</p>
                             <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-[11px] text-rose-300 font-medium">
-                                🚀 <strong className="text-white font-bold">Future BRTS Moat:</strong> 1v1 Real-Time Multiplayer Quiz Battles &amp; Parent Supervision Link.
+                                🚀 <strong className="text-white font-bold">{t('adm.future.brts.moat')}</strong> 1v1 Real-Time Multiplayer Quiz Battles &amp; Parent Supervision Link.
                             </div>
                         </div>
                     </div>
@@ -251,16 +253,16 @@ export default function IntelligenceDashboard() {
                             <Brain size={20} className="text-indigo-400" />
                             <h3 className="text-sm font-black text-white uppercase tracking-widest">AI Counter-Marketing &amp; Growth Strategy</h3>
                         </div>
-                        <span className="text-[10px] font-black text-emerald-400 bg-emerald-950/80 px-3 py-1 rounded-full border border-emerald-500/30 uppercase tracking-widest">Market Dominance Mode</span>
+                        <span className="text-[10px] font-black text-emerald-400 bg-emerald-950/80 px-3 py-1 rounded-full border border-emerald-500/30 uppercase tracking-widest">{t('adm.market.dominance.mode')}</span>
                     </div>
                     
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs font-medium text-gray-300">
                         <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5 space-y-1">
-                            <div className="text-indigo-400 font-black uppercase text-[10px]">Strategy 1: SEO Keyword Dominance</div>
+                            <div className="text-indigo-400 font-black uppercase text-[10px]">{t('adm.strategy.1.seo.keyword.dominance')}</div>
                             <p>Target search terms like <strong className="text-white">"AI Study Generator Gujarat Board"</strong> and <strong className="text-white">"CBSE Class 10 Interactive Blueprint"</strong> to outrank traditional video platforms.</p>
                         </div>
                         <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5 space-y-1">
-                            <div className="text-purple-400 font-black uppercase text-[10px]">Strategy 2: Freemium Moat Acquisition</div>
+                            <div className="text-purple-400 font-black uppercase text-[10px]">{t('adm.strategy.2.freemium.moat.acquisition')}</div>
                             <p>Offer free 3D Labs &amp; Smart Whiteboard access to students to build immediate platform lock-in before upselling Premium Live Exams.</p>
                         </div>
                         <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5 space-y-1">
@@ -278,17 +280,17 @@ export default function IntelligenceDashboard() {
                         <Activity size={24} className="text-indigo-400" />
                         Industrial War Room Audits
                     </h2>
-                    <span className="text-[10px] font-black text-indigo-500 uppercase tracking-widest bg-indigo-500/10 px-3 py-1 rounded-full border border-indigo-500/20">Admin Oversight Mode</span>
+                    <span className="text-[10px] font-black text-indigo-500 uppercase tracking-widest bg-indigo-500/10 px-3 py-1 rounded-full border border-indigo-500/20">{t('adm.admin.oversight.mode')}</span>
                 </div>
                 <div className="overflow-x-auto rounded-3xl border border-white/5 bg-white/[0.01]">
                     <table className="w-full text-left">
                         <thead>
                             <tr className="border-b border-white/5">
-                                <th className="px-6 py-4 text-[10px] font-black text-gray-500 uppercase tracking-widest">Target URL</th>
-                                <th className="px-6 py-4 text-[10px] font-black text-gray-500 uppercase tracking-widest">Requested By</th>
-                                <th className="px-6 py-4 text-[10px] font-black text-gray-500 uppercase tracking-widest">Score</th>
+                                <th className="px-6 py-4 text-[10px] font-black text-gray-500 uppercase tracking-widest">{t('adm.target.url')}</th>
+                                <th className="px-6 py-4 text-[10px] font-black text-gray-500 uppercase tracking-widest">{t('adm.requested.by')}</th>
+                                <th className="px-6 py-4 text-[10px] font-black text-gray-500 uppercase tracking-widest">{t('adm.score')}</th>
                                 <th className="px-6 py-4 text-[10px] font-black text-gray-500 uppercase tracking-widest">Status</th>
-                                <th className="px-6 py-4 text-[10px] font-black text-gray-500 uppercase tracking-widest text-right">Timestamp</th>
+                                <th className="px-6 py-4 text-[10px] font-black text-gray-500 uppercase tracking-widest text-right">{t('adm.timestamp')}</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-white/5">
@@ -320,7 +322,7 @@ export default function IntelligenceDashboard() {
                             ))}
                             {(!data?.warRoomAudits || data.warRoomAudits.length === 0) && (
                                 <tr>
-                                    <td colSpan={5} className="px-6 py-10 text-center text-gray-600 text-xs italic">No audits reported to base.</td>
+                                    <td colSpan={5} className="px-6 py-10 text-center text-gray-600 text-xs italic">{t('adm.no.audits.reported.to.base')}</td>
                                 </tr>
                             )}
                         </tbody>
@@ -334,7 +336,7 @@ export default function IntelligenceDashboard() {
                     <TrendingUp size={32} className="text-white" />
                 </div>
                 <div className="flex-1 text-center md:text-left">
-                    <h3 className="text-xl font-black text-white italic uppercase tracking-tighter mb-1">Growth Forecast</h3>
+                    <h3 className="text-xl font-black text-white italic uppercase tracking-tighter mb-1">{t('adm.growth.forecast')}</h3>
                     <p className="text-gray-400 text-sm leading-relaxed max-w-2xl">
                         Based on the latest **{data?.keywords?.[0]?._id || 'emerging'}** trends, users are heavily pivotting towards deep technical analysis. Strategically updating the Landing Page meta-tags with these keywords could potentially increase organic reach by **15-20%** in the next cycle.
                     </p>

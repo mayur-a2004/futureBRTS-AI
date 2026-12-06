@@ -4,8 +4,10 @@ import { useAuth } from '../../context/AuthContext';
 import { minervaApi } from '../../api/minerva.api';
 import { ChevronLeft, CheckSquare, Award, Clock, ArrowRight, Lock, Youtube, MessageSquare, Zap } from 'lucide-react';
 import MinervaTopicIndexer from '../../components/minerva/MinervaTopicIndexer';
+import { useI18n } from '@/i18n';
 
 const MinervaSessionPage: React.FC = () => {
+  const { t } = useI18n();
     const { id } = useParams<{ id: string }>();
     const { token } = useAuth() as any;
     const navigate = useNavigate();
@@ -133,7 +135,7 @@ const MinervaSessionPage: React.FC = () => {
                     )}
                     <button onClick={() => navigate(`/future-education/builder?sessionId=${session._id}`)}
                         className="px-3 py-1.5 text-[10px] sm:text-xs bg-white/[0.03] hover:bg-white/10 border border-white/5 hover:border-indigo-500/30 text-indigo-400 hover:text-indigo-300 rounded-xl transition-all font-bold flex items-center gap-1 cursor-pointer">
-                        <Zap size={11} className="text-indigo-400" /> <span className="hidden sm:inline">E-Builder Notes</span><span className="inline sm:hidden">Notes</span>
+                        <Zap size={11} className="text-indigo-400" /> <span className="hidden sm:inline">{t('bt.e.builder')} Notes</span><span className="inline sm:hidden">Notes</span>
                     </button>
                     <button onClick={() => navigate('/future-education/homework')}
                         className="px-3 py-1.5 text-[10px] sm:text-xs bg-white/[0.03] hover:bg-white/10 border border-white/5 hover:border-indigo-500/30 text-gray-300 hover:text-white rounded-xl transition-all font-bold flex items-center gap-1 cursor-pointer">

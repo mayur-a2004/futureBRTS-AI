@@ -2,6 +2,7 @@ import mongoose, { Schema, Document } from 'mongoose';
 
 export interface IUdiseSchool extends Document {
     udiseCode: string;
+    udiseVerified?: boolean;   // the code really came from the school (never made up)
     schoolName: string;
     state: string;
     district: string;
@@ -19,7 +20,8 @@ export interface IUdiseSchool extends Document {
 
 const UdiseSchoolSchema: Schema = new Schema(
     {
-        udiseCode: { type: String, required: true, index: true, unique: true },
+        udiseCode: { type: String, default: '', index: true },
+        udiseVerified: { type: Boolean, default: false, index: true },
         schoolName: { type: String, required: true, index: true },
         state: { type: String, required: true, index: true },
         district: { type: String, required: true, index: true },

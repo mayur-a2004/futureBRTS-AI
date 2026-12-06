@@ -2,6 +2,25 @@ import { Request, Response } from 'express';
 import { TenantService } from './tenant.service';
 import { WebhookDispatcherService } from './webhook_dispatcher.service';
 
+// The school a call is about. It comes from the call (the ERP sends it) or from the header.
+// There is no default school: a call without a school is refused, so it can never land in a
+// school that does not exist (the demo school of the earlier rounds is gone).
+const orgOf = (req: Request, bodyTenant?: string): string =>
+  String(bodyTenant || (req.headers['x-tenant-org-id'] as string) || '').trim();
+
+const requireOrg = (req: Request, res: Response, bodyTenant?: string): string | null => {
+  const orgId = orgOf(req, bodyTenant);
+  if (!orgId) {
+    res.status(400).json({
+      success: false,
+      error: 'TENANT_REQUIRED',
+      message: 'The school is not known: send the school id in the body or in the X-Tenant-Org-ID header.',
+    });
+    return null;
+  }
+  return orgId;
+};
+
 export class TenantController {
   /**
    * Register a new B2B Organization (School, College, University)
@@ -88,7 +107,8 @@ export class TenantController {
   static async gradeHomework(req: Request, res: Response): Promise<void> {
     try {
       const { imageUrl, subject, chapter, studentName, externalId, tenantId, webhookUrl } = req.body;
-      const orgId = tenantId || (req.headers['x-tenant-org-id'] as string) || 'mount_carmel_school';
+      const orgId = requireOrg(req, res, tenantId);
+      if (!orgId) return;
 
       // Check Feature Permission
       const perm = await TenantService.checkFeaturePermission(orgId, 'visionHomework');
@@ -122,7 +142,8 @@ export class TenantController {
   static async aiTutorChat(req: Request, res: Response): Promise<void> {
     try {
       const { prompt, studentId, externalId, studentName, tenantId, subject } = req.body;
-      const orgId = tenantId || (req.headers['x-tenant-org-id'] as string) || 'mount_carmel_school';
+      const orgId = requireOrg(req, res, tenantId);
+      if (!orgId) return;
 
       // Check Feature Permission
       const perm = await TenantService.checkFeaturePermission(orgId, 'aiTutor');
@@ -135,7 +156,12 @@ export class TenantController {
       }
 
       // Record Dynamic User Activity & Telemetry Analytics in MongoDB
-      const userId = studentId || externalId || 'STU-10492';
+      // the student must be named by the caller; there is no demo student
+      const userId = String(studentId || externalId || '').trim();
+      if (!userId) {
+        res.status(400).json({ success: false, error: 'STUDENT_REQUIRED', message: 'The student is not known: send the student id (studentId or externalId).' });
+        return;
+      }
       await TenantService.recordUserActivity(orgId, userId, studentName, 'STUDENT');
       await TenantService.logAnalyticsEvent({
         tenantOrgId: orgId,
@@ -167,7 +193,8 @@ export class TenantController {
   static async generateRoadmap(req: Request, res: Response): Promise<void> {
     try {
       const { subject, grade, board, targetExamDate, tenantId } = req.body;
-      const orgId = tenantId || (req.headers['x-tenant-org-id'] as string) || 'mount_carmel_school';
+      const orgId = requireOrg(req, res, tenantId);
+      if (!orgId) return;
 
       // Check Feature Permission
       const perm = await TenantService.checkFeaturePermission(orgId, 'studyRoadmaps');
@@ -207,7 +234,8 @@ export class TenantController {
   static async pushAssignment(req: Request, res: Response): Promise<void> {
     try {
       const { teacherName, assignmentTitle, subject, grade, dueDate, studentIds, tenantId } = req.body;
-      const orgId = tenantId || (req.headers['x-tenant-org-id'] as string) || 'mount_carmel_school';
+      const orgId = requireOrg(req, res, tenantId);
+      if (!orgId) return;
 
       // Check Feature Permission
       const perm = await TenantService.checkFeaturePermission(orgId, 'parentTeacherHub');
@@ -237,7 +265,8 @@ export class TenantController {
   static async quizBattle(req: Request, res: Response): Promise<void> {
     try {
       const { studentId, subject, tenantId } = req.body;
-      const orgId = tenantId || (req.headers['x-tenant-org-id'] as string) || 'mount_carmel_school';
+      const orgId = requireOrg(req, res, tenantId);
+      if (!orgId) return;
 
       // Check Feature Permission
       const perm = await TenantService.checkFeaturePermission(orgId, 'quizBattles');
@@ -270,7 +299,8 @@ export class TenantController {
     try {
       const studentId = (req.query.studentId as string) || 'STU-001';
       const studentName = req.query.name as string;
-      const orgId = (req.headers['x-tenant-org-id'] as string) || 'mount_carmel_school';
+      const orgId = requireOrg(req, res);
+      if (!orgId) return;
 
       // Check Feature Permission
       const perm = await TenantService.checkFeaturePermission(orgId, 'principalDossier');

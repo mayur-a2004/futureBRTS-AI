@@ -65,6 +65,7 @@ export interface IRoundState {
 
 // ─── Main Battle Document ─────────────────────────────────────────────────────
 export interface IArenaRoom extends Document {
+    questions?: any[];      // the questions of the room
     roomCode: string;
     hostId: mongoose.Types.ObjectId;
     status: 'WAITING' | 'LOBBY_READY' | 'ACTIVE' | 'FINISHED' | 'CANCELLED';
@@ -166,6 +167,7 @@ const ArenaQuestionSchema = new Schema({
 }, { _id: false });
 
 const ArenaRoomSchema: Schema = new Schema({
+    questions: { type: [Schema.Types.Mixed], default: [] },   // the questions of the room (the answers are removed for the players)
     roomCode: { type: String, required: true, unique: true, index: true },
     hostId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     status: { type: String, enum: ['WAITING', 'LOBBY_READY', 'ACTIVE', 'FINISHED', 'CANCELLED'], default: 'WAITING' },

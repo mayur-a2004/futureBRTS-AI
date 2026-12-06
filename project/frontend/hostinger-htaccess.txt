@@ -1,0 +1,123 @@
+# ============================================================
+# Future BRTS - Hostinger Shared Hosting .htaccess
+# ============================================================
+# Place this file as .htaccess in public_html/ (root of your domain)
+# This enables SPA routing for React Router (client-side routing)
+# ============================================================
+
+# Enable rewrite engine
+RewriteEngine On
+
+# Handle React Router / SPA routing
+# If the request is for a file that exists, serve it directly
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# Otherwise, rewrite to index.html for client-side routing
+RewriteRule ^ index.html [L]
+
+# ============================================================
+# PERFORMANCE & CACHING
+# ============================================================
+
+# Enable compression
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json application/xml text/xml
+    AddOutputFilterByType DEFLATE application/vnd.ms-fontobject application/x-font-ttf font/opentype image/svg+xml image/x-icon
+</IfModule>
+
+# Browser caching for static assets
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/html "access plus 0 seconds"
+    ExpiresByType text/css "access plus 1 year"
+    ExpiresByType application/javascript "access plus 1 year"
+    ExpiresByType application/json "access plus 1 year"
+    ExpiresByType image/png "access plus 1 year"
+    ExpiresByType image/jpg "access plus 1 year"
+    ExpiresByType image/jpeg "access plus 1 year"
+    ExpiresByType image/gif "access plus 1 year"
+    ExpiresByType image/svg+xml "access plus 1 year"
+    ExpiresByType image/x-icon "access plus 1 year"
+    ExpiresByType image/webp "access plus 1 year"
+    ExpiresByType font/woff "access plus 1 year"
+    ExpiresByType font/woff2 "access plus 1 year"
+    ExpiresByType application/font-woff "access plus 1 year"
+    ExpiresByType application/font-woff2 "access plus 1 year"
+</IfModule>
+
+# Cache control headers
+<IfModule mod_headers.c>
+    # Static assets - long cache
+    <FilesMatch "\.(css|js|png|jpg|jpeg|gif|ico|svg|woff|woff2|webp)$">
+        Header set Cache-Control "max-age=31536000, public, immutable"
+    </FilesMatch>
+
+    # HTML - no cache (for SPA updates)
+    <FilesMatch "\.html$">
+        Header set Cache-Control "max-age=0, no-cache, no-store, must-revalidate"
+        Header set Pragma "no-cache"
+        Header set Expires "0"
+    </FilesMatch>
+
+    # Service Worker - no cache
+    <FilesMatch "sw\.js$">
+        Header set Cache-Control "max-age=0, no-cache, no-store, must-revalidate"
+        Header set Service-Worker-Allowed "/"
+    </FilesMatch>
+
+    # Manifest - short cache
+    <FilesMatch "manifest\.json$">
+        Header set Cache-Control "max-age=86400, public"
+    </FilesMatch>
+
+    # Security headers
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set X-XSS-Protection "1; mode=block"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "geolocation=(), microphone=(), camera=()"
+</IfModule>
+
+# ============================================================
+# PWA SUPPORT
+# ============================================================
+
+# Ensure service worker can be registered from root
+<IfModule mod_rewrite.c>
+    RewriteRule ^sw\.js$ /sw.js [L]
+    RewriteRule ^manifest\.json$ /manifest.json [L]
+</IfModule>
+
+# ============================================================
+# SSL ENFORCEMENT (if using Hostinger SSL)
+# ============================================================
+
+# Uncomment if you have SSL certificate installed
+# RewriteCond %{HTTPS} off
+# RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# ============================================================
+# BLOCK SENSITIVE FILES
+# ============================================================
+
+<FilesMatch "^\.">
+    Order allow,deny
+    Deny from all
+</FilesMatch>
+
+<FilesMatch "\.(env|log|sql|bak|backup)$">
+    Order allow,deny
+    Deny from all
+</FilesMatch>
+
+# ============================================================
+# CORS FOR API (if needed for shared hosting)
+# ============================================================
+
+# If your API is on a different domain, uncomment:
+# Header always set Access-Control-Allow-Origin "https://api.yourdomain.com"
+# Header always set Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS"
+# Header always set Access-Control-Allow-Headers "Content-Type, Authorization"
+# Header always set Access-Control-Allow-Credentials "true"
