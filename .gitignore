@@ -91,3 +91,6 @@ scratch/
 # source lists of the BRTS app (states, districts, boards), not database files
 !project/frontend/src/data/
 !project/backend/api_gateway/src/modules/storage/
+
+# Chat eval run output (results, logs)
+project/backend/api_gateway/tests/chat-eval/out/
