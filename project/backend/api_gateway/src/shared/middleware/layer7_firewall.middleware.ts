@@ -9,6 +9,12 @@ import { logger } from '../utils/logger';
 
 const ADMIN_EMERGENCY_ALERT_PHONE = '7859822561';
 
+// Requests per minute allowed from one IP before it is blocked for 5 minutes (default 150).
+const IP_LIMIT_PER_MIN = () => {
+    const n = Number(process.env.WAF_IP_LIMIT_PER_MIN);
+    return Number.isFinite(n) && n >= 30 ? n : 150;
+};
+
 // In-Memory IP Request Counters for Layer 1 Rate Anomaly Detection
 const ipRequestCounts: Record<string, { count: number; firstReq: number; blockedUntil?: number }> = {};
 
@@ -37,6 +43,14 @@ export const layer7WafSentinel = (req: Request, res: Response, next: NextFunctio
     const url = req.originalUrl || req.url;
     const now = Date.now();
 
+    // The ERP's signed events: one server sends them (up to 100 a minute in a year rollover) and the
+    // controller checks the HMAC signature of each, so they are not counted or scanned here. A request
+    // without the signature headers goes through the firewall like any other.
+    if (url.split('?')[0] === '/api/integrations/erp/events' && req.method === 'POST'
+        && req.headers['x-fb-signature'] && req.headers['x-fb-timestamp'] && req.headers['x-fb-event-id']) {
+        return next();
+    }
+
     // ─── LAYER 1: Network & Rate Anomaly Defense (IP Flood / DDoS) ───────────
     if (!ipRequestCounts[clientIp]) {
         ipRequestCounts[clientIp] = { count: 1, firstReq: now };
@@ -52,9 +66,10 @@ export const layer7WafSentinel = (req: Request, res: Response, next: NextFunctio
 
         if (now - tracker.firstReq < 60000) { // Within 1 minute
             tracker.count += 1;
-            if (tracker.count > 150) { // Limit 150 req/min for single IP
+            // requests per minute from one IP (a whole school can share one IP: WAF_IP_LIMIT_PER_MIN)
+            if (tracker.count > IP_LIMIT_PER_MIN()) {
                 tracker.blockedUntil = now + 5 * 60 * 1000; // Block for 5 mins
-                sendEmergencySecurityAlert('L1_DDOS_IP_FLOOD', clientIp, `Exceeded 150 requests/min (${tracker.count} reqs)`, url);
+                sendEmergencySecurityAlert('L1_DDOS_IP_FLOOD', clientIp, `Exceeded ${IP_LIMIT_PER_MIN()} requests/min (${tracker.count} reqs)`, url);
                 return res.status(429).json({
                     success: false,
                     firewallBlocked: true,

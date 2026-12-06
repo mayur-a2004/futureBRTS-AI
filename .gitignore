@@ -87,3 +87,7 @@ scratch/
 # Build caches
 .turbo/
 **/.turbo/
+
+# source lists of the BRTS app (states, districts, boards), not database files
+!project/frontend/src/data/
+!project/backend/api_gateway/src/modules/storage/

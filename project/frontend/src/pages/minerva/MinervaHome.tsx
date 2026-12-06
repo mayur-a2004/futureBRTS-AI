@@ -452,8 +452,8 @@ const MinervaHome: React.FC = () => {
     const [schoolName, setSchoolName] = useState('');
     const [onboardingUdiseCode, setOnboardingUdiseCode] = useState('');
     const [onboardingCountry, setOnboardingCountry] = useState('India');
-    const [onboardingState, setOnboardingState] = useState('Gujarat');
-    const [onboardingCity, setOnboardingCity] = useState('Ahmedabad');
+    const [onboardingState, setOnboardingState] = useState('');
+    const [onboardingCity, setOnboardingCity] = useState('');
     const [onboardingSchoolAddress, setOnboardingSchoolAddress] = useState('');
     const [mobileNumber, setMobileNumber] = useState('');
     const [rollNumber, setRollNumber] = useState('');
@@ -464,7 +464,7 @@ const MinervaHome: React.FC = () => {
     const [standard, setStandard] = useState('10');
     const [section, setSection] = useState('A');
     const [stream, setStream] = useState('Science');
-    const [board, setBoard] = useState('GSEB (Gujarat)');
+    const [board, setBoard] = useState('');
     const [medium, setMedium] = useState('English Medium');
     const [languagePreference, setLanguagePreference] = useState('english');
     const [suggestedSchools, setSuggestedSchools] = useState<UdiseSchoolInfo[]>([]);
@@ -512,11 +512,10 @@ const MinervaHome: React.FC = () => {
                     const lon = pos.coords.longitude;
                     const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`);
                     const data = await res.json();
-                    const detectedCity = data.address?.city || data.address?.town || data.address?.village || data.address?.state_district || data.address?.county || 'Ahmedabad';
-                    const detectedState = data.address?.state || 'Gujarat';
-                    setOnboardingState(detectedState);
-                    setOnboardingCity(detectedCity);
-                    fetchSchoolsForCity(detectedCity);
+                    const detectedCity = data.address?.city || data.address?.town || data.address?.village || data.address?.state_district || data.address?.county || '';
+                    const detectedState = data.address?.state || '';
+                    if (detectedState) setOnboardingState(detectedState);
+                    if (detectedCity) { setOnboardingCity(detectedCity); fetchSchoolsForCity(detectedCity); }
                 } catch (e) {
                     console.error("GPS Reverse Geocode Error", e);
                 } finally {
@@ -532,15 +531,13 @@ const MinervaHome: React.FC = () => {
     };
 
     useEffect(() => {
-        const initialCity = onboardingCity || getDistrictsForState(onboardingState)[0] || 'Ahmedabad';
-        if (!onboardingCity) {
-            setOnboardingCity(initialCity);
-        }
-        fetchSchoolsForCity(initialCity);
+        // no city is assumed: the list of schools loads once the person has chosen one
+        if (onboardingCity) fetchSchoolsForCity(onboardingCity);
     }, [showOnboarding, onboardingState]);
 
     const fetchSchoolsForCity = async (cityStr: string) => {
-        const cleanCity = (cityStr || 'Ahmedabad').split('(')[0].trim();
+        const cleanCity = (cityStr || '').split('(')[0].trim();
+        if (!cleanCity) { setSuggestedSchools([]); return; }
         try {
             const combinedMap = new Map<string, UdiseSchoolInfo>();
 
@@ -557,7 +554,7 @@ const MinervaHome: React.FC = () => {
                                 schoolName: name,
                                 udiseCode: s.udiseCode || '',
                                 fullAddress: s.fullAddress || s.address || `${name}, ${cleanCity}, ${onboardingState}`,
-                                board: s.board || 'GSEB'
+                                board: s.board || ''
                             });
                         }
                     });
@@ -578,7 +575,7 @@ const MinervaHome: React.FC = () => {
                                 schoolName: name,
                                 udiseCode: s.udiseCode || '',
                                 fullAddress: s.fullAddress || `${name}, ${cleanCity}, ${onboardingState}`,
-                                board: s.board || 'GSEB'
+                                board: s.board || ''
                             });
                         }
                     });
@@ -2693,13 +2690,13 @@ const MinervaHome: React.FC = () => {
                                             onChange={e => {
                                                 const newState = e.target.value;
                                                 setOnboardingState(newState);
-                                                const districts = getDistrictsForState(newState);
-                                                const defaultDistrict = districts[0] || 'Ahmedabad';
-                                                setOnboardingCity(defaultDistrict);
-                                                fetchSchoolsForCity(defaultDistrict);
+                                                // a new state: the person chooses the city
+                                                setOnboardingCity('');
+                                                setSuggestedSchools([]);
                                             }}
                                             className="w-full bg-black/40 border border-white/10 rounded-2xl px-3 py-2.5 text-xs text-white outline-none font-bold cursor-pointer"
                                         >
+                                            <option value="">Select your state</option>
                                             {ALL_INDIAN_STATES.map(st => (
                                                 <option key={st} value={st}>🗺️ {st}</option>
                                             ))}
@@ -2727,6 +2724,7 @@ const MinervaHome: React.FC = () => {
                                             }}
                                             className="w-full bg-black/40 border border-white/10 rounded-2xl px-3 py-2.5 text-xs text-white outline-none font-bold cursor-pointer"
                                         >
+                                            <option value="">{onboardingState ? 'Select your city' : 'Choose the state first'}</option>
                                             {getDistrictsForState(onboardingState).map(d => (
                                                 <option key={d} value={d}>📍 {d}</option>
                                             ))}
@@ -3038,6 +3036,7 @@ const MinervaHome: React.FC = () => {
                                                         onChange={e => setBoard(e.target.value)}
                                                         className="w-full bg-black/40 border border-white/10 rounded-2xl px-3 py-2.5 text-xs text-white outline-none font-bold cursor-pointer"
                                                     >
+                                                        <option value="">Select your board</option>
                                                         {ALL_BOARDS_LIST.map(b => (
                                                             <option key={b} value={b}>🏛️ {b}</option>
                                                         ))}

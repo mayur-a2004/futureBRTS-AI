@@ -1,7 +1,6 @@
 
 import { useEffect } from 'react';
 
-const ADMIN_API_PATH = '/api/admin';
 
 export const useTrafficTracker = () => {
     useEffect(() => {
@@ -18,7 +17,8 @@ export const useTrafficTracker = () => {
                 const device = /Mobile|Android|iPhone/i.test(ua) ? 'mobile' : 'desktop';
 
                 // Report to Admin Nexus
-                await fetch(`${ADMIN_API_PATH}/track-visitor`, {
+                // the public, rate-limited visit counter (the admin API needs an admin login)
+                await fetch('/api/visitor/track', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -27,10 +27,6 @@ export const useTrafficTracker = () => {
                         device,
                         path,
                         referrer,
-                        location: {
-                            city: 'Auto-Detecting',
-                            country: 'Live'
-                        }
                     })
                 });
             } catch (err) {

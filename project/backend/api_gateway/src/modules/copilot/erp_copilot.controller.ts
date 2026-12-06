@@ -52,7 +52,8 @@ copilotRouter.post('/signed-upload-token', async (req: Request, res: Response) =
     return res.status(200).json({ success: true, ...uploadPreset });
   } catch (error: any) {
     console.error('❌ [CopilotController] Signed Token Error:', error.message);
-    return res.status(500).json({ success: false, error: error.message });
+    if (error?.code === 'NOT_CONFIGURED') return res.status(501).json({ success: false, error: 'NOT_CONFIGURED', message: error.message });
+    return res.status(500).json({ success: false, error: 'Something went wrong' });
   }
 });
 

@@ -36,7 +36,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
 
     // Step 3 State: Education Track, Board & Medium
     const [educationType, setEducationType] = useState<'k12' | 'higher_ed' | 'competitive'>(user?.educationType || 'k12');
-    const [board, setBoard] = useState(user?.board || 'GSEB (Gujarat)');
+    const [board, setBoard] = useState(user?.board || '');
     const [medium, setMedium] = useState(user?.medium || 'English Medium');
 
     // Step 4 State: Standard, Section, Stream
@@ -79,8 +79,10 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     };
 
     const fetchSchools = async (targetCity: string) => {
+        const cleanCity = (targetCity || '').split('(')[0].trim();
+        // no city chosen yet: nothing to look up (no city is assumed)
+        if (!cleanCity) { setSchoolsList([]); return; }
         setLoading(true);
-        const cleanCity = (targetCity || 'Ahmedabad').split('(')[0].trim();
         try {
             let list: any[] = [];
 
@@ -91,7 +93,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                     schoolName: s.schoolName || (typeof s === 'string' ? s : ''),
                     udiseCode: s.udiseCode || '',
                     fullAddress: s.fullAddress || `${s.schoolName || s}, ${cleanCity}`,
-                    board: s.board || 'GSEB',
+                    board: s.board || '',
                     tenantOrgId: (s.schoolName || s.tenantOrgId || '').toString().toLowerCase().replace(/[^a-z0-9]/g, '_')
                 }));
             }
@@ -105,7 +107,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                             schoolName: s.schoolName || s.name,
                             udiseCode: s.udiseCode || '',
                             fullAddress: s.fullAddress || s.address || '',
-                            board: s.board || 'GSEB',
+                            board: s.board || '',
                             tenantOrgId: (s.schoolName || '').toLowerCase().replace(/[^a-z0-9]/g, '_')
                         }));
                     } else if (res2.data.school) {
@@ -114,7 +116,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                             schoolName: s.schoolName || s.name,
                             udiseCode: s.udiseCode || '',
                             fullAddress: s.fullAddress || s.address || '',
-                            board: s.board || 'GSEB',
+                            board: s.board || '',
                             tenantOrgId: (s.schoolName || '').toLowerCase().replace(/[^a-z0-9]/g, '_')
                         }];
                     }
@@ -153,11 +155,11 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                     const lon = position.coords.longitude;
                     const res = await axios.get(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`);
                     if (res.data && res.data.address) {
-                        const detectedCity = res.data.address.city || res.data.address.town || res.data.address.state_district || 'Ahmedabad';
-                        setCity(detectedCity);
+                        const detectedCity = res.data.address.city || res.data.address.town || res.data.address.state_district || '';
+                        if (detectedCity) setCity(detectedCity);
                     }
                 } catch (err) {
-                    setCity('Ahmedabad');
+                    // the city could not be read from the location: the person types it
                 } finally {
                     setDetectingGps(false);
                 }
@@ -526,6 +528,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                                         onChange={(e) => setBoard(e.target.value)}
                                         className="w-full bg-slate-900 border border-white/10 rounded-2xl px-4 py-3 text-xs text-white outline-none focus:border-indigo-500 font-mono font-bold"
                                     >
+                                        <option value="">Select your board</option>
                                         <optgroup label="National & International Boards">
                                             {['CBSE', 'ICSE / CISCE', 'NIOS (Open School)', 'IB (International Baccalaureate)', 'Cambridge / IGCSE'].map(b => (
                                                 <option key={b} value={b}>🏛️ {b}</option>

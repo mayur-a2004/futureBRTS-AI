@@ -948,6 +948,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
 
         } catch (err: any) {
             console.error('[Minerva Chat Error]', err);
+            if (err?.code === 'AI_UNAVAILABLE') { const m = 'AI teacher abhi connected nahi hai (koi AI provider jawab nahi de raha). Thodi der baad try karo.'; return res.status(503).json({ success: false, code: 'AI_UNAVAILABLE', error: m, message: m }); }
             return res.status(500).json({ success: false, error: 'AI teacher ka connection problem hai. Dobara try karo!' });
         }
     },
@@ -3409,13 +3410,8 @@ Guidelines:
             try {
                 parsed = JSON.parse(text);
             } catch (e) {
-                parsed = {
-                    score: 50,
-                    feedback: "Answer recorded. Socratic verifier was offline, please try the next prompt.",
-                    passed: true,
-                    nextQuestion: roundIndex >= 2 ? null : `Tell me more about ${node.title}.`,
-                    finished: roundIndex >= 2
-                };
+                // the answer was not checked: nothing is scored or passed without the AI
+                return res.status(503).json({ success: false, error: 'AI_UNAVAILABLE', message: 'The AI could not check this answer. Please try again.' });
             }
 
             // If viva is finished and student passed (score >= 60), mark the node as DONE to advance

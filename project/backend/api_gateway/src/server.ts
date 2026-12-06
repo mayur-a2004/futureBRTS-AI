@@ -584,11 +584,16 @@ app.post('/api/visitor/track', visitorTrackerLimiter, async (req, res) => {
         const rawIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.ip || req.socket?.remoteAddress || '127.0.0.1';
         const clientIp = rawIp === '::1' || rawIp === '::ffff:127.0.0.1' ? '127.0.0.1' : rawIp;
 
+        // only these short texts are kept; anything else in the body is ignored
+        const text = (v: unknown, max = 200) => (typeof v === 'string' ? v.slice(0, max) : '');
         const visitor = new Visitor({
             ip: clientIp,
-            userAgent: req.headers['user-agent'] || 'Unknown',
-            path: data.path || '/',
-            referrer: data.referrer || '',
+            userAgent: text(req.headers['user-agent'], 300),
+            browser: text(data?.browser, 40),
+            os: text(data?.os, 40),
+            device: text(data?.device, 20),
+            path: text(data?.path) || '/',
+            referrer: text(data?.referrer),
             timestamp: new Date()
         });
         await visitor.save();

@@ -23,8 +23,8 @@ const VisitorSchema: Schema = new Schema({
     os: { type: String },
     device: { type: String },
     location: {
-        country: { type: String, default: 'Detected' },
-        city: { type: String, default: 'Analyzing' }
+        country: { type: String, default: '' },
+        city: { type: String, default: '' }
     },
     path: { type: String },
     referrer: { type: String },

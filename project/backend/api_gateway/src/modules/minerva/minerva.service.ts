@@ -1,5 +1,5 @@
 // Minerva AI Service — All AI calls for the education system
-import { getProviderResponse } from '../../shared/services/openai.service';
+import { getProviderResponse, AiUnavailableError } from '../../shared/services/openai.service';
 import { liveIntelligenceService } from '../../shared/services/liveIntelligence.service';
 import MinervaNeuralMemory from './models/minerva_neural_memory.model';
 import MinervaLabCache from './models/minerva_lab_cache.model';
@@ -1133,7 +1133,9 @@ export const getMinervaChat = async (
     ];
 
     const res = await getProviderResponse(messages, { maxTokens: 2000, temperature: 0.75 });
-    const reply = res?.choices?.[0]?.message?.content || 'The server is currently busy or experiencing high traffic. Please try again in a few moments.';
+    const reply = res?.choices?.[0]?.message?.content || '';
+    // no answer: say so to the caller, never a reply written here
+    if (!reply.trim()) throw new AiUnavailableError();
 
     // Generate 3 contextual follow-up suggestion questions dynamically using LLM
     let suggestions: string[] = [];
@@ -2784,13 +2786,10 @@ export const getCombinedMinervaResponse = async (
             metadata: Object.keys(finalMetadata).length > 0 ? finalMetadata : null
         };
     } catch (err) {
-        console.error("Combined Minerva response failed, using fallback:", err);
-        return {
-            intent: { intent: 'general_chat', confidence: 0.5 },
-            reply: 'The server is currently busy or experiencing high traffic. Please try again in a few moments.',
-            content_type: 'text',
-            metadata: null
-        };
+        console.error("Combined Minerva response failed:", (err as any)?.message || err);
+        // the person sees that the AI did not answer (not a reply that looks like one)
+        if (err instanceof AiUnavailableError) throw err;
+        throw new AiUnavailableError();
     }
 };
 

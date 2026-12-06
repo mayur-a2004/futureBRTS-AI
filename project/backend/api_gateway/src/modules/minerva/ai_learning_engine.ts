@@ -7,7 +7,7 @@
  * 3. Structured Data Contracts: Strongly-typed contracts (PipelineAnalysis, VisualizationPlan, ResourcePlan, ValidationScore) exchange structured data.
  * 4. Validation & Observability: Audits scientific/mathematical correctness, units, notations, and log module selections and timing.
  */
-import { getProviderResponse } from '../../shared/services/openai.service';
+import { getProviderResponse, AiUnavailableError } from '../../shared/services/openai.service';
 import { validateAndResolveSketchfabModel } from './minerva.service';
 import { businessHackerService } from '../../shared/services/businessHacker.service';
 import { financialTickerService } from '../../shared/services/financialTicker.service';
@@ -339,9 +339,8 @@ CORE PEDAGOGICAL DIRECTIVES:
             voiceScript = `Here is an explanation of ${analysis.topic}`;
         }
 
-        if (!finalReply || finalReply.trim().length === 0) {
-            finalReply = `Hey ${studentName}, let's break down **${analysis.topic}** step by step!`;
-        }
+        // an empty answer is not replaced by a made-up line
+        if (!finalReply || finalReply.trim().length === 0) throw new AiUnavailableError();
 
         // Clean suggestions JSON tags if any
         finalReply = finalReply.replace(/||SUGGESTIONS_JSON||.*/gs, '').trim();
@@ -356,12 +355,10 @@ CORE PEDAGOGICAL DIRECTIVES:
             simulationConfig
         };
     } catch (err) {
-        console.error("[Learning Engine] Explanation generator failed:", err);
-        return {
-            reply: `Let's study ${analysis.topic} in our Virtual Lab. Check the explanations and interactive tools on the right panel.`,
-            voiceScript: `Let's study ${analysis.topic} in our Virtual Lab.`,
-            simulationConfig: null
-        };
+        console.error("[Learning Engine] Explanation generator failed:", (err as any)?.message || err);
+        // no invented explanation: the caller shows that the AI did not answer
+        if (err instanceof AiUnavailableError) throw err;
+        throw new AiUnavailableError();
     }
 };
 
@@ -461,30 +458,30 @@ Simulation Config: ${JSON.stringify(simulationConfig)}`
         const parsed = JSON.parse(content);
 
         return {
-            scientificAccuracy: parsed.scientificAccuracy || 15,
-            educationalAccuracy: parsed.educationalAccuracy || 15,
-            conceptMatch: parsed.conceptMatch || 15,
-            visualizationMatch: parsed.visualizationMatch || 15,
-            simulationMatch: parsed.simulationMatch || 15,
-            formulaAccuracy: parsed.formulaAccuracy || 10,
-            graphAccuracy: parsed.graphAccuracy || 10,
-            threeDAccuracy: parsed.threeDAccuracy || 5,
-            overallConfidence: parsed.overallConfidence || 95,
-            feedback: parsed.feedback || 'Validation passed successfully.'
+            scientificAccuracy: Number(parsed.scientificAccuracy) || 0,
+            educationalAccuracy: Number(parsed.educationalAccuracy) || 0,
+            conceptMatch: Number(parsed.conceptMatch) || 0,
+            visualizationMatch: Number(parsed.visualizationMatch) || 0,
+            simulationMatch: Number(parsed.simulationMatch) || 0,
+            formulaAccuracy: Number(parsed.formulaAccuracy) || 0,
+            graphAccuracy: Number(parsed.graphAccuracy) || 0,
+            threeDAccuracy: Number(parsed.threeDAccuracy) || 0,
+            overallConfidence: Number(parsed.overallConfidence) || 0,
+            feedback: parsed.feedback || ''
         };
     } catch (err) {
-        console.error("[Learning Engine] Validation failed, passing with default high score:", err);
+        console.error("[Learning Engine] Validation failed: nothing is passed without a real check:", err);
         return {
-            scientificAccuracy: 15,
-            educationalAccuracy: 15,
-            conceptMatch: 15,
-            visualizationMatch: 15,
-            simulationMatch: 15,
-            formulaAccuracy: 10,
-            graphAccuracy: 10,
-            threeDAccuracy: 5,
-            overallConfidence: 95,
-            feedback: 'Validation skipped due to system error.'
+            scientificAccuracy: 0,
+            educationalAccuracy: 0,
+            conceptMatch: 0,
+            visualizationMatch: 0,
+            simulationMatch: 0,
+            formulaAccuracy: 0,
+            graphAccuracy: 0,
+            threeDAccuracy: 0,
+            overallConfidence: 0,
+            feedback: 'Not checked: the AI did not answer.'
         };
     }
 };
