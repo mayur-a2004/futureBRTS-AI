@@ -57,7 +57,12 @@ app.use(express.json({ limit: '10mb', verify: (req: any, _res, buf) => { req.raw
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
 
 // P0-6: CORS allow-list (not open). Configure via FRONTEND_URL env or allow-list.
-const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173').split(',').map(s => s.trim());
+const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173').split(',').map(s => s.trim().replace(/\/$/, '')).filter(Boolean);
+// On this computer "localhost" and "127.0.0.1" are the same address: a listed loopback origin allows its twin too.
+for (const o of [...allowedOrigins]) {
+  const twin = o.includes('://localhost') ? o.replace('://localhost', '://127.0.0.1') : o.includes('://127.0.0.1') ? o.replace('://127.0.0.1', '://localhost') : '';
+  if (twin && !allowedOrigins.includes(twin)) allowedOrigins.push(twin);
+}
 app.use(cors({
   origin: (origin, callback) => {
     if (!origin || allowedOrigins.includes(origin)) {

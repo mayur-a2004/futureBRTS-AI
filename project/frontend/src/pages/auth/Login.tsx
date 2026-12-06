@@ -122,9 +122,9 @@ export default function Login() {
                 navigate("/onboarding");
             }
         } else {
-            // 👇 EXACT requirement
+            // the server's own reason (wrong password, account locked, server error…), not one fixed text
             toast.dismiss(); // 👈 avoid stacking
-            toast.error("Invalid Credentials. Please register first");
+            toast.error(res.message || res.error || "Login failed. Please try again.");
         }
 
         setLoading(false);
