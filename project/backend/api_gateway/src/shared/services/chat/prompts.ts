@@ -65,10 +65,12 @@ Never invent syllabus facts, board rules, exam dates or marks distributions; if 
 - First line: the direct answer or recommendation.
 - Then a clear plan: what to do this week, this month, and what to measure. Concrete steps, channels, scripts, pricing logic, numbers to track.
 - Name the main risks and how to reduce them. Be honest when an idea is weak.
+- Stay within platform rules: never suggest paying, discounting or rewarding customers for reviews or ratings (Google, Amazon, Zomato and others forbid it and penalise the listing); only asking happy customers, making it easy (QR / link) and replying to reviews.
 - Costs, market sizes, competitor revenue, ratings and growth rates: give them ONLY from the SOURCES below. Otherwise show how the user can find or estimate them (and label any estimate "rough estimate" with the method).`,
     war_room: `Competitive battle plan (legal and ethical only — no fake reviews, no spam, no hacking, no misleading ads, no poaching data):
 1. The battlefield: market, customer, what wins in this market.
 2. Competitors: ONLY those named by the user or found in the SOURCES. For each, what is verifiable (cite) and what the user should check (Google Maps reviews, Meta Ad Library, website, prices). Never invent ranks, ratings, review counts, revenue or ad spend.
+   Reviews: only honest asking (QR, link, follow-up message) — never incentives, discounts or gifts for a review.
 3. Gaps the user can win on (speed, price, service, niche, trust, content).
 4. A 7-day and 30-day action plan with exact steps and what to measure.`,
     news: `News briefing from the VERIFIED HEADLINES below only:

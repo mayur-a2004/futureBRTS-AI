@@ -33,7 +33,7 @@ const numbersIn = (text: string): number[] => {
 const isClaimFigure = (raw: string) => /₹|rs\.?|inr|\$|usd|€|£|%|percent|crore|\bcr\b|lakh|\blac\b|million|\bmn\b|billion|\bbn\b|trillion|°c/i.test(raw);
 
 const CLAIM_WORDS = /\b(market size|market is worth|is worth|revenue|turnover|valuation|valued at|cagr|market share|growing at|growth rate|funding|raised|net profit|profit of|rating of|rated|reviews|inflation|repo rate|gdp|population|trading at|closed at|stood at|reported|according to)\b/i;
-const ESTIMATE_WORDS = /\b(estimate|estimated|approx|approximately|around|roughly|assume|assuming|example|e\.g\.|for instance|such as|like|budget|target|aim|goal|kpi|suppose|say|test with|start with|spend|invest|price it|charge|plan for|set aside|offer|discount|off|jaise|jaisa|maan lo|maano|udaharan|misaal|lagbhag|andaz|andaaz|takriban|kam se kam|at least|up to|upto)\b|लगभग|जैसे/i;
+const ESTIMATE_WORDS = /\b(estimate|estimated|approx|approximately|around|roughly|assume|assuming|example|e\.g\.|for instance|such as|like|budget|target|aim|goal|kpi|suppose|say|test with|start with|spend|invest|price it|charge|plan for|set aside|offer|discount|off|jaise|jaisa|maan lo|maano|udaharan|misaal|lagbhag|andaz|andaaz|takriban|kam se kam|at least|up to|upto|top|bottom|within|threshold|aim for|lakshya)\b|[≥≤]|>=|<=|लगभग|जैसे|लक्ष्य/i;
 
 /** Figures in the answer that look like checkable facts but are not in the evidence. */
 export const unsupportedFigures = (answer: string, ev: Evidence, plan: RoutePlan): string[] => {

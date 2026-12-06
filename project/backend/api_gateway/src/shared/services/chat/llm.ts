@@ -47,6 +47,9 @@ const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const DEFAULT_ANSWER_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
 const DEFAULT_ROUTER_MODELS = ['qwen/qwen3.8-27b', 'openai/gpt-oss-20b', 'openai/gpt-oss-120b'];
 
+// Free-tier output-tokens-per-minute limit of a model (max_tokens above it is refused at once).
+const OUTPUT_CAP: Record<string, number> = { 'qwen/qwen3.8-27b': 900 };
+
 type Room = { tokens: number; tokensResetAt: number; requests: number; requestsResetAt: number; blockedUntil: number };
 const room = new Map<string, Room>();
 
@@ -269,13 +272,21 @@ const buildAttempts = async (o: LlmOptions, messages: ChatMessage[], timeoutMs: 
                             // the thinking is streamed apart from the answer (delta.reasoning)
                             if (oo.onToken || oo.onThink) extra.include_reasoning = true; else extra.include_reasoning = false;
                         }
-                        const r = await callOpenAiCompatible({ url: GROQ_URL, key, model, provider: 'groq', extra }, msgs, oo, timeoutMs);
+                        // some models allow few output tokens a minute (qwen: 1,000); a longer answer
+                        // is continued in the next call instead of being refused
+                        const cap = OUTPUT_CAP[model];
+                        const oc = cap && (oo.maxTokens ?? 3000) > cap ? { ...oo, maxTokens: cap } : oo;
+                        const r = await callOpenAiCompatible({ url: GROQ_URL, key, model, provider: 'groq', extra }, msgs, oc, timeoutMs);
                         if (r.headers) readRoom(model, r.headers);
                         if (r.status === 429) {
+                            // per-minute limits send retry-after; the daily limit (TPD) only says
+                            // "Please try again in 4m1.05s" in the message
                             const ra = Number(r.headers?.get('retry-after') || 0) * 1000;
+                            const said = /try again in ([\dhms.]+)/i.exec(r.error || '');
                             const rm = room.get(model) || { tokens: 0, tokensResetAt: 0, requests: 0, requestsResetAt: 0, blockedUntil: 0 };
-                            rm.blockedUntil = Date.now() + (ra || 20000);
+                            rm.blockedUntil = Date.now() + (ra || (said ? parseDuration(said[1]) : 0) || 20000);
                             room.set(model, rm);
+                            if (/tokens per day|TPD/i.test(r.error || '')) console.warn(`[AI] ${model}: free daily token limit reached; next try in ${Math.round((rm.blockedUntil - Date.now()) / 1000)} s`);
                         }
                         return r;
                     },

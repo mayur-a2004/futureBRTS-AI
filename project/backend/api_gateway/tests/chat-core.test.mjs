@@ -54,6 +54,9 @@ test('advice: plan targets are not flagged, invented market facts are', () => {
     assert.deepEqual(verify.unsupportedFigures('Start with a ₹5,000 test budget and offer 10% off to the first 50 customers.', ev, p), []);
     const bad = verify.unsupportedFigures('The Indian EV market size is ₹50,000 crore and growing at 45% CAGR.', ev, p);
     assert.ok(bad.length >= 1, 'market size / CAGR with no source is flagged');
+    // goals the user should aim for are not facts
+    assert.deepEqual(verify.unsupportedFigures('Demo-to-trial conversion ≥ 30%. Call the top 5 % revenue accounts within 48 h.', ev, p), []);
+    assert.ok(verify.unsupportedFigures('Industry average conversion is 2.5 %, as reported by Shopify.', ev, p).length >= 1, 'a benchmark with no source is flagged');
 });
 
 test('citations to missing sources and links that were never fetched are removed', () => {
