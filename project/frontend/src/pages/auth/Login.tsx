@@ -24,7 +24,7 @@ const DEFAULT_UI = {
 const SCHOOL_LOGIN_ERRORS: Record<string, string> = {
     erp_not_configured: "Login with your school is not connected yet.",
     erp_sso_state: "The school login took too long or was opened twice. Please try again.",
-    erp_access_denied: "The school login was cancelled.",
+    erp_access_denied: "The school did not allow this login.",
     erp_consent_required: "A parent has to give consent in the school app before this login can be used.",
     erp_school_suspended: "Your school's account is paused. Please contact the school.",
     erp_already_linked: "This school account is already connected to another BRTS account.",
@@ -50,7 +50,8 @@ export default function Login() {
         const tokenVal = params.get("token");
         const userJson = params.get("user");
         const ssoError = params.get("error");
-        if (ssoError) setError(schoolLoginError(ssoError));
+        const ssoReason = params.get("reason");
+        if (ssoError) setError(ssoReason ? `${schoolLoginError(ssoError)} ${ssoReason}` : schoolLoginError(ssoError));
         authApi.schoolSsoStatus().then(setSchoolSso);
 
         if (tokenVal && userJson) {

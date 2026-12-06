@@ -144,7 +144,7 @@ const getOrCreateProfile = async (userId: string) => {
             firstName: 'Guest',
             studentName: 'Guest',
             education_type: 'general',
-            grade_level: 'undergraduate',
+            grade_level: '',
             onboarding_done: true
         };
     }

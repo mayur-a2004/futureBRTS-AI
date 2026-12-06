@@ -25,7 +25,8 @@ export interface RegionalGroundTruth {
 }
 
 class BusinessHackerService {
-    private newsCache: { timestamp: number; items: LiveNewsItem[] } | null = null;
+    // one cache per topic (BUSINESS headlines and TOP headlines are different lists)
+    private newsCacheByTopic: Record<string, { timestamp: number; items: LiveNewsItem[] }> = {};
     private readonly NEWS_CACHE_TTL_MS = 1000 * 60 * 15; // 15 mins
 
     /**
@@ -188,7 +189,9 @@ class BusinessHackerService {
             "today business", "aaj ka kaam", "aaj ka working", "industry update"
         ];
         if (newsTriggers.some(t => low.includes(t))) return true;
-        if (/\b(today|aaj)\b.*\b(news|update|updates|market|working|process|khabar|status|headline|bhav|samachar|kaam)\b/i.test(low)) return true;
+        // "aj ki news", "news kya hai", "aaj ki khabar", "headlines" (Hinglish spellings too)
+        if (/\b(news|khabar|khabre|khabrein|samachar|headlines?)\b/i.test(low)) return true;
+        if (/\b(today|aaj|aj)\b.*\b(news|update|updates|market|working|process|khabar|status|headline|bhav|samachar|kaam)\b/i.test(low)) return true;
         if (/\b(stock|share|nifty|sensex|market)\b.*\b(today|aaj|update|live|status|trend)\b/i.test(low)) return true;
         return false;
     }
@@ -209,10 +212,11 @@ class BusinessHackerService {
      * Fetches real live news headlines from Google News RSS (NDTV, Economic Times, Mint, TechCrunch, etc.)
      */
     async fetchLiveNews(topic: string = "BUSINESS"): Promise<{ items: LiveNewsItem[]; promptSnippet: string }> {
-        if (this.newsCache && Date.now() - this.newsCache.timestamp < this.NEWS_CACHE_TTL_MS) {
+        const cached = this.newsCacheByTopic[topic];
+        if (cached && Date.now() - cached.timestamp < this.NEWS_CACHE_TTL_MS) {
             return {
-                items: this.newsCache.items,
-                promptSnippet: this.formatNewsPrompt(this.newsCache.items)
+                items: cached.items,
+                promptSnippet: this.formatNewsPrompt(cached.items)
             };
         }
         try {
@@ -252,14 +256,19 @@ class BusinessHackerService {
                 return parsed;
             };
             const [indiaXml, globalXml] = await Promise.all([
-                fetchWithTimeout("https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-IN&gl=IN&ceid=IN:en"),
-                fetchWithTimeout("https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en&gl=US&ceid=US:en")
+                // TOP = the day's top stories (India + world); otherwise the business section
+                fetchWithTimeout(topic === "TOP"
+                    ? "https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en"
+                    : "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-IN&gl=IN&ceid=IN:en"),
+                fetchWithTimeout(topic === "TOP"
+                    ? "https://news.google.com/rss/headlines/section/topic/WORLD?hl=en-IN&gl=IN&ceid=IN:en"
+                    : "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en&gl=US&ceid=US:en")
             ]);
             const domesticItems = parseXml(indiaXml, "domestic", 6);
             const globalItems = parseXml(globalXml, "global", 4);
             const combinedItems = [...domesticItems, ...globalItems];
             if (combinedItems.length > 0) {
-                this.newsCache = { timestamp: Date.now(), items: combinedItems };
+                this.newsCacheByTopic[topic] = { timestamp: Date.now(), items: combinedItems };
             }
             return {
                 items: combinedItems,

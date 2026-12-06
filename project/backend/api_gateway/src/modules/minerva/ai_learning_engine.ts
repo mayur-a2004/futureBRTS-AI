@@ -14,6 +14,7 @@ import { financialTickerService } from '../../shared/services/financialTicker.se
 import { omniGroundingService } from '../../shared/services/omniGrounding.service';
 import { liveWebSearchService } from '../../shared/services/liveWebSearch.service';
 import { liveIntelligenceService } from '../../shared/services/liveIntelligence.service';
+import { liveFactsBlock } from '../../shared/services/liveFacts';
 
 /**
  * Fast-path detector for casual greetings, short social messages & acknowledgments.
@@ -21,7 +22,7 @@ import { liveIntelligenceService } from '../../shared/services/liveIntelligence.
  */
 export const isCasualGreeting = (msg: string): boolean => {
     if (!msg || typeof msg !== 'string') return false;
-    const clean = msg.trim().toLowerCase().replace(/[!?.,;:]+$/, '');
+    const clean = msg.trim().toLowerCase().replace(/[\s!?.,;:]+$/, '').trim();
     if (!clean) return true;
     const casualRegex = /^(hi|hello|hlo|hey|hyy?|heyy+|hola|namaste|pranam|kese ho|kaise ho|how are you|how r u|kya haal|kya haal hai|sup|what'?s up|thank ?you|thanks?|thx|dhanyawad|shukriya|ok|okay|done|got it|noted|alright|all right|perfect|understood|bye|goodbye|see you|tata|good morning|good afternoon|good evening|good night|yo)$/i;
     if (casualRegex.test(clean)) return true;
@@ -287,13 +288,13 @@ export const verifyAndGenerateExplanation = async (
     studentProfile: any
 ): Promise<{ reply: string; voiceScript: string; simulationConfig: any }> => {
     try {
-        const studentName = studentProfile?.firstName || studentProfile?.studentName || studentProfile?.name || 'Mayur';
+        const studentName = studentProfile?.firstName || studentProfile?.studentName || studentProfile?.name || '';
         const systemPrompt = `You are Future Education OS — an elite AI Master Professor and caring elder brother/mentor.
 Student Name: "${studentName}"
 Topic: "${analysis.topic}"
 Subject: "${analysis.subject}"
-Grade: "${studentProfile?.grade_level || 'General'}"
-Board: "${studentProfile?.board || 'CBSE'}"
+Grade: "${studentProfile?.grade_level || 'not given'}"
+Board: "${studentProfile?.board || 'not given'}"
 
 CORE PEDAGOGICAL DIRECTIVES:
 1. **LANGUAGE PRIORITY (CRITICAL)**:
@@ -314,7 +315,8 @@ CORE PEDAGOGICAL DIRECTIVES:
    - For code: Output complete, production-ready, clean code with syntax highlighting and comments.
    - For formal tasks (letters, essays, applications): Output the full, beautifully formatted document ready to use.
    - No LaTeX delimiters ($ or $$); use plain text or clean Unicode (e.g. E = mc², H₂O, F = ma).
-   - Address ${studentName} naturally and encouragingly.`
+   - ${studentName ? `Address ${studentName} naturally and encouragingly.` : 'The student\'s name is not known: do not invent one.'}
+${liveFactsBlock()}`
 
         const userContent = Array.isArray(message) ? message : `Student message: "${message}"`;
         const res = await getProviderResponse([
@@ -345,7 +347,7 @@ CORE PEDAGOGICAL DIRECTIVES:
         // Clean suggestions JSON tags if any
         finalReply = finalReply.replace(/||SUGGESTIONS_JSON||.*/gs, '').trim();
 
-        if (finalReply.includes("Hey Student")) {
+        if (studentName && finalReply.includes("Hey Student")) {
             finalReply = finalReply.replace(/Hey Student,?/g, `Hey ${studentName},`);
         }
 
@@ -566,19 +568,20 @@ export const executeProductionLearningEngine = async (
 
         // Fast-Path Gatekeeper: Casual Chat / Procedural Acknowledgment
     if (!imageBase64 && isCasualGreeting(message)) {
-        const studentName = studentProfile?.firstName || studentProfile?.studentName || studentProfile?.name || 'Mayur';
-        const clean = (message || '').trim().toLowerCase().replace(/[!?.,;:]+$/, '');
+        const studentName = studentProfile?.firstName || studentProfile?.studentName || studentProfile?.name || '';
+        const clean = (message || '').trim().toLowerCase().replace(/[\s!?.,;:]+$/, '').trim();
         let greetingReply = '';
+        const who = studentName ? `, **${studentName}**` : '';
         if (/^(thank ?you|thanks?|thx|dhanyawad|shukriya)$/i.test(clean)) {
-            greetingReply = `You're very welcome, **${studentName}**! Always here to help you excel. Which topic or question should we tackle next? 🚀`;
+            greetingReply = `You're very welcome${who}! Always here to help you excel. Which topic or question should we tackle next? 🚀`;
         } else if (/^(ok|okay|done|got it|noted|alright|all right|perfect|understood)$/i.test(clean)) {
-            greetingReply = `Great, **${studentName}**! Let me know if you want to test your understanding with a quick practice problem or move on to a new concept.`;
+            greetingReply = `Great${who}! Let me know if you want to test your understanding with a quick practice problem or move on to a new concept.`;
         } else if (/^(how are you|how r u|kese ho|kaise ho)$/i.test(clean)) {
-            greetingReply = `I'm doing great and fully energized to learn with you, **${studentName}**! What subject or doubt are we solving today?`;
+            greetingReply = `I'm doing great and ready to learn with you${who}! What subject or doubt are we solving today?`;
         } else if (/^(bye|goodbye|see you|tata)$/i.test(clean)) {
-            greetingReply = `Goodbye, **${studentName}**! Keep studying smart, and feel free to reach out whenever you need help. Have an awesome day!`;
+            greetingReply = `Goodbye${who}! Keep studying smart, and feel free to reach out whenever you need help. Have an awesome day!`;
         } else {
-            greetingReply = `Hello **${studentName}**! 👋 Great to see you. How can I help you with your studies today? Feel free to ask any doubt, homework question, or topic you'd like to master!`;
+            greetingReply = `Hello${who}! 👋 Great to see you. How can I help you with your studies today? Feel free to ask any doubt, homework question, or topic you'd like to master!`;
         }
         return {
             intent: { intent: 'casual_chat', subject: 'General', topic: 'Conversation', confidence: 1.0 },
@@ -600,7 +603,6 @@ export const executeProductionLearningEngine = async (
             if (ticker) {
                 const sign = ticker.change >= 0 ? '+' : '';
                 const currSym = ticker.currency === 'INR' ? '₹' : (ticker.currency === 'USD' ? '$' : ticker.currency);
-                const isBonusRelevant = ticker.symbol.includes('RELIANCE');
 
                 let reply = `## 📈 Live Market Quote: **${ticker.name} (${ticker.symbol})**\n\n` +
                     `> 🟢 **Verified Live LTP**: **${currSym}${ticker.price.toLocaleString('en-IN')} ${ticker.currency}** (${sign}${currSym}${ticker.change.toFixed(2)} / ${sign}${ticker.changePercent.toFixed(2)}%)\n\n` +
@@ -614,19 +616,17 @@ export const executeProductionLearningEngine = async (
                     `| **52-Week High / Low** | ${currSym}${ticker.fiftyTwoWeekHigh.toLocaleString('en-IN')} / ${currSym}${ticker.fiftyTwoWeekLow.toLocaleString('en-IN')} |\n` +
                     `| **Exchange Data Source** | Official National Stock Exchange (NSE) / BSE verified tick |\n\n` +
                     `### 🎓 Educational Concept: How Stock Pricing Works\n` +
-                    (isBonusRelevant ? `- **Why is the price around ₹1,160 instead of ₹3,000?**: In October 2024, Reliance Industries issued a **1:1 Bonus Share** to all shareholders. Every investor received 1 additional free share for every share they owned. This doubled the total number of shares and mathematically adjusted the per-share trading price into the ₹1,160 - ₹1,300 zone without changing the investor total wealth!\n` : '') +
                     `- **LTP (Last Traded Price)** reflects the exact price of the most recent completed trade on the stock exchange.\n\n`;
 
                 const marketVideo = await liveWebSearchService.resolveYouTubeVideo('cnbc awaaz live stream');
-                const marketVideoUrl = marketVideo?.watchUrl || 'https://www.youtube.com/watch?v=nMyLls5xrqM';
-                reply += `\n[📺 Watch Live Market & Business Bulletin](${marketVideoUrl})`;
+                if (marketVideo?.watchUrl) reply += `\n[📺 Watch Live Market & Business Bulletin](${marketVideo.watchUrl})`;
 
                 return {
                     intent: { intent: 'financial_quote', subject: 'Economics & Commerce', topic: `${ticker.name} Live Price`, confidence: 1.0 },
                     reply,
                     lab_config: null,
                     suggestions: [
-                        'Explain what a 1:1 Bonus Share means',
+                        'Explain what a bonus share means',
                         'Show Nifty 50 live level',
                         'How do stock exchanges match orders?'
                     ]
@@ -787,29 +787,43 @@ export const executeProductionLearningEngine = async (
     }
 
     // Fast-Path Gatekeeper 2: Real-Time Current Affairs, Economy & Market News
-    if (!imageBase64 && businessHackerService.isNewsQuery(message)) {
+    const wantsNews = businessHackerService.isNewsQuery(message) || /\b(news|khabar|khabre|khabrein|samachar|headlines?)\b/i.test(message);
+    if (!imageBase64 && wantsNews) {
         try {
-            const liveNews = await businessHackerService.fetchLiveNews();
-            const studentName = studentProfile?.firstName || studentProfile?.studentName || studentProfile?.name || 'Mayur';
-            const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+            const isMarketNews = /\b(market|share|stock|sensex|nifty|business|economy|rupee)\b/i.test(message);
+            const liveNews = await businessHackerService.fetchLiveNews(isMarketNews ? 'BUSINESS' : 'TOP');
+            if (!liveNews.items.length) {
+                // no feed reached: say so — never a made-up briefing
+                return {
+                    intent: { intent: 'current_affairs', subject: 'Current Affairs', topic: 'News', confidence: 1.0 },
+                    reply: `Live news could not be fetched right now, so I won't guess any headline. 🙏\n\nIt is **${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'full', timeStyle: 'short' })} IST**. Please try again in a minute, or read the latest on a trusted news site.`,
+                    lab_config: null,
+                    suggestions: ['Try the news again', 'Explain a current-affairs concept']
+                };
+            }
+            const studentName = studentProfile?.firstName || studentProfile?.studentName || studentProfile?.name || '';
+            const todayStr = new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
 
             const newsSystemPrompt = `You are Future Education OS — Master Professor of Current Affairs, Economics & General Knowledge.
 Student Name: "${studentName}"
 Grade: "${studentProfile?.grade_level || 'not given'}"
 Board: "${studentProfile?.board || 'not given'}"
 
-TASK: Deliver a structured, educational, and inspiring Current Affairs & Economic Briefing based on today's real verified news headlines:
+TASK: Deliver a structured, educational Current Affairs briefing based ONLY on these real headlines (fetched just now from Google News):
 ${liveNews.promptSnippet}
+
+HEADLINE RULES (CRITICAL):
+- Use ONLY the headlines listed above. Do not add any other event, number, scheme or rate.
+- Give each item its source and a link from the list. If a section has no headline above, leave that section out.
+- Answer the time/date part of the question from LIVE FACTS below.
+${liveFactsBlock()}
 
 CORE PEDAGOGICAL DIRECTIVES:
 1. **LANGUAGE PRIORITY**: Default is clear, engaging Standard English. If the student explicitly asked in Hindi ("hindi me samjhao", "hindi please", or typed in Devnagari Hindi), explain in pure, natural, grammatically correct Hindi.
 2. **2-TIER PRIORITY STRUCTURE**:
-   - Deliver a clear headline with date: ## 📰 Today's Current Affairs & Economic Pulse: ${todayStr}
-   - ### 🇮🇳 Priority 1: National Economy, Markets & Domestic Industry (India First)
-     * Summarize Indian stock markets (Nifty 50, Sensex) and key corporate earnings/capex mentioned in Tier 1.
-     * Include Markdown table: | Sector / Company | Today's Key Event | Educational Concept / Impact | Verified Source |
-   - ### 🌍 Priority 2: Global Pulse & International Relations
-     * Summarize Wall Street (Nasdaq/S&P 500), commodities (Brent crude, gold), and currency impact on India.
+   - Deliver a clear headline with date: ## 📰 Today's News: ${todayStr}
+   - ### 🇮🇳 India — the India headlines above, with source and link.
+   - ### 🌍 World — the world headlines above, with source and link.
 3. **EDUCATIONAL VALUE-ADD**:
    - Explain 1-2 core economic concepts simply (e.g. why fuel prices move, what quarterly earnings mean for jobs, or how interest rates work) so the student learns real-world economics.
 4. Conclude with 3 educational next steps.`;
@@ -900,8 +914,8 @@ CORE PEDAGOGICAL DIRECTIVES:
     const lab_config = {
         subject: (analysis.subject || 'general').toLowerCase(),
         topic: analysis.topic.substring(0, 60),
-        grade_level: studentProfile?.grade_level || 'class_10',
-        board: studentProfile?.board || 'cbse',
+        grade_level: studentProfile?.grade_level || '',
+        board: studentProfile?.board || '',
         sensitivity_level: 0,
         content_layers,
         diagram_type: planned.resPlan.mermaidSchema ? 'dynamic_mermaid' : 'biology_general_diagram',
@@ -924,16 +938,18 @@ CORE PEDAGOGICAL DIRECTIVES:
 
     const rawTopic = (analysis.topic || 'this concept').trim();
     const cleanTopic = rawTopic.length > 30 ? rawTopic.substring(0, 30) + '...' : rawTopic;
-    const isBioOrScience = /\b(heart|brain|cell|skeleton|dna|atom|engine|planet|eye|lungs|kidney|solar system|circulatory|photosynthesis)\b/i.test(analysis.topic || message);
-    if (model3D.modelId || isBioOrScience) {
-        const uid = model3D.modelId || 'e4b3e83b3e944b94a2b270a4484931a7';
-        cleanReply += `\n\n[Interactive 3D Model: ${analysis.topic || 'Human Anatomy'}](https://sketchfab.com/models/${uid})\n`;
+    // Videos and 3D models only for a real study topic (not for chat, date/time or news questions)
+    const isStudyTopic = (analysis.intent === 'learn_topic' || analysis.intent === 'ask_doubt')
+        && !/^(general|conversation|general knowledge)$/i.test(String(analysis.subject || '').trim())
+        && !/\b(time|date|day|year|month|kitne baje|samay|news|khabar|weather|mausam)\b/i.test(message);
+    if (isStudyTopic && model3D.modelId) {
+        cleanReply += `\n\n[Interactive 3D Model: ${analysis.topic}](https://sketchfab.com/models/${model3D.modelId})\n`;
     }
-    if (planned.resPlan?.youtubeQuery || isBioOrScience) {
-        const queryTerm = planned.resPlan?.youtubeQuery || (analysis.topic + ' educational 3D animation');
+    if (isStudyTopic && planned.resPlan?.youtubeQuery) {
+        const queryTerm = planned.resPlan.youtubeQuery;
         const ytResolved = await liveWebSearchService.resolveYouTubeVideo(queryTerm);
         if (ytResolved?.watchUrl) {
-            cleanReply += `\n[Watch Educational Video: ${analysis.topic || 'Science'}](${ytResolved.watchUrl})\n`;
+            cleanReply += `\n[Watch Educational Video: ${analysis.topic}](${ytResolved.watchUrl})\n`;
         }
     }
 

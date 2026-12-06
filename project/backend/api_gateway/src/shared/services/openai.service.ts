@@ -8,6 +8,7 @@ import { financialTickerService } from './financialTicker.service';
 import { omniGroundingService } from './omniGrounding.service';
 import { liveWebSearchService } from './liveWebSearch.service';
 import { liveIntelligenceService } from './liveIntelligence.service';
+import { liveFactsBlock, isSmallTalk } from './liveFacts';
 import {
   PERSONA_REGISTRY,
   getPersona,
@@ -1462,9 +1463,12 @@ CURRENT MODE: ${activeMode.toUpperCase()}
 
             // Formatting instruction dynamically routed by query intent & subject
             contextInjection += getResponseFormattingInstruction(userMessage, systemContext?.userContext?.name);
+            // the real date/time + never invent live facts
+            contextInjection += liveFactsBlock();
+            const smallTalk = isSmallTalk(userMessage);
 
-            // 🖼️ REAL-TIME MEDIA & ENCYCLOPEDIC ENRICHMENT (Wikipedia / Verified Images)
-            try {
+            // 🖼️ REAL-TIME MEDIA & ENCYCLOPEDIC ENRICHMENT (Wikipedia / Verified Images) — not for "hello" / small talk
+            if (!smallTalk) try {
                 const mediaEnrichment = await mediaEnrichmentService.enrichQuery(userMessage);
                 if (mediaEnrichment?.injectionPrompt) {
                     contextInjection += mediaEnrichment.injectionPrompt;
@@ -1489,7 +1493,7 @@ CURRENT MODE: ${activeMode.toUpperCase()}
             }
 
             // 🌐 OMNI-GROUNDING ENGINE (Wikipedia, Govt PIB, Live TV, E-Commerce Products)
-            try {
+            if (!smallTalk) try {
                 const omniPrompt = await omniGroundingService.buildOmniGroundingPrompt(userMessage);
                 if (omniPrompt) {
                     contextInjection += omniPrompt;
@@ -1500,7 +1504,7 @@ CURRENT MODE: ${activeMode.toUpperCase()}
             }
 
             // 🌐 LIVE REAL-TIME WEB SEARCH & MEDIA RETRIEVAL ENGINE (Zero Cutoff - Live Web, News, Images & Verified YouTube)
-            try {
+            if (!smallTalk) try {
                 const liveWebResult = await liveWebSearchService.searchAndEnrich(userMessage);
                 if (liveWebResult?.injectionPrompt) {
                     contextInjection += liveWebResult.injectionPrompt;
@@ -1541,7 +1545,7 @@ CURRENT MODE: ${activeMode.toUpperCase()}
 
             if (businessHackerService.isNewsQuery(userMessage)) {
                 try {
-                    const liveNews = await businessHackerService.fetchLiveNews();
+                    const liveNews = await businessHackerService.fetchLiveNews(/\b(market|share|stock|sensex|nifty|business|economy)\b/i.test(userMessage) ? 'BUSINESS' : 'TOP');
                     if (liveNews.promptSnippet) {
                         contextInjection += liveNews.promptSnippet;
                         console.log(`📰 [LiveNews] Injected ${liveNews.items.length} real-time verified headlines`);
@@ -1749,9 +1753,12 @@ CURRENT MODE: ${activeMode.toUpperCase()}
 
             // Formatting instruction dynamically routed by query intent & subject
             contextInjection += getResponseFormattingInstruction(userMessage, systemContext?.userContext?.name);
+            // the real date/time + never invent live facts
+            contextInjection += liveFactsBlock();
+            const smallTalk = isSmallTalk(userMessage);
 
-            // 🖼️ REAL-TIME MEDIA & ENCYCLOPEDIC ENRICHMENT (Wikipedia / Verified Images)
-            try {
+            // 🖼️ REAL-TIME MEDIA & ENCYCLOPEDIC ENRICHMENT (Wikipedia / Verified Images) — not for "hello" / small talk
+            if (!smallTalk) try {
                 const mediaEnrichment = await mediaEnrichmentService.enrichQuery(userMessage);
                 if (mediaEnrichment?.injectionPrompt) {
                     contextInjection += mediaEnrichment.injectionPrompt;
@@ -1776,7 +1783,7 @@ CURRENT MODE: ${activeMode.toUpperCase()}
             }
 
             // 🌐 OMNI-GROUNDING ENGINE (Wikipedia, Govt PIB, Live TV, E-Commerce Products)
-            try {
+            if (!smallTalk) try {
                 const omniPrompt = await omniGroundingService.buildOmniGroundingPrompt(userMessage);
                 if (omniPrompt) {
                     contextInjection += omniPrompt;
@@ -1787,7 +1794,7 @@ CURRENT MODE: ${activeMode.toUpperCase()}
             }
 
             // 🌐 LIVE REAL-TIME WEB SEARCH & MEDIA RETRIEVAL ENGINE (Zero Cutoff - Live Web, News, Images & Verified YouTube)
-            try {
+            if (!smallTalk) try {
                 const liveWebResult = await liveWebSearchService.searchAndEnrich(userMessage);
                 if (liveWebResult?.injectionPrompt) {
                     contextInjection += liveWebResult.injectionPrompt;
@@ -1828,7 +1835,7 @@ CURRENT MODE: ${activeMode.toUpperCase()}
 
             if (businessHackerService.isNewsQuery(userMessage)) {
                 try {
-                    const liveNews = await businessHackerService.fetchLiveNews();
+                    const liveNews = await businessHackerService.fetchLiveNews(/\b(market|share|stock|sensex|nifty|business|economy)\b/i.test(userMessage) ? 'BUSINESS' : 'TOP');
                     if (liveNews.promptSnippet) {
                         contextInjection += liveNews.promptSnippet;
                         console.log(`📰 [LiveNews] Injected ${liveNews.items.length} real-time verified headlines`);

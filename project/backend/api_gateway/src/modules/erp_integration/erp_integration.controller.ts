@@ -109,9 +109,13 @@ export const erpIntegrationController: Record<string, (req: Request, res: Respon
         const front = ssoConfig().frontendUrl;
         // a logged-in account that connects its school (Journey B) comes back to its settings, not to the login page
         let linking = false;
-        const fail = (code: string) => res.redirect(linking
-            ? `${front}/settings?schoolError=${encodeURIComponent(code)}`
-            : `${front}/auth/login?error=${encodeURIComponent(code)}`);
+        // the ERP's own reason (e.g. "only members of test schools may connect") goes along, so the screen can say why
+        const fail = (code: string, reason = '') => {
+            const why = reason ? `&reason=${encodeURIComponent(reason.slice(0, 300))}` : '';
+            return res.redirect(linking
+                ? `${front}/settings?schoolError=${encodeURIComponent(code)}${why}`
+                : `${front}/auth/login?error=${encodeURIComponent(code)}${why}`);
+        };
         try {
             const state = String(req.query.state || '');
             const saved = await takeState(state);
@@ -123,7 +127,7 @@ export const erpIntegrationController: Record<string, (req: Request, res: Respon
                 if (error === 'login_required' && saved.prompt === 'none' && !saved.retried) {
                     return res.redirect(await buildAuthorizeUrl({ linkUserId: saved.linkUserId, retried: true }));
                 }
-                return fail(`erp_${error}`);
+                return fail(`erp_${error}`, String(req.query.error_description || ''));
             }
             const code = String(req.query.code || '');
             if (!code) return fail('erp_sso_missing_code');
