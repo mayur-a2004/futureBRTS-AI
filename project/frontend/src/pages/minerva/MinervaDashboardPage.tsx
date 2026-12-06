@@ -18,7 +18,7 @@ const MinervaDashboardPage: React.FC = () => {
     const [stats, setStats] = useState<any>({
         total_exams_taken: 0,
         activeRoadmaps: 0,
-        averageScore: 85,
+        averageScore: 0,
         streak: 0,
         weeklyMinutes: [0, 0, 0, 0, 0, 0, 0],
         chartData: []
@@ -60,7 +60,7 @@ const MinervaDashboardPage: React.FC = () => {
                         ...prev,
                         total_exams_taken: statsData.stats.total_exams || 0,
                         activeRoadmaps: statsData.stats.active_roadmaps || 0,
-                        averageScore: statsData.stats.avg_exam_score || 85,
+                        averageScore: statsData.stats.avg_exam_score || 0,
                         streak: statsData.stats.study_streak ?? 0,
                         weeklyMinutes: statsData.stats.weeklyMinutes || [0, 0, 0, 0, 0, 0, 0],
                         chartData: statsData.stats.chartData || [],
@@ -172,7 +172,7 @@ const MinervaDashboardPage: React.FC = () => {
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
                     {[
                         { label: 'Exams Taken', value: stats.total_exams_taken, icon: <BookOpen className="text-indigo-450" />, path: "/future-education/exams", desc: "View results & insights" },
-                        { label: 'Avg Exam Score', value: `${stats.averageScore}%`, icon: <Star className="text-yellow-450" />, path: "/future-education/exams", desc: "Subject proficiency" },
+                        { label: 'Avg Exam Score', value: stats.total_exams_taken ? `${stats.averageScore}%` : '—', icon: <Star className="text-yellow-450" />, path: "/future-education/exams", desc: "Subject proficiency" },
                         { label: 'Study Streak', value: `${stats.streak} Days`, icon: <Flame className="text-orange-550" />, path: "/future-education/tasks", desc: "Consecutive days" },
                         { label: 'Active Paths', value: stats.activeRoadmaps, icon: <Trophy className="text-purple-450" />, path: "/future-education/roadmaps", desc: "Custom study roadmaps" },
                         { label: 'Pending Tasks', value: `${stats.pending_homework || 0} Task`, icon: <CheckSquare className="text-emerald-450" />, path: "/future-education/tasks", desc: "Assigned homework" },

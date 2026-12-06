@@ -208,14 +208,14 @@ export const AIMemoryCompanionWidget: React.FC = () => {
               <Swords size={14} /> ⚔️ Live Quiz & Exam Arena
             </span>
             <span className="text-[10px] font-bold text-purple-400 bg-purple-500/10 px-2 py-0.5 rounded-full">
-              Live Battle
+              Quiz Arena
             </span>
           </div>
 
           <div className="p-3 rounded-xl bg-zinc-900/80 border border-white/5 flex items-center justify-between gap-2">
             <div className="space-y-0.5">
-              <p className="text-xs font-bold text-white">Live Class Chemistry Battle</p>
-              <span className="text-[10px] text-purple-300">Tomorrow at 5:00 PM • Arena Hall</span>
+              <p className="text-xs font-bold text-white">1v1 quiz battles</p>
+              <span className="text-[10px] text-purple-300">Challenge a classmate on any topic</span>
             </div>
             <button
               onClick={() => navigate('/future-education/quiz-battle')}
