@@ -1,172 +1,35 @@
 {
+  "id": "/",
   "name": "Future BRTS - AI Education OS",
   "short_name": "Future BRTS",
-  "description": "India's #1 AI Education OS with 3D Virtual Labs, AI Exams, Quiz Battles & Code Builder",
+  "description": "AI learning for students, teachers and schools: roadmaps, exams, homework checking and quiz battles.",
   "start_url": "/",
-  "display": "standalone",
-  "background_color": "#0a0a0f",
-  "theme_color": "#4f46e5",
-  "orientation": "portrait-primary",
   "scope": "/",
-  "icons": [
-    {
-      "src": "/icons/icon-72x72.png",
-      "sizes": "72x72",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/icons/icon-96x96.png",
-      "sizes": "96x96",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/icons/icon-128x128.png",
-      "sizes": "128x128",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/icons/icon-144x144.png",
-      "sizes": "144x144",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/icons/icon-152x152.png",
-      "sizes": "152x152",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/icons/icon-192x192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/icons/icon-384x384.png",
-      "sizes": "384x384",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/icons/icon-512x512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
-  ],
-  "screenshots": [
-    {
-      "src": "/screenshots/desktop-dashboard.png",
-      "sizes": "1920x1080",
-      "type": "image/png",
-      "form_factor": "wide",
-      "label": "Dashboard View"
-    },
-    {
-      "src": "/screenshots/mobile-dashboard.png",
-      "sizes": "390x844",
-      "type": "image/png",
-      "form_factor": "narrow",
-      "label": "Mobile Dashboard"
-    }
-  ],
-  "categories": ["education", "productivity", "utilities"],
-  "shortcuts": [
-    {
-      "name": "Dashboard",
-      "short_name": "Dashboard",
-      "description": "Go to your dashboard",
-      "url": "/dashboard",
-      "icons": [{ "src": "/icons/dashboard-icon.png", "sizes": "192x192" }]
-    },
-    {
-      "name": "Future Education",
-      "short_name": "Education",
-      "description": "Open Future Education OS",
-      "url": "/future-education",
-      "icons": [{ "src": "/icons/education-icon.png", "sizes": "192x192" }]
-    },
-    {
-      "name": "Quiz Battle",
-      "short_name": "Quiz Battle",
-      "description": "Start a quiz battle",
-      "url": "/future-education/quiz-battle",
-      "icons": [{ "src": "/icons/battle-icon.png", "sizes": "192x192" }]
-    },
-    {
-      "name": "Builder",
-      "short_name": "Builder",
-      "description": "Open AI Code Builder",
-      "url": "/builder",
-      "icons": [{ "src": "/icons/builder-icon.png", "sizes": "192x192" }]
-    }
-  ],
-  "prefer_related_applications": false,
-  "related_applications": [],
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
   "background_color": "#0a0a0f",
   "theme_color": "#4f46e5",
-  "dir": "ltr",
   "lang": "en-IN",
+  "dir": "ltr",
+  "categories": ["education", "productivity"],
+  "icons": [
+    { "src": "/icons/icon-72x72.png", "sizes": "72x72", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-96x96.png", "sizes": "96x96", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-128x128.png", "sizes": "128x128", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-144x144.png", "sizes": "144x144", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-152x152.png", "sizes": "152x152", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-384x384.png", "sizes": "384x384", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/maskable-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
   "shortcuts": [
-    {
-      "name": "Dashboard",
-      "url": "/dashboard",
-      "description": "Go to dashboard"
-    },
-    {
-      "name": "Quiz Battle",
-      "url": "/future-education/quiz-battle",
-      "description": "Start a quiz battle"
-    },
-    {
-      "name": "Builder",
-      "url": "/builder",
-      "description": "Open code builder"
-    }
+    { "name": "Dashboard", "url": "/dashboard", "description": "Go to your dashboard", "icons": [{ "src": "/icons/icon-96x96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Future Education", "short_name": "Education", "url": "/future-education", "description": "Open Future Education", "icons": [{ "src": "/icons/icon-96x96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Quiz Battle", "url": "/future-education/quiz-battle", "description": "Start a quiz battle", "icons": [{ "src": "/icons/icon-96x96.png", "sizes": "96x96", "type": "image/png" }] }
   ],
-  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
-  "display": "standalone",
-  "orientation": "portrait-primary",
-  "scope": "/",
-  "launch_handler": {
-    "client_mode": "focus-existing"
-  },
-  "protocol_handlers": [
-    {
-      "protocol": "web+futurebrts",
-      "url": "/?action=%s"
-    }
-  ],
-  "launch_handler": {
-    "client_mode": "focus-existing"
-  },
-  "protocol_handlers": [
-    {
-      "protocol": "web+futurebrts",
-      "url": "/?action=%s"
-    }
-  ],
-  "share_target": {
-    "action": "/share",
-    "method": "POST",
-    "enctype": "multipart/form-data",
-    "params": {
-      "title": "title",
-      "text": "text",
-      "url": "url",
-      "files": [
-        {
-          "name": "files",
-          "accept": ["image/*", "application/pdf", "text/*"]
-        }
-      ]
-    }
-  },
-  "prefer_related_applications": false,
-  "display_override": ["window-controls-overlay", "standalone"],
-  "display": "standalone"
+  "launch_handler": { "client_mode": "focus-existing" },
+  "prefer_related_applications": false
 }

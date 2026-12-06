@@ -11,6 +11,7 @@ import {
     Users, Play, Copy, Check, Trophy, Send, X
 } from 'lucide-react';
 import { useI18n } from '@/i18n';
+import { studentClassOf } from '../../utils/myClass';
 
 const gradeColor: Record<string, string> = {
     'A+': 'text-emerald-400', A: 'text-emerald-400', B: 'text-indigo-400',
@@ -377,7 +378,7 @@ const MinervaExamListPage: React.FC = () => {
                     // the id of the student comes from the login; it is never made up here
                     studentId: String(user?._id || user?.id || ''),
                     studentName: user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || String(user?.name || user?.email || 'Student') : 'Student',
-                    grade: 'Class 10'
+                    grade: studentClassOf(user).label
                 })
             });
             const d = await res.json();
@@ -428,25 +429,27 @@ const MinervaExamListPage: React.FC = () => {
         if (!liveRoom || liveSubmitting) return;
         setLiveSubmitting(true);
         try {
-            const elapsedSeconds = Math.max(1, ((liveRoom.durationMinutes || 15) * 60) - liveTimeLeft);
-            const res = await fetch(`/api/v1/teacher-workspace/live-rooms/submit-answer`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-                body: JSON.stringify({
-                    roomCode: liveRoom.roomCode,
-                    studentId: user?._id || `STU-10492`,
-                    answer: { qId: 1, type: 'MCQ', text: 'Submitted live test paper', isCorrect: true, score: 10 }
-                })
-            });
-            const d = await res.json();
-            if (d.success && d.room) {
-                setLiveRoom(d.room);
-                setLiveView('LEADERBOARD');
-            } else {
-                setLiveView('LEADERBOARD');
+            // Each chosen option is sent as the student's answer; the server checks it against the key.
+            const questions: any[] = liveRoom.questions || [];
+            let latestRoom: any = null;
+            let failed = '';
+            for (const [qIdx, optIdx] of Object.entries(liveAnswers)) {
+                const q = questions[Number(qIdx)];
+                if (!q || !Array.isArray(q.options)) continue;
+                const res = await fetch(`/api/v1/teacher-workspace/live-rooms/submit-answer`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+                    body: JSON.stringify({ roomCode: liveRoom.roomCode, answer: { qId: q.questionId, text: String(q.options[optIdx] ?? '') } })
+                });
+                const d = await res.json().catch(() => ({}));
+                if (res.ok && d.success && d.room) latestRoom = d.room;
+                else { failed = d.message || d.error || `The answer was not saved (HTTP ${res.status}).`; break; }
             }
-        } catch (err) {
+            if (failed) { alert(failed); return; }
+            if (latestRoom) setLiveRoom(latestRoom);
             setLiveView('LEADERBOARD');
+        } catch (err: any) {
+            alert(`The answers were not saved: ${err?.message || 'network error'}`);
         } finally {
             setLiveSubmitting(false);
         }

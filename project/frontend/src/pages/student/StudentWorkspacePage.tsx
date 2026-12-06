@@ -8,6 +8,7 @@ import axios from 'axios';
 import { useAuth } from '@/context/AuthContext';
 import { AIMemoryCompanionWidget } from '@/components/education/AIMemoryCompanionWidget';
 import { useI18n } from '@/i18n';
+import { studentClassOf, orgIdOf } from '@/utils/myClass';
 
 export const StudentWorkspacePage: React.FC = () => {
   const { t } = useI18n();
@@ -29,12 +30,14 @@ export const StudentWorkspacePage: React.FC = () => {
   const { user, token, updateUser } = useAuth() as any;
   
   const studentName = user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'Student' : 'Student';
-  const studentId = user?.id || 'STU-10492';
-  const tenantOrgId = user?.tenantOrgId || (user?.schoolName ? user.schoolName.toLowerCase().replace(/\s+/g, '_') : 'ldrp_institute_of_technology__research');
-  
-  const rawStandard = user?.standard ? user.standard.toString().replace(/^class_/i, '') : '11';
-  const section = user?.section || 'A';
-  const classId = user?.classId || `CLASS-${rawStandard.toUpperCase()}${section.toUpperCase()}`;
+  const studentId = user?.id || user?._id || '';
+  // School and class come from the student's own account only; '' when not linked.
+  const tenantOrgId = orgIdOf(user);
+  const myClass = studentClassOf(user);
+  const rawStandard = myClass.standard;
+  const section = myClass.section;
+  const classId = myClass.key;
+  const classLabel = myClass.label;
 
   const [activeTab, setActiveTab] = useState<'roadmap' | 'tasks' | 'schedule' | 'arena'>('roadmap');
   const [scheduleSubTab, setScheduleSubTab] = useState<'timetable' | 'attendance'>('timetable');
@@ -211,10 +214,10 @@ export const StudentWorkspacePage: React.FC = () => {
       if (res.data && res.data.response) {
         setDoubtResponse(res.data.response);
       } else {
-        setDoubtResponse(`🤖 **AI Tutor Guidance for ${activeDoubtHw.subject}**:\n\nFor "${activeDoubtHw.title}", step 1 is to review textbook formulas for ${activeDoubtHw.chapter || 'the topic'}. Standard approach:\n1. Identify given variables and target output.\n2. Apply core equation.\n3. Show all intermediate steps clearly for full marks!`);
+        setDoubtResponse('The AI tutor gave no answer. Please try again.');
       }
     } catch (err: any) {
-      setDoubtResponse(`🤖 **AI Tutor Step-by-Step Explanation for "${activeDoubtHw.title}"**:\n\n${doubtQuery}\n\nKey Concept:\nIn ${activeDoubtHw.subject || 'this subject'}, remember to state the formula explicitly before solving. Check final units to secure full score!`);
+      setDoubtResponse(`The AI tutor could not answer: ${err?.response?.data?.message || err?.response?.data?.error || err?.message || 'network error'}`);
     } finally {
       setIsAskingDoubt(false);
     }
@@ -347,7 +350,7 @@ export const StudentWorkspacePage: React.FC = () => {
               <GraduationCap size={36} className="text-indigo-400" /> Welcome back, {studentName}!
             </h1>
             <p className="text-gray-400 text-xs mt-2 max-w-2xl">
-              Class {rawStandard}-{section} (Roll No: {studentId}) | Access your Teacher's Published Curriculum Roadmap, Submit Homework for Vision AI Grading, and View Timetable & Attendance.
+              {classLabel || 'No class linked yet'} | Access your Teacher's Published Curriculum Roadmap, Submit Homework for Vision AI Grading, and View Timetable & Attendance.
             </p>
           </div>
 
@@ -626,7 +629,7 @@ export const StudentWorkspacePage: React.FC = () => {
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-xl font-black text-white flex items-center gap-2">
-                <BookOpen size={22} className="text-indigo-400" /> Official Class 10-A Curriculum Roadmap
+                <BookOpen size={22} className="text-indigo-400" /> Official {classLabel} Curriculum Roadmap
               </h2>
               <p className="text-xs text-gray-400 mt-1">{t('bt.live.syllabus.pacing.and.chapter.completion.status.set.by.your.clas')}</p>
             </div>
@@ -672,8 +675,8 @@ export const StudentWorkspacePage: React.FC = () => {
                 </div>
 
                 <div className="pt-3 border-t border-white/5 flex items-center justify-between text-xs text-gray-400 font-mono">
-                  <span>Duration: {ch.duration || '6 Lectures'}</span>
-                  <span className="text-indigo-400 font-bold">Class 10 Mathematics</span>
+                  <span>{ch.duration ? `Duration: ${ch.duration}` : ''}</span>
+                  <span className="text-indigo-400 font-bold">{[classLabel, ch.subject].filter(Boolean).join(' ')}</span>
                 </div>
               </div>
             ))}
@@ -697,7 +700,7 @@ export const StudentWorkspacePage: React.FC = () => {
             <div className="p-12 text-center rounded-3xl bg-black/40 border border-white/10 space-y-3">
               <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto opacity-50" />
               <h3 className="text-base font-bold text-white">All Caught Up! No Pending Tasks</h3>
-              <p className="text-xs text-gray-400 max-w-sm mx-auto">Your teachers have not posted any new pending homework assignments for Class 10-A.</p>
+              <p className="text-xs text-gray-400 max-w-sm mx-auto">Your teachers have not posted any new pending homework assignments for {classLabel || 'your class'}.</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -950,7 +953,7 @@ export const StudentWorkspacePage: React.FC = () => {
                 <div className="p-12 text-center space-y-3">
                   <Clock className="w-12 h-12 text-indigo-400 mx-auto opacity-50" />
                   <h3 className="text-base font-bold text-white">No Timetable Scheduled Yet</h3>
-                  <p className="text-xs text-gray-400 max-w-sm mx-auto">Your class teacher has not published the weekly period routine for Class 10-A.</p>
+                  <p className="text-xs text-gray-400 max-w-sm mx-auto">Your class teacher has not published the weekly period routine for {classLabel || 'your class'}.</p>
                 </div>
               ) : (
                 <table className="w-full text-left text-xs">

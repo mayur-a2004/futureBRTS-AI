@@ -378,11 +378,11 @@ export default function UserManager() {
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                 <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5 space-y-1">
                                                     <div className="text-[10px] font-black text-indigo-400 uppercase tracking-wider">{t('adm.school.college')}</div>
-                                                    <div className="text-xs font-bold text-white truncate">{userDetail?.profile?.school_name || selectedUser?.schoolName || 'Delhi Public School'}</div>
+                                                    <div className="text-xs font-bold text-white truncate">{userDetail?.profile?.school_name || selectedUser?.schoolName || '—'}</div>
                                                 </div>
                                                 <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5 space-y-1">
                                                     <div className="text-[10px] font-black text-indigo-400 uppercase tracking-wider">Grade / Standard &amp; Board</div>
-                                                    <div className="text-xs font-bold text-white">{userDetail?.profile?.grade_level || 'Class 10'} • {userDetail?.profile?.board || 'CBSE'} ({userDetail?.profile?.medium || 'English'})</div>
+                                                    <div className="text-xs font-bold text-white">{userDetail?.profile?.grade_level || '—'} • {userDetail?.profile?.board || '—'} ({userDetail?.profile?.medium || '—'})</div>
                                                 </div>
                                             </div>
 

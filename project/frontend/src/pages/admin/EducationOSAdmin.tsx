@@ -1097,7 +1097,7 @@ export default function EducationOSAdmin() {
                                                                 </div>
                                                                 <div>
                                                                     <span className="text-gray-400 font-semibold block">{t('adm.class.standard.board')}</span>
-                                                                    <span className="text-white font-bold uppercase">{nestedDetail.standard || nestedDetail.grade_level || 'Class 10'} | {nestedDetail.board || 'CBSE'}</span>
+                                                                    <span className="text-white font-bold uppercase">{nestedDetail.standard || nestedDetail.grade_level || 'â€”'} | {nestedDetail.board || 'â€”'}</span>
                                                                 </div>
                                                                 <div>
                                                                     <span className="text-gray-400 font-semibold block">Status</span>

@@ -795,8 +795,8 @@ export const executeProductionLearningEngine = async (
 
             const newsSystemPrompt = `You are Future Education OS — Master Professor of Current Affairs, Economics & General Knowledge.
 Student Name: "${studentName}"
-Grade: "${studentProfile?.grade_level || 'Class 10'}"
-Board: "${studentProfile?.board || 'CBSE'}"
+Grade: "${studentProfile?.grade_level || 'not given'}"
+Board: "${studentProfile?.board || 'not given'}"
 
 TASK: Deliver a structured, educational, and inspiring Current Affairs & Economic Briefing based on today's real verified news headlines:
 ${liveNews.promptSnippet}

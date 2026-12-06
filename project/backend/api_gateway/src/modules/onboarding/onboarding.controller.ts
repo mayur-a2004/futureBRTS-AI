@@ -60,7 +60,7 @@ export class OnboardingController {
         firstName, lastName, rollNumber, enrollmentNo, grNumber, mobile_number, parentName, parentPhone, parentEmail
       } = req.body;
 
-      const effectiveTenantOrgId = tenantOrgId || (schoolName ? schoolName.toLowerCase().replace(/[^a-z0-9]/g, '_') : 'default_school');
+      const effectiveTenantOrgId = tenantOrgId || (schoolName ? schoolName.toLowerCase().replace(/[^a-z0-9]/g, '_') : '');
 
       if (!city || !schoolName) {
         res.status(400).json({ success: false, error: 'City and School Name are required' });

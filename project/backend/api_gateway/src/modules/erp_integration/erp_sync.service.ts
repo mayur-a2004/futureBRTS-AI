@@ -87,15 +87,16 @@ export class ErpSyncService {
         ErpFeeModel.findOne({ tenantId, studentId }).lean()
       ]);
 
-      const totalDays = attendanceRecords.length || 1;
+      // Counted from the records only: no records → no percentage (never a default figure).
+      const totalDays = attendanceRecords.length;
       const presentDays = attendanceRecords.filter(a => a.status === 'PRESENT').length;
-      const attendancePercent = Math.round((presentDays / totalDays) * 100) || 92; // default fallback
+      const attendancePercent = totalDays ? Math.round((presentDays / totalDays) * 100) : null;
 
       return {
         success: true,
-        studentName: student?.name || 'Student',
-        grade: student?.grade || 'Class 10',
-        section: student?.section || 'A',
+        studentName: student?.name || '',
+        grade: student?.grade || '',
+        section: student?.section || '',
         attendancePercent,
         presentDays,
         totalDays,
@@ -104,7 +105,7 @@ export class ErpSyncService {
           paidAmountINR: feeRecord.paidAmountINR,
           dueAmountINR: feeRecord.dueAmountINR,
           isFullyPaid: feeRecord.dueAmountINR === 0
-        } : { totalFeeINR: 50000, paidAmountINR: 50000, dueAmountINR: 0, isFullyPaid: true }
+        } : null
       };
     } catch (error: any) {
       console.error('❌ [ErpSyncService] Error fetching student ERP summary:', error.message);

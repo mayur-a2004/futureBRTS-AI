@@ -141,7 +141,7 @@ export class TenantController {
    */
   static async aiTutorChat(req: Request, res: Response): Promise<void> {
     try {
-      const { prompt, studentId, externalId, studentName, tenantId, subject } = req.body;
+      const { tenantId } = req.body;
       const orgId = requireOrg(req, res, tenantId);
       if (!orgId) return;
 
@@ -155,33 +155,8 @@ export class TenantController {
         return;
       }
 
-      // Record Dynamic User Activity & Telemetry Analytics in MongoDB
-      // the student must be named by the caller; there is no demo student
-      const userId = String(studentId || externalId || '').trim();
-      if (!userId) {
-        res.status(400).json({ success: false, error: 'STUDENT_REQUIRED', message: 'The student is not known: send the student id (studentId or externalId).' });
-        return;
-      }
-      await TenantService.recordUserActivity(orgId, userId, studentName, 'STUDENT');
-      await TenantService.logAnalyticsEvent({
-        tenantOrgId: orgId,
-        externalUserId: userId,
-        featureName: 'aiTutor',
-        aiModelUsed: 'gemini-1.5-pro',
-        costINR: 0.50
-      });
-
-      res.json({
-        success: true,
-        tenantId: orgId,
-        reply: `🤖 [Future AI Tutor] Hi ${studentName || 'Student'}! Regarding your question on ${subject || 'General Studies'}: "${prompt || 'Help me study'}", here is a structured step-by-step breakdown with key concept highlights.`,
-        suggestedPracticeQuestions: [
-          'Solve 3 practice questions on this topic',
-          'Explain this concept in simple 5-year-old terms',
-          'Generate a quick 5-minute revision summary'
-        ],
-        timestamp: new Date().toISOString()
-      });
+      // AI tutor chat: there is no real answer behind this public endpoint yet, so none is made up.
+      res.status(501).json({ success: false, error: 'NOT_CONFIGURED', message: 'AI tutor chat is not connected for the tenant API yet. Use the BRTS app screens.' });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
@@ -192,7 +167,7 @@ export class TenantController {
    */
   static async generateRoadmap(req: Request, res: Response): Promise<void> {
     try {
-      const { subject, grade, board, targetExamDate, tenantId } = req.body;
+      const { tenantId } = req.body;
       const orgId = requireOrg(req, res, tenantId);
       if (!orgId) return;
 
@@ -206,23 +181,8 @@ export class TenantController {
         return;
       }
 
-      res.json({
-        success: true,
-        tenantId: orgId,
-        roadmap: {
-          subject: subject || 'Mathematics',
-          grade: grade || 'Class 10',
-          board: board || 'CBSE Board 2026',
-          targetExamDate: targetExamDate || '2026-03-15',
-          totalModules: 4,
-          modules: [
-            { week: 1, topic: 'Algebra & Polynomials Mastery', status: 'IN_PROGRESS', scoreRequired: '90%' },
-            { week: 2, topic: 'Trigonometric Identities & Applications', status: 'UPCOMING', scoreRequired: '85%' },
-            { week: 3, topic: 'Coordinate Geometry & Linear Equations', status: 'UPCOMING', scoreRequired: '88%' },
-            { week: 4, topic: 'Full Mock Board Exam & Weak Area Revision', status: 'UPCOMING', scoreRequired: '95%' }
-          ]
-        }
-      });
+      // No roadmap is made up here; the real roadmaps are built in the BRTS app.
+      res.status(501).json({ success: false, error: 'NOT_CONFIGURED', message: 'Roadmap generation is not connected for the tenant API yet. Use the BRTS app screens.' });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
@@ -233,7 +193,7 @@ export class TenantController {
    */
   static async pushAssignment(req: Request, res: Response): Promise<void> {
     try {
-      const { teacherName, assignmentTitle, subject, grade, dueDate, studentIds, tenantId } = req.body;
+      const { tenantId } = req.body;
       const orgId = requireOrg(req, res, tenantId);
       if (!orgId) return;
 
@@ -247,13 +207,8 @@ export class TenantController {
         return;
       }
 
-      res.json({
-        success: true,
-        tenantId: orgId,
-        message: `✅ Assignment "${assignmentTitle}" successfully pushed to ${studentIds?.length || 35} students in ${grade || 'Class 10-A'} by Teacher ${teacherName || 'Mrs. Anjali Mehta'}.`,
-        assignmentId: `ASSIGN-${Date.now()}`,
-        dueDate: dueDate || '2026-08-05'
-      });
+      // Nothing is saved by this endpoint, so it never answers "pushed".
+      res.status(501).json({ success: false, error: 'NOT_CONFIGURED', message: 'Assignment push is not connected for the tenant API yet. Teachers post homework from the BRTS teacher workspace.' });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
@@ -264,7 +219,7 @@ export class TenantController {
    */
   static async quizBattle(req: Request, res: Response): Promise<void> {
     try {
-      const { studentId, subject, tenantId } = req.body;
+      const { tenantId } = req.body;
       const orgId = requireOrg(req, res, tenantId);
       if (!orgId) return;
 
@@ -278,15 +233,8 @@ export class TenantController {
         return;
       }
 
-      res.json({
-        success: true,
-        tenantId: orgId,
-        matchId: `BATTLE-${Date.now()}`,
-        status: 'MATCH_FOUND',
-        opponent: { id: 'STU-992', name: 'Rohan Patel', school: 'DPS Delhi-NCR' },
-        questionCount: 5,
-        timeLimitPerQuestionSeconds: 15
-      });
+      // No opponent is invented: real battles are matched in the BRTS Quiz Arena.
+      res.status(501).json({ success: false, error: 'NOT_CONFIGURED', message: 'Quiz battle matching is not connected for the tenant API yet. Use the BRTS Quiz Arena.' });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
@@ -297,8 +245,12 @@ export class TenantController {
    */
   static async principalDossier(req: Request, res: Response): Promise<void> {
     try {
-      const studentId = (req.query.studentId as string) || 'STU-001';
+      const studentId = String(req.query.studentId || '').trim();
       const studentName = req.query.name as string;
+      if (!studentId && !studentName) {
+        res.status(400).json({ success: false, error: 'STUDENT_REQUIRED', message: 'Send the studentId (or name) to look up.' });
+        return;
+      }
       const orgId = requireOrg(req, res);
       if (!orgId) return;
 

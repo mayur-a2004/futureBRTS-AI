@@ -8,6 +8,7 @@ import { LevelUpModal } from '../../components/ui/LevelUpModal';
 import { SchoolContextBar } from '../../components/education/SchoolContextBar';
 import { STANDARD_SUBJECTS_MAP } from './MinervaQuizBattlePage';
 import { useI18n } from '@/i18n';
+import { studentClassOf, teacherClassKeysOf, orgIdOf } from '../../utils/myClass';
 
 const MinervaTasksPage: React.FC = () => {
   const { t: tr } = useI18n();
@@ -15,9 +16,10 @@ const MinervaTasksPage: React.FC = () => {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
 
-    const initialClass = user?.classId || (user?.standard ? `CLASS-${user.standard.toString().replace(/^class_/i, '').toUpperCase()}${user?.section || 'A'}` : 'CLASS-11A');
+    // The class from the student's own account (or the teacher's first class); '' when none is linked.
+    const initialClass = studentClassOf(user).key || teacherClassKeysOf(user)[0] || '';
     const [selectedClass, setSelectedClass] = useState(initialClass);
-    const [selectedSubject, setSelectedSubject] = useState('Mathematics');
+    const [selectedSubject, setSelectedSubject] = useState('');
 
     useEffect(() => {
         if (user) {
@@ -111,10 +113,10 @@ const MinervaTasksPage: React.FC = () => {
             const rawSchoolName = user?.schoolName || user?.teacherDetails?.schoolName || '';
             const tenantOrgId = user?.tenantOrgId 
                 || (rawSchoolName ? rawSchoolName.toLowerCase().trim().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '') : '');
-            const currentClass = selectedClass || user?.classId || 'CLASS-11A';
+            const currentClass = selectedClass;
 
             let fetchedList: any[] = [];
-            if (tenantOrgId) {
+            if (tenantOrgId && currentClass) {
                 const res = await axios.get(`/api/v1/teacher-workspace/assignments?tenantOrgId=${encodeURIComponent(tenantOrgId)}&classId=${encodeURIComponent(currentClass)}`);
                 if (res.data && Array.isArray(res.data.assignments)) {
                     fetchedList = res.data.assignments;
@@ -123,7 +125,8 @@ const MinervaTasksPage: React.FC = () => {
             setTeacherAssignments(fetchedList);
 
             // 🎯 Fetch Student's Existing Submissions
-            const studentId = user?.externalId || user?.id || user?._id || 'STU-10492';
+            const studentId = user?.externalId || user?.id || user?._id || '';
+            if (!studentId) return;
             const subRes = await axios.get(`/api/v1/teacher-workspace/student-homework-grades?studentId=${studentId}`);
             if (subRes.data) {
                 const rawSubs = subRes.data.submissions || (Array.isArray(subRes.data) ? subRes.data : []);
@@ -146,8 +149,8 @@ const MinervaTasksPage: React.FC = () => {
         setIsSubmittingHw(true);
         setVisionAiResult(null);
         try {
-            const tenantOrgId = user?.tenantOrgId || (user?.schoolName ? user.schoolName.toLowerCase().replace(/\s+/g, '_') : 'mount_carmel_school');
-            const studentId = user?.externalId || user?.id || user?._id || 'STU-10492';
+            const tenantOrgId = user?.tenantOrgId || (user?.schoolName ? user.schoolName.toLowerCase().replace(/\s+/g, '_') : '');
+            const studentId = user?.externalId || user?.id || user?._id || '';
             const studentName = `${user?.firstName || ''} ${user?.lastName || ''}`.trim() || user?.name || 'Student';
             const res = await axios.post('/api/v1/teacher-workspace/submit-homework', {
                 assignmentId: submittingTeacherHw._id || submittingTeacherHw.id,

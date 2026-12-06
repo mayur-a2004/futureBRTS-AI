@@ -766,9 +766,9 @@ ARCHITECT: Future Education OS
 🧠 STUDENT NEURAL PROFILE (THE TRUTH)
 ====================================
 Student Name: ${studentProfile?.name || 'Student'}
-Class / Level: ${studentProfile?.grade_level || 'Class 10'}
-Board: ${studentProfile?.board || 'CBSE'}
-Medium: ${studentProfile?.medium || 'English'}
+Class / Level: ${studentProfile?.grade_level || 'not given'}
+Board: ${studentProfile?.board || 'not given'}
+Medium: ${studentProfile?.medium || 'not given'}
 Language Mode: ${studentProfile?.language_preference || 'english'}
 Weak Subjects: ${studentProfile?.weak_subjects?.join(', ') || 'none specified'}
 
@@ -848,9 +848,9 @@ ARCHITECT: Future Education OS
 🧠 STUDENT NEURAL PROFILE (THE TRUTH)
 ====================================
 Student Name: ${studentProfile?.name || 'Student'}
-Class / Level: ${studentProfile?.grade_level || 'Class 10'}
-Board: ${studentProfile?.board || 'CBSE'}
-Medium: ${studentProfile?.medium || 'English'}
+Class / Level: ${studentProfile?.grade_level || 'not given'}
+Board: ${studentProfile?.board || 'not given'}
+Medium: ${studentProfile?.medium || 'not given'}
 Language Mode: ${studentProfile?.language_preference || 'english'}
 
 [ACTIVE MODE]: DEEP STUDY — Sukoon aur Bariki ke Saath Padhna 📖

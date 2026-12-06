@@ -573,7 +573,7 @@ export const SchoolManagementAdmin: React.FC = () => {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Mount Carmel High School, Ahmedabad"
+                  placeholder="School name, city"
                   value={newOrgName}
                   onChange={(e) => handleOrgNameChange(e.target.value)}
                   className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500"
@@ -585,7 +585,7 @@ export const SchoolManagementAdmin: React.FC = () => {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. mount_carmel_high_school"
+                  placeholder="school_name_city"
                   value={newOrgId}
                   onChange={(e) => setNewOrgId(e.target.value)}
                   className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm font-mono text-indigo-300 focus:outline-none focus:border-indigo-500"

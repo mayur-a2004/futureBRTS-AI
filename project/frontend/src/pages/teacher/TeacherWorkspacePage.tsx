@@ -10,6 +10,7 @@ import { SYLLABUS_CATALOG } from '../minerva/MinervaExamListPage';
 import MinervaWhiteboardCanvas from '../../components/chat/MinervaWhiteboardCanvas';
 import html2pdf from 'html2pdf.js';
 import { useI18n } from '@/i18n';
+import { orgIdOf, gradeSectionOf } from '@/utils/myClass';
 
 // Complete Explicit List of All Standards (1 to 12, Streams, College & Competitive)
 export const ALL_STANDARDS_CATALOG = [
@@ -208,8 +209,8 @@ export const TeacherWorkspacePage: React.FC = () => {
 
   const teacherUser = currentTeacherUser;
   const teacherName = teacherUser ? `${teacherUser.firstName || ''} ${teacherUser.lastName || ''}`.trim() || teacherUser.name || 'Faculty Teacher' : 'Faculty Teacher';
-  const teacherId = teacherUser?.teacherDetails?.teacherId || teacherUser?.teacherId || teacherUser?._id || 'TCH-101';
-  const tenantOrgId = teacherUser?.teacherDetails?.schoolName?.toLowerCase().replace(/\s+/g, '_') || teacherUser?.schoolName?.toLowerCase().replace(/\s+/g, '_') || 'mount_carmel_school';
+  const teacherId = teacherUser?.teacherDetails?.teacherId || teacherUser?.teacherId || teacherUser?._id || '';
+  const tenantOrgId = orgIdOf(teacherUser);
   const schoolName = teacherUser?.teacherDetails?.schoolName || teacherUser?.schoolName || '';
 
   // Fetch latest teacher profile from backend on mount to guarantee registration/edit profile sync
@@ -261,12 +262,12 @@ export const TeacherWorkspacePage: React.FC = () => {
         }
       }
     });
-    return subjects.length > 0 ? subjects : [selectedSubject || 'Mathematics'];
+    return subjects.length > 0 ? subjects : (selectedSubject ? [selectedSubject] : []);
   };
 
   // Helper: Format raw class string into clean standardized Format A label
   const formatClassName = (raw: string) => {
-    if (!raw) return 'Class 10-A';
+    if (!raw) return '';
     let s = raw.replace(/^Class\s+/i, '').replace(/^CLASS-?/i, '').trim();
 
     // Extract subject if present in parentheses e.g. (Accountancy)
@@ -279,10 +280,10 @@ export const TeacherWorkspacePage: React.FC = () => {
 
     // Extract standard digits e.g. 11
     const numMatch = s.match(/\d+/);
-    const stdNum = numMatch ? numMatch[0] : '10';
+    const stdNum = numMatch ? numMatch[0] : '';
 
     // Extract section letter e.g. A
-    let sec = 'A';
+    let sec = '';
     const secMatch = s.match(/(?:sec|section|-|_|\s)\s*([A-Z])\b/i) || s.match(/\b([A-Z])\b/);
     if (secMatch) {
       sec = secMatch[1].toUpperCase();
@@ -295,7 +296,7 @@ export const TeacherWorkspacePage: React.FC = () => {
       streamPart = streamMatch[1].trim();
     }
 
-    let result = `Class ${stdNum}-${sec}`;
+    let result = stdNum ? `Class ${stdNum}${sec ? `-${sec}` : ''}` : `Class ${s}`;
     if (streamPart) {
       result += ` [${streamPart}]`;
     }
@@ -311,9 +312,9 @@ export const TeacherWorkspacePage: React.FC = () => {
     if (Array.isArray(assigned) && assigned.length > 0) {
       return assigned.map((c: string) => ({ id: c, name: formatClassName(c) }));
     }
-    return [{ id: '10-A', name: 'Class 10-A' }];
+    return [];
   });
-  const [selectedClass, setSelectedClass] = useState(() => classList[0]?.id || '10-A');
+  const [selectedClass, setSelectedClass] = useState(() => classList[0]?.id || '');
 
   // Auto-update classList state whenever teacher profile updates
   useEffect(() => {
@@ -326,7 +327,7 @@ export const TeacherWorkspacePage: React.FC = () => {
     }
   }, [currentTeacherUser]);
 
-  const [selectedSubject, setSelectedSubject] = useState('Mathematics');
+  const [selectedSubject, setSelectedSubject] = useState('');
 
   // Auto-sync selectedSubject according to assignedClassObjects for selectedClass
   useEffect(() => {
@@ -465,8 +466,8 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
   const [newProxyReasonNote, setNewProxyReasonNote] = useState('');
   const [newProxyTeacher, setNewProxyTeacher] = useState('');
   const [newProxyPeriod, setNewProxyPeriod] = useState(1);
-  const [newProxyClass, setNewProxyClass] = useState('Class 10-A');
-  const [newProxySubject, setNewProxySubject] = useState('Mathematics');
+  const [newProxyClass, setNewProxyClass] = useState('');
+  const [newProxySubject, setNewProxySubject] = useState('');
   const [newProxyActivity, setNewProxyActivity] = useState('');
 
   // New Event Form State
@@ -1444,8 +1445,8 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
         await axios.post('/api/v1/teacher-workspace/mark-attendance', {
           tenantOrgId,
           classId: selectedClass,
-          grade: selectedClass.startsWith('10') ? 'Class 10' : 'Class 11',
-          section: 'A',
+          grade: gradeSectionOf(selectedClass).grade,
+          section: gradeSectionOf(selectedClass).section,
           date: attendanceDate,
           records: attendanceRecords,
           markedByTeacherId: teacherId,
@@ -1463,8 +1464,8 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
       if (res.data && res.data.success) {
         showToast(res.data.message || `🚀 Daily Academic & Attendance data synced for ${selectedClass}!`, 'success');
       }
-    } catch (err) {
-      showToast(`🚀 Academic Data & Attendance Published to ${selectedClass} Students!`, 'success');
+    } catch (err: any) {
+      showToast(`Not published: ${err?.response?.data?.message || err?.response?.data?.error || err?.message || 'network error'}`, 'error');
     } finally {
       setIsSyncingData(false);
     }
@@ -1477,27 +1478,10 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
       if (res.data && res.data.audit) {
         setSelectedStudentAudit(res.data.audit);
       } else {
-        throw new Error('Fallback audit');
+        showToast(`No record found for ${studentName} on ${attendanceDate}.`, 'info');
       }
-    } catch (err) {
-      setSelectedStudentAudit({
-        studentId,
-        studentName,
-        classId: selectedClass,
-        date: attendanceDate,
-        attendancePercentage: 92,
-        homeworkSubmitted: 4,
-        homeworkPending: 0,
-        quizBattleRank: '#2',
-        periods: [
-          { periodNumber: 1, startTime: '08:30 AM', endTime: '09:15 AM', subject: 'Mathematics', teacherName: 'Mrs. Anjali Mehta', roomNumber: 'Room 101', status: 'PRESENT' },
-          { periodNumber: 2, startTime: '09:15 AM', endTime: '10:00 AM', subject: 'Physics', teacherName: 'Mr. Rajesh Gupta', roomNumber: 'Lab 2', status: 'PRESENT' },
-          { periodNumber: 3, startTime: '10:15 AM', endTime: '11:00 AM', subject: 'Chemistry', teacherName: 'Dr. Sunita Rao', roomNumber: 'Lab 1', status: 'PRESENT' },
-          { periodNumber: 4, startTime: '11:00 AM', endTime: '11:45 AM', subject: 'English', teacherName: 'Mr. David Miller', roomNumber: 'Room 101', status: 'LATE' },
-          { periodNumber: 5, startTime: '12:30 PM', endTime: '01:15 PM', subject: 'Computer Applications', teacherName: 'Mrs. Anjali Mehta', roomNumber: 'Lab 3', status: 'PRESENT' },
-          { periodNumber: 6, startTime: '01:15 PM', endTime: '02:00 PM', subject: 'Social Science', teacherName: 'Mr. Vikram Shah', roomNumber: 'Room 101', status: 'PRESENT' }
-        ]
-      });
+    } catch (err: any) {
+      showToast(`Could not load the record: ${err?.response?.data?.message || err?.message || 'network error'}`, 'error');
     }
   };
 
@@ -1645,8 +1629,8 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
       await axios.post('/api/v1/teacher-workspace/mark-attendance', {
         tenantOrgId,
         classId: selectedClass,
-        grade: selectedClass === 'CLASS-10A' ? 'Class 10' : 'Class 11',
-        section: 'A',
+        grade: gradeSectionOf(selectedClass).grade,
+        section: gradeSectionOf(selectedClass).section,
         date: attendanceDate,
         records: attendanceRecords,
         markedByTeacherId: teacherId,
@@ -1712,8 +1696,8 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
       await axios.post('/api/v1/teacher-workspace/create-assignment', {
         tenantOrgId,
         classId: selectedClass,
-        grade: selectedClass === 'CLASS-10A' ? 'Class 10' : 'Class 11',
-        section: 'A',
+        grade: gradeSectionOf(selectedClass).grade,
+        section: gradeSectionOf(selectedClass).section,
         subject: hwSubject || selectedSubject,
         board: hwBoard,
         chapter: hwChapter,
@@ -2628,7 +2612,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                 const submittedStudentIds = new Set((submissionsList || []).map((s: any) => s.studentId));
                 const enrolledRoster = (attendanceRecords && attendanceRecords.length > 0)
                   ? attendanceRecords.map((r: any) => ({ studentName: r.studentName, studentId: r.studentId }))
-                  : [{ studentName: 'MAYUR SAVALIYA', studentId: 'STU-10492' }];
+                  : [];
                 
                 const pendingList = enrolledRoster.filter((st: any) => !submittedStudentIds.has(st.studentId));
                 const totalStudentsCount = (submissionsList || []).length + pendingList.length;
@@ -6483,7 +6467,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
               <div>
                 <span className="text-[10px] font-black uppercase text-purple-400 tracking-wider">{t('bt.official.vision.ai.submission.review')}</span>
                 <h3 className="text-xl font-black text-white flex items-center gap-2 mt-0.5">
-                  <CheckCircle size={20} className="text-emerald-400" /> Student: {selectedSubmissionForGrade.studentName} ({selectedSubmissionForGrade.studentId || 'STU-10492'})
+                  <CheckCircle size={20} className="text-emerald-400" /> Student: {selectedSubmissionForGrade.studentName} ({selectedSubmissionForGrade.studentId || '—'})
                 </h3>
               </div>
               <button
@@ -7403,7 +7387,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                     value={newEventScope}
                     onChange={(e) => setNewEventScope(e.target.value)}
                     className="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
-                    placeholder="e.g. ALL_SCHOOL or Class 10-A"
+                    placeholder="ALL_SCHOOL or a class"
                   />
                 </div>
               </div>
@@ -8506,7 +8490,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                   type="text"
                   value={newStudentId}
                   onChange={e => setNewStudentId(e.target.value)}
-                  placeholder="e.g. STU-10492"
+                  placeholder="Student id"
                   className="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2 text-white text-xs mt-1 focus:outline-none focus:border-indigo-500"
                 />
               </div>

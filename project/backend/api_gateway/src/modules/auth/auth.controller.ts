@@ -409,17 +409,21 @@ export const authController = {
             }
 
             const isStudentUser = (user as any).role === 'STUDENT' || (user as any).role === 'student' || role === 'STUDENT' || role === 'student' || (user as any).userType === 'STUDENT';
-            if (isStudentUser) {
+            // The class roster row is written only when the school and the class are known (none is assumed).
+            const rosterStd = String(user.standard || standard || '').replace(/^class_/i, '').replace(/^CLASS-?/i, '').trim();
+            const rosterSec = String(user.section || section || '').trim().toUpperCase();
+            const rosterOrg = user.tenantOrgId || (user.schoolName ? user.schoolName.toLowerCase().trim().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '') : '');
+            if (isStudentUser && rosterStd && rosterOrg) {
                 try {
                     const { TenantUserModel } = require('../tenant/tenant_user.model');
-                    const cleanStd = (user.standard || standard || '10').replace(/^class_/i, '').replace(/^CLASS-?/i, '');
-                    const cleanSec = (user.section || section || 'A').toUpperCase();
-                    const formatA = `${cleanStd}-${cleanSec}`;
+                    const cleanStd = rosterStd;
+                    const cleanSec = rosterSec;
+                    const formatA = cleanSec ? `${cleanStd}-${cleanSec}` : cleanStd;
                     await TenantUserModel.findOneAndUpdate(
                         { email: user.email },
                         {
                             $set: {
-                                tenantOrgId: user.tenantOrgId || (user.schoolName ? user.schoolName.toLowerCase().trim().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '') : 'default_school'),
+                                tenantOrgId: rosterOrg,
                                 externalId: user._id.toString(),
                                 name: `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email,
                                 email: user.email,

@@ -52,7 +52,7 @@ export class FederatedQueryEngine {
         success: true,
         intent: 'STUDENT_360_DOSSIER',
         executionSteps,
-        summaryText: `360° Executive Dossier for ${erpSummary.studentName || 'Unknown Student'} (${erpSummary.grade || 'Unknown Grade'}). ERP Attendance is ${erpSummary.attendancePercent}%.`,
+        summaryText: `360° Executive Dossier for ${erpSummary.studentName || 'Unknown Student'} (${erpSummary.grade || 'Unknown Grade'}). ${erpSummary.attendancePercent == null ? 'No attendance is recorded yet.' : `ERP Attendance is ${erpSummary.attendancePercent}%.`}`,
         uiComponent: 'Student360DossierCard',
         dataPayload: {
           studentId,

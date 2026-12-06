@@ -425,17 +425,18 @@ const MinervaHome: React.FC = () => {
     const [profile, setProfile] = useState<any>(null);
     const [showOnboarding, setShowOnboarding] = useState(false);
     const [registrationRole, setRegistrationRole] = useState<'STUDENT' | 'TEACHER'>('STUDENT');
-    const [teacherStaffId, setTeacherStaffId] = useState('TCH-1001');
-    const [teacherRoleInSchool, setTeacherRoleInSchool] = useState('Subject Specialist Teacher');
-    const [pickerStandard, setPickerStandard] = useState('Class 10');
-    const [pickerSection, setPickerSection] = useState('A');
-    const [selectedTeacherClasses, setSelectedTeacherClasses] = useState<string[]>(['10-A', '10-B']);
-    const [selectedTeacherSubjects, setSelectedTeacherSubjects] = useState<string[]>(['Mathematics', 'Science (PCM) Stream']);
-    const [selectedTeacherMediums, setSelectedTeacherMediums] = useState<string[]>(['English (English)', 'Gujarati (ગુજરાતી)']);
-    const [selectedTeacherBoards, setSelectedTeacherBoards] = useState<string[]>(['CBSE (Central Board of Secondary Education)', 'Gujarat (GSEB)']);
-    const [teacherSubject, setTeacherSubject] = useState('Mathematics');
+    const [teacherStaffId, setTeacherStaffId] = useState('');
+    const [teacherRoleInSchool, setTeacherRoleInSchool] = useState('');
+    const [pickerStandard, setPickerStandard] = useState('');
+    const [pickerSection, setPickerSection] = useState('');
+    const [selectedTeacherClasses, setSelectedTeacherClasses] = useState<string[]>([]);
+    const [selectedTeacherSubjects, setSelectedTeacherSubjects] = useState<string[]>([]);
+    const [selectedTeacherMediums, setSelectedTeacherMediums] = useState<string[]>([]);
+    const [selectedTeacherBoards, setSelectedTeacherBoards] = useState<string[]>([]);
+    const [teacherSubject, setTeacherSubject] = useState('');
 
     const handleAddClassPair = () => {
+        if (!pickerStandard || !pickerSection) return;
         let cleanStd = pickerStandard.replace(/^Class\s+/i, '').replace(/\s*\(.*\)$/, '').trim();
         if (pickerStandard.includes('Science (Group A)')) cleanStd = '11-Science';
         else if (pickerStandard.includes('Science (Group B)')) cleanStd = '11-Science';
@@ -631,9 +632,9 @@ const MinervaHome: React.FC = () => {
         try {
             const tokenToUse = localStorage.getItem('fbrts_token') || localStorage.getItem('token') || '';
             const nameParts = studentName.trim().split(' ');
-            const firstName = nameParts[0] || (registrationRole === 'TEACHER' ? 'Faculty' : 'Student');
-            const lastName = nameParts.slice(1).join(' ') || (registrationRole === 'TEACHER' ? 'Teacher' : 'User');
-            const orgId = schoolName ? schoolName.toLowerCase().replace(/[^a-z0-9]/g, '_') : 'mount_carmel_school';
+            const firstName = nameParts[0] || '';
+            const lastName = nameParts.slice(1).join(' ') || '';
+            const orgId = schoolName ? schoolName.toLowerCase().replace(/[^a-z0-9]/g, '_') : '';
             const cleanStd = standard.replace('class_', '');
 
             if (registrationRole === 'TEACHER') {
@@ -645,13 +646,15 @@ const MinervaHome: React.FC = () => {
                     } catch (e) {}
                 }
                 if (!resolvedEmail) {
-                    resolvedEmail = `${(teacherStaffId || 'teacher').toLowerCase().replace(/[^a-z0-9]/g, '')}@${orgId}.edu.in`;
+                    // No address is invented: the teacher signs in with their own email first.
+                    alert('Sign in with your own email first, then complete the teacher profile.');
+                    return;
                 }
 
                 const teacherPayload = {
                     email: resolvedEmail,
-                    name: studentName.trim() || `${user?.firstName || 'Prof.'} ${user?.lastName || 'Faculty'}`.trim(),
-                    teacherId: teacherStaffId || 'TCH-1001',
+                    name: studentName.trim() || `${user?.firstName || ''} ${user?.lastName || ''}`.trim(),
+                    teacherId: teacherStaffId,
                     schoolName,
                     schoolAddress: onboardingSchoolAddress,
                     city: onboardingCity,
@@ -2865,6 +2868,7 @@ const MinervaHome: React.FC = () => {
                                                          onChange={e => setPickerStandard(e.target.value)}
                                                          className="w-full bg-black/60 border border-emerald-500/30 rounded-xl px-3 py-2 text-xs text-white font-bold outline-none cursor-pointer"
                                                      >
+                                                         <option value="">Choose a class</option>
                                                          {ALL_STANDARDS_LIST.map(std => (
                                                              <option key={std} value={std}>🎓 {std}</option>
                                                          ))}
@@ -2876,6 +2880,7 @@ const MinervaHome: React.FC = () => {
                                                          onChange={e => setPickerSection(e.target.value)}
                                                          className="w-full bg-black/60 border border-emerald-500/30 rounded-xl px-3 py-2 text-xs text-white font-bold outline-none cursor-pointer"
                                                      >
+                                                         <option value="">Section</option>
                                                          {ALL_SECTIONS_LIST.map(sec => (
                                                              <option key={sec} value={sec}>Sec {sec}</option>
                                                          ))}

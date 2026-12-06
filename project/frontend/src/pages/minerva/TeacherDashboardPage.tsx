@@ -207,18 +207,18 @@ export default function TeacherDashboardPage() {
             setLoadingLocation(false);
         }
     };
-    const [regSubject, setRegSubject] = useState('Science');
-    const [regRole, setRegRole] = useState('Subject Teacher');
-    const [regGender, setRegGender] = useState('Male');
+    const [regSubject, setRegSubject] = useState('');
+    const [regRole, setRegRole] = useState('');
+    const [regGender, setRegGender] = useState('');
     const [regWhatsapp, setRegWhatsapp] = useState('');
-    const [regAssignedClasses, setRegAssignedClasses] = useState<string[]>(['CLASS-10A', 'CLASS-11B']);
-    const [regAssignedSubjects, setRegAssignedSubjects] = useState<string[]>(['Mathematics', 'Science']);
-    const [regAssignedMediums, setRegAssignedMediums] = useState<string[]>(['English Medium', 'Gujarati Medium']);
-    const [regAssignedBoards, setRegAssignedBoards] = useState<string[]>(['CBSE', 'GSEB (Gujarat)']);
+    const [regAssignedClasses, setRegAssignedClasses] = useState<string[]>([]);
+    const [regAssignedSubjects, setRegAssignedSubjects] = useState<string[]>([]);
+    const [regAssignedMediums, setRegAssignedMediums] = useState<string[]>([]);
+    const [regAssignedBoards, setRegAssignedBoards] = useState<string[]>([]);
     
     // Dynamic Standard & Multi-Section Form State
-    const [selStdForm, setSelStdForm] = useState('Class 10');
-    const [selSecList, setSelSecList] = useState<string[]>(['A']);
+    const [selStdForm, setSelStdForm] = useState('');
+    const [selSecList, setSelSecList] = useState<string[]>([]);
     const [customClassInput, setCustomClassInput] = useState('');
     const [customSubjectInput, setCustomSubjectInput] = useState('');
 
@@ -397,7 +397,7 @@ export default function TeacherDashboardPage() {
                     schoolName: regSchoolName,
                     teacherId: regTeacherId,
                     schoolAddress: regSchoolAddress,
-                    subject: regSubject,
+                    subject: regSubject || regAssignedSubjects[0] || '',
                     roleInSchool: regRole,
                     gender: regGender,
                     whatsappNumber: regWhatsapp,
@@ -971,6 +971,7 @@ export default function TeacherDashboardPage() {
                                                         <label className="text-[10px] font-black uppercase text-slate-400 block mb-1">Gender*</label>
                                                         <select value={regGender} onChange={e => setRegGender(e.target.value)}
                                                             className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-indigo-500">
+                                                            <option value="">Choose</option>
                                                             <option value="Male">Male</option>
                                                             <option value="Female">Female</option>
                                                             <option value="Other">Other</option>
@@ -1033,6 +1034,7 @@ export default function TeacherDashboardPage() {
                                                                     onChange={e => setSelStdForm(e.target.value)}
                                                                     className="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white outline-none focus:border-indigo-500 font-bold"
                                                                 >
+                                                                    <option value="">Choose a class</option>
                                                                     {[
                                                                         'Class 1', 'Class 2', 'Class 3', 'Class 4', 'Class 5', 
                                                                         'Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10', 

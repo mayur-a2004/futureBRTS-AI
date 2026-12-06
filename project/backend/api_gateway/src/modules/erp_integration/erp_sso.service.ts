@@ -132,6 +132,20 @@ export const applyErpLogin = (user: any, a: any) => {
     user.board = active.board || user.board;
     user.medium = active.medium || user.medium;
     if (a.student?.gradeNumber != null) user.grade = Number(a.student.gradeNumber);
+    // The class names as the school ERP has them (nothing is guessed when the ERP sends none).
+    const std = (v: any) => String(v ?? '').replace(/^class[_\s-]*/i, '').trim();
+    if (a.student) {
+        user.standard = std(a.student.className ?? a.student.gradeNumber);
+        user.section = String(a.student.sectionName || '').trim();
+    }
+    if (Array.isArray(a.teacher?.assignments)) {
+        const keys = [...new Set<string>(a.teacher.assignments
+            .filter((x: any) => std(x.className))
+            .map((x: any) => `CLASS-${std(x.className).replace(/\s+/g, '')}${String(x.sectionName || '').trim()}`.toUpperCase()))];
+        const subjects = [...new Set<string>(a.teacher.assignments.map((x: any) => String(x.subjectName || '').trim()).filter(Boolean))];
+        const td = user.teacherDetails?.toObject ? user.teacherDetails.toObject() : (user.teacherDetails || {});
+        user.teacherDetails = { ...td, schoolName: active.schoolName || td.schoolName || '', assignedClasses: keys, assignedSubjects: subjects };
+    }
     user.erpTokens = {
         ...(user.erpTokens?.toObject ? user.erpTokens.toObject() : user.erpTokens || {}),
         accessTokenEnc: encryptErpToken(a.access_token),

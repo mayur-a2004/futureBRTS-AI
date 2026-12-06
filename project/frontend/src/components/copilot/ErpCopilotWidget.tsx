@@ -12,8 +12,8 @@ export interface IMessage {
 }
 
 export const ErpCopilotWidget: React.FC<{ tenantId?: string; userRole?: string }> = ({ 
-  tenantId = 'mount_carmel_school', 
-  userRole = 'PRINCIPAL' 
+  tenantId = '',
+  userRole = ''
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [prompt, setPrompt] = useState('');

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { studentClassOf, teacherClassKeysOf, orgIdOf } from '../../utils/myClass';
 import { minervaApi } from '../../api/minerva.api';
 import { ChevronLeft, BookOpen, Plus, Sparkles, Compass, X, Trash2, GraduationCap, Globe, Layers, Calendar, FileText } from 'lucide-react';
 import axios from 'axios';
@@ -132,7 +133,8 @@ export const MinervaRoadmapsPage: React.FC = () => {
 
     const [teacherRoadmapChapters, setTeacherRoadmapChapters] = useState<any[]>([]);
 
-    const [selectedClass, setSelectedClass] = useState('CLASS-10A');
+    // The class from the student's own account (or the teacher's first class); '' when none is linked.
+    const [selectedClass, setSelectedClass] = useState(() => studentClassOf(user).key || teacherClassKeysOf(user)[0] || '');
     // School / Syllabus Roadmap Form States
     const [board, setBoard] = useState('CBSE');
     const [gradeLevel, setGradeLevel] = useState('10');
@@ -220,8 +222,10 @@ export const MinervaRoadmapsPage: React.FC = () => {
                     setCourses(res.sessions || []);
                 }
             }
-            const tenantOrgId = (user as any)?.tenantOrgId || ((user as any)?.schoolName ? (user as any).schoolName.toLowerCase().replace(/\s+/g, '_') : 'mount_carmel_school');
-            const roadmapRes = await axios.get(`/api/v1/teacher-workspace/assignments?tenantOrgId=${tenantOrgId}&classId=${selectedClass}`);
+            const tenantOrgId = orgIdOf(user);
+            const roadmapRes = tenantOrgId && selectedClass
+                ? await axios.get(`/api/v1/teacher-workspace/assignments?tenantOrgId=${encodeURIComponent(tenantOrgId)}&classId=${encodeURIComponent(selectedClass)}`)
+                : { data: { assignments: [] } };
             if (roadmapRes.data && roadmapRes.data.assignments) {
                 setTeacherRoadmapChapters(roadmapRes.data.assignments);
             }

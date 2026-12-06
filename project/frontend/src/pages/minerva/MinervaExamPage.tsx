@@ -306,11 +306,11 @@ const MinervaExamPage: React.FC = () => {
                             </div>
                             <div>
                                 <span className="text-gray-500 block uppercase font-bold text-[8px] tracking-wider mb-0.5">BOARD / COUNCIL</span>
-                                <span className="text-gray-200 font-bold uppercase">{profile?.board || exam.board || 'CBSE'}</span>
+                                <span className="text-gray-200 font-bold uppercase">{profile?.board || exam.board || '—'}</span>
                             </div>
                             <div>
                                 <span className="text-gray-500 block uppercase font-bold text-[8px] tracking-wider mb-0.5">STANDARD & MEDIUM</span>
-                                <span className="text-gray-200 font-bold uppercase">{profile?.grade_level?.replace('_', ' ') || exam.grade_level?.replace('_', ' ') || 'Class 10'} • {profile?.medium || 'English'}</span>
+                                <span className="text-gray-200 font-bold uppercase">{profile?.grade_level?.replace('_', ' ') || exam.grade_level?.replace('_', ' ') || '—'} • {profile?.medium || '—'}</span>
                             </div>
                             <div>
                                 <span className="text-gray-500 block uppercase font-bold text-[8px] tracking-wider mb-0.5">DATE OF EVALUATION</span>

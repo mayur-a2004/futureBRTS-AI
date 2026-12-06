@@ -48,12 +48,12 @@ export const parseClassKeyInfo = (rawClass: string): ClassKeyInfo => {
   if (!rawClass) {
     return {
       isHigherEd: false,
-      stdNum: '10',
-      section: 'A',
-      stream: 'General',
+      stdNum: '',
+      section: '',
+      stream: '',
       semester: '',
-      normalizedKey: 'CLASS-10-A',
-      displayLabel: 'Class 10-A'
+      normalizedKey: '',
+      displayLabel: ''
     };
   }
 
@@ -65,7 +65,7 @@ export const parseClassKeyInfo = (rawClass: string): ClassKeyInfo => {
   const stdNum = numMatch ? numMatch[0] : '';
 
   // Extract Section
-  let section = 'A';
+  let section = '';
   const secExplicit = upper.match(/SEC_([A-Z])(?:_|$)/) || upper.match(/SEC[-_\s]*([A-Z])\b/i);
   if (secExplicit) {
     section = secExplicit[1].toUpperCase();
@@ -121,13 +121,13 @@ export const parseClassKeyInfo = (rawClass: string): ClassKeyInfo => {
     displayLabel = `Class ${stdNum} ${streamBadge ? `${streamBadge} ` : ''}- ${section}`;
   } else {
     // Class 1 to 10 Stream-less
-    normalizedKey = `CLASS-${stdNum || '10'}-${section}`;
-    displayLabel = `Class ${stdNum || '10'}-${section}`;
+    normalizedKey = stdNum ? `CLASS-${stdNum}${section ? `-${section}` : ''}` : '';
+    displayLabel = stdNum ? `Class ${stdNum}${section ? `-${section}` : ''}` : '';
   }
 
   return {
     isHigherEd,
-    stdNum: stdNum || '10',
+    stdNum,
     section,
     stream,
     semester,

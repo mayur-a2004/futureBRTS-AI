@@ -11,10 +11,10 @@ export const ClassTimetablePage: React.FC = () => {
 
     const cleanOrg = (name: string) => name ? name.toLowerCase().trim().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '') : '';
 
-    const userStandard = user?.standard ? user.standard.toString().replace(/^class_/i, '') : '11';
-    const userSection = user?.section || 'A';
+    const userStandard = user?.standard ? user.standard.toString().replace(/^class_/i, '') : '';
+    const userSection = user?.section || '';
     const userStream = user?.stream || '';
-    const initialClass = user?.classId || (userStream ? `${userStandard} ${userStream}-${userSection}` : `${userStandard}-${userSection}`);
+    const initialClass = user?.classId || (!userStandard ? '' : userStream ? `${userStandard} ${userStream}-${userSection}` : `${userStandard}-${userSection}`);
 
     const [selectedClass, setSelectedClass] = useState(initialClass);
     const [selectedSubject, setSelectedSubject] = useState('Mathematics');
@@ -29,8 +29,8 @@ export const ClassTimetablePage: React.FC = () => {
     const [loading, setLoading] = useState(true);
 
     const rawSchool = user?.schoolName || user?.school_name || user?.school || '';
-    const tenantOrgId = user?.tenantOrgId || (rawSchool ? cleanOrg(rawSchool) : 'independent_student');
-    const studentId = user?.id || user?._id || 'STU-10492';
+    const tenantOrgId = user?.tenantOrgId || (rawSchool ? cleanOrg(rawSchool) : '');
+    const studentId = user?.id || user?._id || '';
 
     const daysList = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'All'] as const;
 
@@ -41,6 +41,8 @@ export const ClassTimetablePage: React.FC = () => {
     }, [selectedClass, attendanceRange]);
 
     const fetchTimetableAndAttendance = async () => {
+        // No school or class on the account â†’ nothing to load (no class is assumed).
+        if (!tenantOrgId || !selectedClass) { setLoading(false); return; }
         setLoading(true);
         try {
             const schoolQuery = rawSchool ? `&schoolName=${encodeURIComponent(rawSchool)}` : '';

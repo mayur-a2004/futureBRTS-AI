@@ -8,7 +8,7 @@
 // read answer to the page, so every script failed to load and the app stayed blank; it also kept
 // API answers in a cache, and had two fetch handlers.
 
-const CACHE_NAME = 'future-brts-shell-v2';
+const CACHE_NAME = 'future-brts-shell-v3';
 
 const SHELL = [
   '/',
@@ -20,6 +20,7 @@ const SHELL = [
   '/offline.html',
   '/icons/icon-192x192.png',
   '/icons/icon-512x512.png',
+  '/icons/maskable-512x512.png',
 ];
 
 self.addEventListener('install', (event) => {
