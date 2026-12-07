@@ -113,9 +113,10 @@ export const warRoomController = {
             await audit.save();
 
         } catch (e: any) {
-            console.error("War Room Audit Failed:", e.message);
-            // the real reason of the failure is kept, so the screen can show it
-            await WarRoomAudit.findByIdAndUpdate(auditId, { status: 'FAILED', failureReason: String(e.message || 'Unknown error') });
+            // the screen gets the user-facing reason (AI not connected, …) or a ref; the raw error goes to the log only
+            const { errorAnswer } = require('../../shared/utils/sendError');
+            const why = errorAnswer(e, 'war-room-audit').body.message;
+            await WarRoomAudit.findByIdAndUpdate(auditId, { status: 'FAILED', failureReason: why });
         }
     }
 };
