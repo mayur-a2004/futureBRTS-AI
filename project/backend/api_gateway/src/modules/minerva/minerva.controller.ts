@@ -3340,7 +3340,7 @@ Guidelines:
             // 3. Dynamic Summary Nudge
             let lastSummary = "Welcome back! Ready to excel in today's learning digest?";
             if (dueReviews.length > 0) {
-                lastSummary = `Dost! ${dueReviews[0].subject || 'Subject'} me "${dueReviews[0].topic || 'Topic'}" ko revise kiye 7 din ho gaye. Ek quick 2-minute revision quiz try karoge? ⚡`;
+                lastSummary = `Dost! ${dueReviews[0].subject ? `${dueReviews[0].subject} me ` : ''}"${dueReviews[0].topic || ''}" ki revision ka din aa gaya hai. Ek quick 2-minute revision quiz try karoge? ⚡`;
             } else if (pendingHomework.length > 0) {
                 lastSummary = `Priority Alert: You have ${pendingHomework.length} active homework tasks due! Completing them today keeps your streak active! 🔥`;
             }
@@ -3353,23 +3353,31 @@ Guidelines:
                     pendingHomework: pendingHomework.map(h => ({
                         id: h._id,
                         title: h.title,
-                        subject: h.subject || 'General',
+                        subject: h.subject || '',
                         dueDate: h.dueDate,
-                        priority: h.priority || 'Medium',
+                        priority: h.priority || '',
                         status: h.status
                     })),
-                    activeRoadmap: {
-                        title: "Current Grade Curriculum Roadmap",
-                        progressPercent: 65,
-                        nextTopic: "Core Concepts & Practice Exercises"
-                    },
-                    upcomingExams: [
-                        { id: 'arena_1', title: 'Live Chemistry Battle Tournament', date: 'Tomorrow at 5:00 PM', type: 'Live Battle' }
-                    ]
+                    // the roadmap a teacher of my school published, counted from its chapters (none → null)
+                    activeRoadmap: await (async () => {
+                        const school = String(req.user?.tenantOrgId || '').trim();
+                        if (!school) return null;
+                        const { TeacherRoadmap } = require('../tenant/teacherRoadmaps.routes');
+                        const rm: any = await TeacherRoadmap.findOne({ tenantOrgId: school, status: 'PUBLISHED' }).sort({ updatedAt: -1 }).lean();
+                        const chapters: any[] = rm?.chapters || [];
+                        if (!chapters.length) return null;
+                        const done = chapters.filter(c => c.status === 'COMPLETED').length;
+                        return {
+                            title: rm.title,
+                            progressPercent: Math.round((done / chapters.length) * 100),
+                            nextTopic: chapters.find(c => c.status !== 'COMPLETED')?.title || '',
+                        };
+                    })(),
+                    upcomingExams: []
                 }
             });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'student-digest');
         }
     },
 

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { TeacherPortalController } from './teacher_portal.controller';
 import { authMiddleware, guestOrAuthMiddleware } from '../../shared/middleware/auth.middleware';
+import teacherRoadmapRoutes from './teacherRoadmaps.routes';
 
 const router = Router();
 
@@ -19,6 +20,9 @@ const teacherOnlyGuard = (req: any, res: any, next: any) => {
   }
   next();
 };
+
+// Course roadmaps (in the school's database; students see the published ones)
+router.use(teacherRoadmapRoutes);
 
 // Homework & Assignments
 router.post('/create-assignment', guestOrAuthMiddleware, teacherOnlyGuard, TeacherPortalController.createAssignment);

@@ -2,6 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
 import './index.css'
+import './utils/axiosAuth'
 
 // Register Service Worker for PWA - wrapped in IIFE to avoid top-level statement parsing issues
 (function registerServiceWorker() {

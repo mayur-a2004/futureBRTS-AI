@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { 
   BookOpen, Calendar, CheckCircle2, Clock, Cpu, Download, Edit3, 
   FileText, GraduationCap, Layers, Plus, RefreshCw, Send, Sparkles, 
@@ -208,7 +208,7 @@ export const TeacherWorkspacePage: React.FC = () => {
   });
 
   const teacherUser = currentTeacherUser;
-  const teacherName = teacherUser ? `${teacherUser.firstName || ''} ${teacherUser.lastName || ''}`.trim() || teacherUser.name || 'Faculty Teacher' : 'Faculty Teacher';
+  const teacherName = teacherUser ? `${teacherUser.firstName || ''} ${teacherUser.lastName || ''}`.trim() || teacherUser.name || '' : '';
   const teacherId = teacherUser?.teacherDetails?.teacherId || teacherUser?.teacherId || teacherUser?._id || '';
   const tenantOrgId = orgIdOf(teacherUser);
   const schoolName = teacherUser?.teacherDetails?.schoolName || teacherUser?.schoolName || '';
@@ -411,7 +411,7 @@ export const TeacherWorkspacePage: React.FC = () => {
   const [activeRoadmapId, setActiveRoadmapId] = useState<string>('');
   const [selectedChapterDetail, setSelectedChapterDetail] = useState<any | null>(null);
   const [activeDetailTab, setActiveDetailTab] = useState<'story' | 'theory' | 'video' | 'task'>('story');
-  const [singleChapterTitle, setSingleChapterTitle] = useState('Chapter 1: Core Fundamentals Unit');
+  const [singleChapterTitle, setSingleChapterTitle] = useState('');
 
   // 🤖 AI SMART ACADEMIC YEAR MASTER TIMETABLE, CALENDAR & NOTIFICATION ENGINE STATE
   const [timetableSubTab, setTimetableSubTab] = useState<'routine' | 'yearly_calendar' | 'exam_matrix' | 'ai_proxy'>('routine');
@@ -500,396 +500,61 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
   // Dynamic Editable Curriculum Roadmap State
   useCurriculumUpdates();   // re-render when an official chapter list arrives
   const [roadmapBoard, setRoadmapBoard] = useState('');
-  const [roadmapChapters, setRoadmapChapters] = useState<any[]>(() => {
-    const savedActive = localStorage.getItem('teacher_active_roadmap_chapters');
-    if (savedActive !== null) {
-      try {
-        const parsed = JSON.parse(savedActive);
-        if (Array.isArray(parsed)) return parsed;
-      } catch (e) {}
-    }
-    const savedList = localStorage.getItem('saved_teacher_roadmaps');
-    if (savedList !== null) {
-      try {
-        const parsed = JSON.parse(savedList);
-        if (Array.isArray(parsed) && parsed.length > 0 && Array.isArray(parsed[0].chapters)) {
-          return parsed[0].chapters;
-        }
-        if (Array.isArray(parsed) && parsed.length === 0) return [];
-      } catch (e) {}
-    }
-    return [];
-  });
+  const [roadmapChapters, setRoadmapChapters] = useState<any[]>([]);
 
-  useEffect(() => {
-    localStorage.setItem('teacher_active_roadmap_chapters', JSON.stringify(roadmapChapters));
-  }, [roadmapChapters]);
-
-  useEffect(() => {
-    localStorage.setItem('teacher_active_roadmap_chapters', JSON.stringify(roadmapChapters));
-  }, [roadmapChapters]);
-
-  // Comprehensive Official Board Syllabus Repository Catalog Index
-  const OFFICIAL_BOARD_SYLLABUS_INDEX: Record<string, { chapters: any[] }> = {
-    'Class 10_Mathematics': {
-      chapters: [
-        { id: 1, title: 'Chapter 1: Real Numbers (વાસ્તવિક સંખ્યાઓ)', duration: '4 Lectures', subtopics: ['Euclid Division Lemma', 'Fundamental Theorem of Arithmetic', 'Irrational Numbers Proofs', 'Decimal Expansions'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jemh101.pdf' },
-        { id: 2, title: 'Chapter 2: Polynomials (બહુપદીઓ)', duration: '6 Lectures', subtopics: ['Geometrical Meaning of Zeroes', 'Relationship between Zeroes & Coefficients', 'Division Algorithm for Polynomials'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jemh102.pdf' },
-        { id: 3, title: 'Chapter 3: Pair of Linear Equations in Two Variables (દ્વિચલ રેખીય સમીકરણ)', duration: '5 Lectures', subtopics: ['Graphical Method of Solution', 'Algebraic Methods (Substitution, Elimination)', 'Cross-Multiplication Method', 'Word Problems'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jemh103.pdf' },
-        { id: 4, title: 'Chapter 4: Quadratic Equations (દ્વિઘાત સમીકરણ)', duration: '6 Lectures', subtopics: ['Standard Form of Quadratic Eq', 'Solution by Factorisation', 'Completing the Square', 'Quadratic Formula & Discriminant'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jemh104.pdf' },
-        { id: 5, title: 'Chapter 5: Arithmetic Progressions (સમાંતર શ્રેણી)', duration: '5 Lectures', subtopics: ['nth Term of an AP', 'Sum of First n Terms of an AP', 'Real-life AP Applications'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jemh105.pdf' },
-        { id: 6, title: 'Chapter 6: Triangles (ત્રિકોણ)', duration: '8 Lectures', subtopics: ['Similar Figures', 'Basic Proportionality Theorem (Thales)', 'Criteria for Similarity (AAA, SAS, SSS)', 'Pythagoras Theorem'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jemh106.pdf' },
-        { id: 7, title: 'Chapter 7: Coordinate Geometry (યામ ભૂમિતિ)', duration: '5 Lectures', subtopics: ['Distance Formula', 'Section Formula & Midpoint Formula', 'Area of a Triangle'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jemh107.pdf' },
-        { id: 8, title: 'Chapter 8: Introduction to Trigonometry (ત્રિકોણમિતિનો પરિચય)', duration: '7 Lectures', subtopics: ['Trigonometric Ratios (sin, cos, tan, cosec, sec, cot)', 'Values at 0°, 30°, 45°, 60°, 90°', 'Trigonometric Identities'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jemh108.pdf' },
-        { id: 9, title: 'Chapter 9: Some Applications of Trigonometry (ત્રિકોણમિતિના ઉપયોગો)', duration: '5 Lectures', subtopics: ['Heights & Distances', 'Angle of Elevation & Depression', 'Practical Word Problems'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jemh109.pdf' },
-        { id: 10, title: 'Chapter 10: Circles (વર્તુળ)', duration: '5 Lectures', subtopics: ['Tangent to a Circle', 'Number of Tangents from a Point', 'Theorems on Tangents'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jemh110.pdf' },
-        { id: 11, title: 'Chapter 11: Areas Related to Circles (વર્તુળ સંબંધિત ક્ષેત્રફળ)', duration: '5 Lectures', subtopics: ['Perimeter & Area of Circle', 'Area of Sector & Segment of Circle', 'Combination of Plane Figures'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jemh111.pdf' },
-        { id: 12, title: 'Chapter 12: Surface Areas and Volumes (પૃષ્ઠફળ અને ઘનફળ)', duration: '7 Lectures', subtopics: ['Surface Area of Combination of Solids', 'Volume of Combination of Solids', 'Conversion of Solid from One Shape to Another', 'Frustum of a Cone'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jemh112.pdf' },
-        { id: 13, title: 'Chapter 13: Statistics (આંકડાશાસ્ત્ર)', duration: '6 Lectures', subtopics: ['Mean of Grouped Data (Direct, Assumed Mean, Step Deviation)', 'Mode of Grouped Data', 'Median of Grouped Data', 'Ogive Curves'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jemh113.pdf' },
-        { id: 14, title: 'Chapter 14: Probability (સંભાવના)', duration: '4 Lectures', subtopics: ['Classical Definition of Probability', 'Theoretical Approach to Probability', 'Impossible & Sure Events', 'Complementary Events'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jemh114.pdf' }
-      ]
-    },
-    'Class 10_Science': {
-      chapters: [
-        { id: 1, title: 'Chapter 1: Chemical Reactions & Equations (રાસાયણિક પ્રક્રિયાઓ)', duration: '5 Lectures', subtopics: ['Balanced Chemical Equations', 'Types of Chemical Reactions', 'Oxidation & Reduction', 'Corrosion & Rancidity'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jesc101.pdf' },
-        { id: 2, title: 'Chapter 2: Acids, Bases & Salts (એસિડ, બેઇઝ અને ક્ષાર)', duration: '6 Lectures', subtopics: ['Chemical Properties of Acids & Bases', 'pH Scale & Importance', 'Preparation of Bleaching Powder, Baking Soda, POP'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jesc102.pdf' },
-        { id: 3, title: 'Chapter 3: Metals & Non-Metals (ધાતુઓ અને અધાતુઓ)', duration: '6 Lectures', subtopics: ['Physical & Chemical Properties', 'Ionic Compounds Formation', 'Extraction of Metals'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jesc103.pdf' },
-        { id: 4, title: 'Chapter 4: Carbon & Its Compounds (કાર્બન અને તેના સંયોજનો)', duration: '7 Lectures', subtopics: ['Covalent Bonding in Carbon', 'Homologous Series', 'Functional Groups', 'Soaps & Detergents'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jesc104.pdf' },
-        { id: 5, title: 'Chapter 5: Life Processes (જૈવિક ક્રિયાઓ)', duration: '8 Lectures', subtopics: ['Autotrophic & Heterotrophic Nutrition', 'Human Respiration System', 'Transportation & Excretion'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jesc105.pdf' },
-        { id: 6, title: 'Chapter 6: Control & Coordination (નિયંત્રણ અને સંકલન)', duration: '6 Lectures', subtopics: ['Human Nervous System & Reflex Arc', 'Human Brain Anatomy', 'Plant Hormones', 'Endocrine Glands'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jesc106.pdf' },
-        { id: 7, title: 'Chapter 7: How do Organisms Reproduce? (સજીવો કેવી રીતે પ્રજનન કરે છે?)', duration: '7 Lectures', subtopics: ['Asexual Reproduction Modes', 'Sexual Reproduction in Flowering Plants', 'Human Reproductive Systems', 'Reproductive Health'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jesc107.pdf' },
-        { id: 8, title: 'Chapter 8: Heredity and Evolution (આનુવંશિકતા અને વિકાસ)', duration: '6 Lectures', subtopics: ['Accumulation of Variation', 'Mendel Laws of Inheritance', 'Sex Determination in Humans', 'Speciation & Evolution'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jesc108.pdf' },
-        { id: 9, title: 'Chapter 9: Light - Reflection & Refraction (પ્રકાશ - પરાવર્તન અને વક્રીભવન)', duration: '8 Lectures', subtopics: ['Reflection by Spherical Mirrors', 'Mirror Formula & Magnification', 'Refraction through Lenses', 'Lens Power'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jesc109.pdf' },
-        { id: 10, title: 'Chapter 10: Human Eye & Colorful World (માનવ આંખ અને રંગબેરંગી દુનિયા)', duration: '5 Lectures', subtopics: ['Human Eye Structure & Accommodation', 'Defects of Vision & Correction', 'Refraction through Prism', 'Atmospheric Refraction & Dispersion'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jesc110.pdf' }
-      ]
-    },
-    'Class 11 Science (Group A - PCM)_Physics': {
-      chapters: [
-        { id: 1, title: 'Chapter 1: Units and Measurements', duration: '5 Lectures', subtopics: ['SI Units & Fundamental Quantities', 'Dimensional Analysis', 'Errors in Measurement'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keph101.pdf' },
-        { id: 2, title: 'Chapter 2: Motion in a Straight Line', duration: '6 Lectures', subtopics: ['Position & Distance', 'Speed & Velocity', 'Kinematic Equations of Motion', 'Relative Velocity'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keph102.pdf' },
-        { id: 3, title: 'Chapter 3: Motion in a Plane', duration: '7 Lectures', subtopics: ['Scalars & Vectors', 'Vector Addition & Resolution', 'Projectile Motion Equations', 'Circular Motion'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keph103.pdf' },
-        { id: 4, title: 'Chapter 4: Laws of Motion', duration: '8 Lectures', subtopics: ['Newton First, Second & Third Law', 'Conservation of Momentum', 'Friction Principles', 'Centripetal Force'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keph104.pdf' },
-        { id: 5, title: 'Chapter 5: Work, Energy and Power', duration: '6 Lectures', subtopics: ['Work-Energy Theorem', 'Kinetic & Potential Energy', 'Conservation of Mechanical Energy', 'Collisions'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keph105.pdf' },
-        { id: 6, title: 'Chapter 6: System of Particles and Rotational Motion', duration: '8 Lectures', subtopics: ['Center of Mass', 'Torque & Angular Momentum', 'Moment of Inertia', 'Theorem of Parallel Axes'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keph106.pdf' },
-        { id: 7, title: 'Chapter 7: Gravitation', duration: '6 Lectures', subtopics: ['Kepler Laws of Planetary Motion', 'Universal Law of Gravitation', 'Acceleration due to Gravity g', 'Escape Speed & Satellites'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keph107.pdf' },
-        { id: 8, title: 'Chapter 8: Mechanical Properties of Solids & Fluids', duration: '7 Lectures', subtopics: ['Elasticity & Hooke Law', 'Young Modulus', 'Pascal Law & Archimedes Principle', 'Bernoulli Equation & Viscosity'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keph108.pdf' }
-      ]
-    },
-    'Class 11 Science (Group A - PCM)_Mathematics': {
-      chapters: [
-        { id: 1, title: 'Chapter 1: Sets', duration: '5 Lectures', subtopics: ['Types of Sets', 'Subsets & Power Set', 'Venn Diagrams', 'Set Operations'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/kemh101.pdf' },
-        { id: 2, title: 'Chapter 2: Relations and Functions', duration: '6 Lectures', subtopics: ['Cartesian Product of Sets', 'Domain, Co-domain & Range', 'Functions Types'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/kemh102.pdf' },
-        { id: 3, title: 'Chapter 3: Trigonometric Functions', duration: '8 Lectures', subtopics: ['Degree & Radian Measure', 'Trigonometric Functions & Signs', 'Compound Angle Formulas'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/kemh103.pdf' },
-        { id: 5, title: 'Chapter 5: Permutations and Combinations', duration: '6 Lectures', subtopics: ['Fundamental Principle of Counting', 'Factorial Notation n!', 'Permutations nPr', 'Combinations nCr'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/kemh105.pdf' }
-      ]
-    },
-    'Class 11 Commerce_Accountancy': {
-      chapters: [
-        { id: 1, title: 'પ્રકરણ ૧: હિસાબી પદ્ધતિ અને પારિભાષિક શબ્દો (Introduction to Accounting)', duration: '5 Lectures', subtopics: ['હિસાબી પદ્ધતિના લક્ષણો અને હેતુઓ', 'પારિભાષિક શબ્દો (મૂડી, ઉપાડ, મિલકતો, દેવાં)', 'હિસાબી પદ્ધતિના નિયમો'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keac101.pdf' },
-        { id: 2, title: 'પ્રકરણ ૨: વ્યવહારોની દ્વિઅસરો અને ખાતાના પ્રકારો', duration: '6 Lectures', subtopics: ['આર્થિક અને બિન-આર્થિક વ્યવહારો', 'રોકડ અને શાખના વ્યવહારો', 'ઉધાર-જમાના નિયમો (વ્યક્તિ, માલ-મિલકત, ઉપજ-ખર્ચ)'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keac102.pdf' },
-        { id: 3, title: 'પ્રકરણ ૩: આમનામું (Journal Entries)', duration: '8 Lectures', subtopics: ['આમનામાનો અર્થ અને નમૂનો', 'સંયુક્ત આમનામું', 'જીએસટી (GST) સહિતના વ્યવહારોની આમનામું'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keac103.pdf' },
-        { id: 4, title: 'પ્રકરણ ૪: ઉપ-નોંધો / પેટાનોંધો (Subsidiary Books)', duration: '7 Lectures', subtopics: ['ખરીદનોંધ અને વેચાણનોંધ', 'ખરીદપરત નોંધ અને વેચાણપરત નોંધ', 'ખાતાવહી અને ખતવણી'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keac104.pdf' },
-        { id: 5, title: 'પ્રકરણ ૫: રોકડમેળ અને તેના પ્રકારો (Cash Book)', duration: '6 Lectures', subtopics: ['એકખાનાવાળો રોકડમેળ', 'બેખાનાવાળો રોકડમેળ', 'ત્રણખાનાવાળો રોકડમેળ અને પરચૂરણ રોકડમેળ'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keac105.pdf' },
-        { id: 6, title: 'પ્રકરણ ૬: બેંક સિલકમેળ (Bank Reconciliation Statement)', duration: '6 Lectures', subtopics: ['બેંક સિલકમેળનો અર્થ અને જરૂરિયાત', 'પાસબુક અને રોકડમેળના તફાવતના કારણો', 'બેંક સિલકમેળની તૈયાર પદ્ધતિ'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keac106.pdf' },
-        { id: 7, title: 'પ્રકરણ ૭: કાચું સરવૈયું (Trial Balance)', duration: '6 Lectures', subtopics: ['કાચા સરવૈયાનો અર્થ અને હેતુઓ', 'પત્રક સ્વરૂપે કાચું સરવૈયું', 'ખાતા સ્વરૂપે કાચું સરવૈયું'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keac107.pdf' },
-        { id: 8, title: 'પ્રકરણ ૮: ઘસારો અને ઘસારાના હિસાબો (Depreciation)', duration: '7 Lectures', subtopics: ['સરખા હપ્તાની પદ્ધતિ (SLM)', 'ઘટતી જતી બાકીની પદ્ધતિ (WDV)', 'જોગવાઈઓ અને અનામત'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keac108.pdf' },
-        { id: 9, title: 'પ્રકરણ ૯: વાર્ષિક હિસાબો (Financial Statements of Sole Proprietorship)', duration: '8 Lectures', subtopics: ['વેપાર ખાતું', 'નફા-નુકસાન ખાતું', 'પાકું સરવૈયું', 'હવાલા નોંધો અને આખરી હિસાબો'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keac109.pdf' }
-      ]
-    },
-    'Class 11 Commerce_Economics': {
-      chapters: [
-        { id: 1, title: 'પ્રકરણ ૧: અર્થશાસ્ત્ર - વિષય પ્રવેશ (Introduction to Economics)', duration: '5 Lectures', subtopics: ['એકમલક્ષી અને સમગ્લક્ષી અર્થશાસ્ત્ર', 'આર્થિક અને બિન-આર્થિક પ્રવૃત્તિઓ', 'મૂળભૂત આર્થિક સમસ્યાઓ'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keec101.pdf' },
-        { id: 2, title: 'પ્રકરણ ૨: મૂળભૂત ખ્યાલો અને સંકલ્પનાઓ', duration: '6 Lectures', subtopics: ['કિંમત અને મૂલ્ય', 'વસ્તુઓ અને સેવાઓ', 'સંપત્તિ અને કલ્યાણ', 'આર્થિક ચક્ર'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keec102.pdf' },
-        { id: 3, title: 'પ્રકરણ ૩: માંગ (Demand Analysis)', duration: '7 Lectures', subtopics: ['માગનો અર્થ અને નિયમ', 'માગને અસરકર્તા પરિબળો', 'માગની મૂલ્યસાપેક્ષતા'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keec103.pdf' },
-        { id: 4, title: 'પ્રકરણ ૪: પુરવઠો (Supply Analysis)', duration: '6 Lectures', subtopics: ['પુરવઠાનો અર્થ અને નિયમ', 'પુરવઠાને અસરકર્તા પરિબળો', 'પુરવઠાની મૂલ્યસાપેક્ષતા'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keec104.pdf' },
-        { id: 5, title: 'પ્રકરણ ૫: આવક અને ખર્ચના ખ્યાલો (Cost & Revenue Concepts)', duration: '6 Lectures', subtopics: ['સ્થિર અને અસ્થિર ખર્ચ', 'સીમાંત ખર્ચ અને સરેરાશ ખર્ચ', 'કુલ આવક અને સીમાંત આવક'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keec105.pdf' },
-        { id: 6, title: 'પ્રકરણ ૬: બજાર (Market Forms & Price Determination)', duration: '7 Lectures', subtopics: ['પૂર્ણ હરીફાઈવાળું બજાર', 'ઈજારો અને ઈજારાવાળું હરીફાઈ', 'કિંમત નિર્ધારણ'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keec106.pdf' },
-        { id: 7, title: 'પ્રકરણ ૭: ભારતીય અર્થતંત્ર (Indian Economy)', duration: '6 Lectures', subtopics: ['પ્રાચીન ભારતનું અર્થતંત્ર', 'સ્વાતંત્ર્ય પહેલાનું અર્થતંત્ર', 'વિકાસશીલ ભારતીય અર્થતંત્ર'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keec107.pdf' },
-        { id: 8, title: 'પ્રકરણ ૮: આર્થિક સુધારાઓ (Economic Reforms 1991)', duration: '6 Lectures', subtopics: ['ઉદારીકરણ (Liberalisation)', 'ખાનગીકરણ (Privatisation)', 'વૈશ્વિકીકરણ (Globalisation)'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keec108.pdf' },
-        { id: 9, title: 'પ્રકરણ ૯: રાષ્ટ્રીય આવક (National Income)', duration: '7 Lectures', subtopics: ['જીડીપી (GDP) અને જીએનપી (GNP)', 'રાષ્ટ્રીય આવકની ગણતરી પદ્ધતિઓ', 'ચક્રાકાર પ્રવાહ'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keec109.pdf' }
-      ]
-    },
-    'Class 11 Commerce_Statistics': {
-      chapters: [
-        { id: 1, title: 'પ્રકરણ ૧: માહિતીનું એકત્રીકરણ (Collection of Data)', duration: '5 Lectures', subtopics: ['પ્રાથમિક અને ગૌણ માહિતી', 'પ્રત્યક્ષ અને પરોક્ષ તપાસ', 'પ્રશ્નાવલી પદ્ધતિ', 'ગૌણ માહિતીના પ્રાપ્તિસ્થાનો'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keec105.pdf' },
-        { id: 2, title: 'પ્રકરણ ૨: માહિતીનું વર્ગીકરણ અને રજૂઆત (Presentation of Data)', duration: '6 Lectures', subtopics: ['સંખ્યાત્મક અને ગુણાત્મક માહિતીનું વર્ગીકરણ', 'ચલ અને સતત આવૃત્તિ વિતરણ', 'કોષ્ટક રચના', 'આલેખ અને આકૃતિ દ્વારા રજૂઆત'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keec106.pdf' },
-        { id: 3, title: 'પ્રકરણ ૩: મધ્યવર્તી સ્થિતિના માપ (Measures of Central Tendency)', duration: '8 Lectures', subtopics: ['સમાંતર મધ્યક (Mean)', 'મધ્યસ્થ (Median) અને ચતુર્થકો', 'બહુલક (Mode)', 'ગુણોત્તર મધ્યક (Geometric Mean)'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keec107.pdf' },
-        { id: 4, title: 'પ્રકરણ ૪: પ્રસારમાન (Measures of Dispersion)', duration: '7 Lectures', subtopics: ['વિસ્તાર (Range)', 'ચતુર્થક વિચલન (Quartile Deviation)', 'સરેરાશ વિચલન (Mean Deviation)', 'પ્રમાણિત વિચલન (Standard Deviation)'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keec108.pdf' },
-        { id: 5, title: 'પ્રકરણ ૫: આવૃત્તિ વિતરણની વિષમતા (Skewness of Frequency Distribution)', duration: '6 Lectures', subtopics: ['સંમિત અને વિષમ આવૃત્તિ વિતરણ', 'કારલ પિયર્સનની પદ્ધતિ', 'બાવલીની પદ્ધતિ'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keec109.pdf' },
-        { id: 6, title: 'પ્રકરણ ૬: ક્રમચય, સંચય અને દ્વિપદી વિસ્તરણ (Permutations & Combinations)', duration: '7 Lectures', subtopics: ['ક્રમચય nPr અને સંચય nCr', 'દ્વિપદી વિસ્તરણ', 'વ્યાવહારિક દાખલા'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keec110.pdf' },
-        { id: 7, title: 'પ્રકરણ ૭: નિદર્શન પદ્ધતિઓ (Sampling Methods)', duration: '5 Lectures', subtopics: ['સમષ્ટિ અને નિદર્શ', 'સરળ યાદચ્છિક નિદર્શન પદ્ધતિ', 'સ્તરિત યાદચ્છિક નિદર્શન'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keec111.pdf' },
-        { id: 8, title: 'પ્રકરણ ૮: વિધેય (Functions & Domain/Range)', duration: '5 Lectures', subtopics: ['વિધેયનો અર્થ અને પ્રદેશ/સહપ્રદેશ', 'વિધેયના પ્રકારો', 'વિધેયની કિંમતો'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keec112.pdf' },
-        { id: 9, title: 'પ્રકરણ ૯: ગુણોત્તર શ્રેણી (Geometric Progression)', duration: '6 Lectures', subtopics: ['ગુણોત્તર શ્રેણીનું n મું પદ', 'પ્રથમ n પદોનો સરવાળો', 'વ્યાવહારિક ઉપયોગો'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/keec113.pdf' }
-      ]
-    },
-    'Class 11 Commerce_Gujarati': {
-      chapters: [
-        { id: 1, title: 'પ્રકરણ ૧: ધૂળ (ગદ્ય - રામનારાયણ પાઠક)', duration: '4 Lectures', subtopics: ['ગદ્ય-વિશ્લેષણ', 'માતૃભૂમિનો પ્રેમ', 'શબ્દાર્થ અને ભાષાશુદ્ધિ'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jegu101.pdf' },
-        { id: 2, title: 'પ્રકરણ ૨: પોસ્ટઓફિસ (ટૂંકી વાર્તા - ધૂમકેતુ)', duration: '5 Lectures', subtopics: ['અલી ડોસાનું ચરિત્ર', 'વાત્સલ્ય અને સંવેદના', 'પાત્રાલેખન અને સ્વાધ્યાય'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jegu102.pdf' },
-        { id: 3, title: 'પ્રકરણ ૩: અમૃતા (રેખાચિત્ર - કિશનસિંહ ચાવડા)', duration: '4 Lectures', subtopics: ['બહેનનો ભાઈ પ્રત્યેનો પ્રેમ', 'રેખાચિત્ર સાહિત્ય પ્રકાર', 'શબ્દાર્થ અને પ્રશ્નોત્તરી'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jegu103.pdf' },
-        { id: 4, title: 'પ્રકરણ ૪: અમરાપરના ચોકમાં (લોકવાર્તા)', duration: '4 Lectures', subtopics: ['સૌરાષ્ટ્રની લોકવાર્તા', 'વીરતા અને સમર્પણ', 'રૂઢિપ્રયોગો અને કહેવતો'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jegu104.pdf' },
-        { id: 5, title: 'પ્રકરણ ૫: છાલ, છોતરાં અને છોતલાં (હાસ્યનિબંધ - બકુલ ત્રિપાઠી)', duration: '5 Lectures', subtopics: ['હાસ્ય અને કટાક્ષ', 'સ્વચ્છતાનો સંદેશ', 'વ્યાકરણ અને સંધિ'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jegu105.pdf' },
-        { id: 6, title: 'પ્રકરણ ૬: ગુજરાતી વ્યાકરણ - સંધિ, સમાસ અને અલંકાર', duration: '6 Lectures', subtopics: ['સંધિ જોડવી અને છોડવી', 'સમાસના પ્રકારો (તત્પુરુષ, દ્વંદ્વ, દ્વિગુ)', 'અલંકાર (ઉપમા, રૂપક, ઉત્પ્રેક્ષા)'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jegu106.pdf' },
-        { id: 7, title: 'પ્રકરણ ૭: અહેવાલ લેખન અને વિચાર વિસ્તાર', duration: '5 Lectures', subtopics: ['અહેવાલ લેખનનો નમૂનો', 'વિચાર વિસ્તારના નિયમો', 'પત્ર લેખન'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jegu107.pdf' },
-        { id: 8, title: 'પ્રકરણ ૮: ગદ્યાર્થગ્રહણ અને કાવ્યાર્થગ્રહણ', duration: '4 Lectures', subtopics: ['અપરિચિત ગદ્યખંડના પ્રશ્નોત્તર', 'કાવ્ય સમીક્ષા', 'સંક્ષેપીકરણ'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jegu108.pdf' }
-      ]
-    },
-    'Class 11 Commerce_Business Studies': {
-      chapters: [
-        { id: 1, title: 'પ્રકરણ ૧: ધંધાનું સ્વરૂપ, હેતુ અને કાર્યક્ષેત્ર (Nature & Purpose of Business)', duration: '5 Lectures', subtopics: ['આર્થિક પ્રવૃત્તિઓ (ધંધો, વ્યવસાય, રોજગાર)', 'ધંધાના હેતુઓ (આર્થિક અને સામાજિક)', 'ધંધાકીય જોખમો અને કારણો'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/kebs101.pdf' },
-        { id: 2, title: 'પ્રકરણ ૨: ધંધાકીય સેવાઓ - ૧ (Business Services - 1)', duration: '6 Lectures', subtopics: ['વીમો (Insurance)', 'ટપાલ સેવાઓ', 'વખાર (Warehousing)', 'વાહનવ્યવહાર'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/kebs102.pdf' },
-        { id: 3, title: 'પ્રકરણ ૩: ધંધાકીય સેવાઓ - ૨ (Banking Services)', duration: '6 Lectures', subtopics: ['બેંકનો અર્થ અને કાર્યો', 'બેંક ખાતાના પ્રકારો', 'ઈ-બેન્કિંગ, RTGS અને NEFT', 'કોર બેન્કિંગ'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/kebs103.pdf' },
-        { id: 4, title: 'પ્રકરણ ૪: માહિતી સંચાર, ઈ-કોમર્સ અને આઉટસોર્સિંગ', duration: '6 Lectures', subtopics: ['ઈ-કોમર્સનું ક્ષેત્ર (B2B, B2C, C2C)', 'ઓનલાઈન વ્યવહારોની સુરક્ષા', 'BPO અને KPO આઉટસોર્સિંગ'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/kebs104.pdf' },
-        { id: 5, title: 'પ્રકરણ ૫: ધંધાકીય વ્યવસ્થાના સ્વરૂપો - ૧ (Sole Proprietorship & Partnership)', duration: '7 Lectures', subtopics: ['વ્યક્તિક માલિકી', 'ભાગીદારી પેઢી', 'ભાગીદારી નોંધણી અને કરારનામું'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/kebs105.pdf' },
-        { id: 6, title: 'પ્રકરણ ૬: ધંધાકીય વ્યવસ્થાના સ્વરૂપો - ૨ (Company & Co-operative Society)', duration: '7 Lectures', subtopics: ['સહકારી મંડળી', 'જૉઇન્ટ સ્ટોક કંપની (ખાનગી અને જાહેર)', 'કંપનીની સ્થાપના વિધિ'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/kebs106.pdf' },
-        { id: 7, title: 'પ્રકરણ ૭: જાહેર ક્ષેત્ર, ખાનગી ક્ષેત્ર અને વૈશ્વિક સાહસો', duration: '6 Lectures', subtopics: ['ખાતાકીય ખાતું, નિગમ અને સરકારી કંપની', 'વૈશ્વિક સાહસો (MNCs)', 'જાહેર અને ખાનગી ભાગીદારી (PPP)'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/kebs107.pdf' },
-        { id: 8, title: 'પ્રકરણ ૮: ધંધાકીય મૂડીના પ્રાપ્તિસ્થાનો (Sources of Business Finance)', duration: '6 Lectures', subtopics: ['માલિકીની મૂડી (શેર, રોકાયેલું નફો)', 'ઉછીની મૂડી (ડિબેન્ચર, બેંક લોન, બોન્ડ)', 'નાણાકીય સંસ્થાઓ'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/kebs108.pdf' }
-      ]
-    },
-    'Class 12 Commerce_Statistics': {
-      chapters: [
-        { id: 1, title: 'પ્રકરણ ૧: સૂચક આંક (Index Numbers)', duration: '6 Lectures', subtopics: ['અચલ આધાર અને પરંપરિત આધાર પદ્ધતિ', 'લાસ્પેયર, પાસે અને ફિશરનો સૂચક આંક', 'જીવનનિર્વાહ ખર્ચનો સૂચક આંક'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/leec101.pdf' },
-        { id: 2, title: 'પ્રકરણ ૨: સુરેખ સહસંબંધ (Linear Correlation)', duration: '7 Lectures', subtopics: ['વિકીર્ણ આકૃતિની રીત', 'કાર્લ પિયર્સનની ગુણન-પ્રઘાત રીત', 'સ્પિયરમેનની ક્રમાંક સહસંબંધ રીત'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/leec102.pdf' },
-        { id: 3, title: 'પ્રકરણ ૩: સુરેખ નિયતસંબંધ (Linear Regression)', duration: '6 Lectures', subtopics: ['નિયતસંબંધ રેખા અને નિયતસંબંધાંક', 'ન્યૂનતમ વર્ગોની રીત', 'નિશ્ચાયકતાનો આંક R²'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/leec103.pdf' },
-        { id: 4, title: 'પ્રકરણ ૪: સામયિક શ્રેણી (Time Series Analysis)', duration: '6 Lectures', subtopics: ['સામયિક શ્રેણીના ઘટકો (આલેખ, વલણ)', 'ન્યૂનતમ વર્ગોની રીત', 'ચલિત સરેરાશની રીત (3 વર્ષ, 4 વર્ષ, 5 વર્ષ)'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/leec104.pdf' },
-        { id: 5, title: 'પ્રકરણ ૫: સંભાવના (Probability)', duration: '7 Lectures', subtopics: ['યાદચ્છિક પ્રયોગ અને નિદર્શ અવકાશ', 'ઘટનાઓ અને સંભાવનાના નિયમો', 'શરતી સંભાવના અને શરતી નિયમો'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/leec105.pdf' },
-        { id: 6, title: 'પ્રકરણ ૬: યાદચ્છિક ચલ અને અસતત સંભાવના વિતરણ', duration: '6 Lectures', subtopics: ['અસતત યાદચ્છિક ચલનું સંભાવના વિતરણ', 'દ્વિપદી વિતરણ અને તેના ગુણધર્મો', 'દ્વિપદી વિતરણના ઉપયોગો'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/leec106.pdf' },
-        { id: 7, title: 'પ્રકરણ ૭: પ્રમાણ્ય વિતરણ (Normal Distribution)', duration: '6 Lectures', subtopics: ['પ્રમાણિત પ્રમાણ્ય ચલ Z', 'પ્રમાણ્ય વક્રના ગુણધર્મો અને ક્ષેત્રફળ', 'વ્યાવહારિક દાખલા'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/leec107.pdf' },
-        { id: 8, title: 'પ્રકરણ ૮: લક્ષ અને વિકલન (Limits & Differentiation)', duration: '6 Lectures', subtopics: ['લક્ષના કાર્યનિયમો', 'વિકલનના કાર્યનિયમો', 'મહત્તમ અને ન્યૂનતમ મૂલ્યો'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/leec108.pdf' }
-      ]
-    },
-    'Class 12 Commerce_Gujarati': {
-      chapters: [
-        { id: 1, title: 'પ્રકરણ ૧: અખિલ બ્રહ્માંડમાં (પદ્ય - નરસિંહ મહેતા)', duration: '4 Lectures', subtopics: ['ઈશ્વરની વ્યાપકતા', 'ભક્તિસાહિત્ય અને પદ', 'કાવ્યરસ અને સ્વાધ્યાય'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/legu101.pdf' },
-        { id: 2, title: 'પ્રકરણ ૨: કસ્તુરબા (ગદ્ય - પ્રભુદાસ ગાંધી)', duration: '5 Lectures', subtopics: ['ગાંધીજીના જીવનસંગિની કસ્તુરબા', 'મહાનતા અને સમર્પણ', 'ચરિત્રલેખન'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/legu102.pdf' },
-        { id: 3, title: 'પ્રકરણ ૩: દમયંતી સ્વયંવર (આખ્યાન - પ્રેમાનંદ)', duration: '5 Lectures', subtopics: ['નળ અને દમયંતી કથા', 'આખ્યાન કવિ પ્રેમાનંદ', 'કાવ્યરસ અને અલંકાર'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/legu103.pdf' },
-        { id: 4, title: 'પ્રકરણ ૪: સત્યાગ્રહાશ્રમ (આત્મકથાખંડ - વિનોબા ભાવે)', duration: '4 Lectures', subtopics: ['વિનોબા ભાવેનો આશ્રમજીવન અનુભવ', 'ગાંધીજી સાથેનો સંપર્ક', 'સ્વાધ્યાય પ્રશ્નોત્તર'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/legu104.pdf' },
-        { id: 5, title: 'પ્રકરણ ૫: રામબાણ (પદ્ય - ધના ભગત)', duration: '4 Lectures', subtopics: ['ભક્તિરસ અને સંતવાણી', 'રામબાણ વાગવાની અનુભૂતિ', 'કાવ્ય સમીક્ષા'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/legu105.pdf' },
-        { id: 6, title: 'પ્રકરણ ૬: ઉછીનું માગનારાઓ (હાસ્યનિબંધ - નટવરલાલ બુચ)', duration: '5 Lectures', subtopics: ['ઉછીનું માગવાની મનોવૃત્તિ', 'હાસ્યકટાક્ષ', 'વ્યાકરણ અને રૂઢિપ્રયોગો'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/legu106.pdf' },
-        { id: 7, title: 'પ્રકરણ ૭: અખબારી નોંધ અને સંક્ષેપીકરણ', duration: '5 Lectures', subtopics: ['પ્રેસ નોટ લખવાની પદ્ધતિ', 'સંક્ષેપીકરણ ૧/૩ ભાગ', 'પત્ર લેખન'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/legu107.pdf' },
-        { id: 8, title: 'પ્રકરણ ૮: બોર્ડ વ્યાકરણ - પદક્રમ, પદસંવાદ અને નિબંધ', duration: '6 Lectures', subtopics: ['વાક્યશુદ્ધિ અને પદક્રમ', 'સમાસ અને અલંકાર પુનરાવર્તન', 'બોર્ડ મોડેલ નિબંધ-લેખન'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/legu108.pdf' }
-      ]
-    },
-    'Class 12 Science (Group A - PCM)_Physics': {
-      chapters: [
-        { id: 1, title: 'Chapter 1: Electric Charges and Fields', duration: '6 Lectures', subtopics: ['Coulomb Law', 'Electric Field Lines', 'Electric Dipole', 'Gauss Law Applications'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/leph101.pdf' },
-        { id: 2, title: 'Chapter 2: Electrostatic Potential and Capacitance', duration: '6 Lectures', subtopics: ['Equipotential Surfaces', 'Potential Energy of System', 'Parallel Plate Capacitor', 'Dielectrics'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/leph102.pdf' },
-        { id: 3, title: 'Chapter 3: Current Electricity', duration: '7 Lectures', subtopics: ['Ohm Law & Resistance', 'Kirchhoff Rules', 'Wheatstone Bridge', 'Potentiometer'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/leph103.pdf' },
-        { id: 4, title: 'Chapter 4: Moving Charges and Magnetism', duration: '7 Lectures', subtopics: ['Biot-Savart Law', 'Ampere Circuital Law', 'Cyclotron', 'Moving Coil Galvanometer'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/leph104.pdf' },
-        { id: 5, title: 'Chapter 5: Magnetism and Matter', duration: '5 Lectures', subtopics: ['Bar Magnet Field Lines', 'Earth Magnetism', 'Para, Dia & Ferromagnetic Materials'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/leph105.pdf' },
-        { id: 6, title: 'Chapter 6: Electromagnetic Induction', duration: '6 Lectures', subtopics: ['Faraday Law & Lenz Law', 'Motional EMF', 'Self & Mutual Inductance', 'AC Generator'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/leph106.pdf' },
-        { id: 7, title: 'Chapter 7: Alternating Current', duration: '6 Lectures', subtopics: ['LCR Series Circuit & Resonance', 'Power in AC Circuit', 'Transformer Theory'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/leph107.pdf' },
-        { id: 8, title: 'Chapter 8: Ray Optics and Optical Instruments', duration: '8 Lectures', subtopics: ['Refraction & Total Internal Reflection', 'Lens Formula & Prism', 'Microscope & Telescope'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/leph108.pdf' }
-      ]
-    },
-    'Class 12 Science (Group A - PCM)_Mathematics': {
-      chapters: [
-        { id: 1, title: 'Chapter 1: Relations and Functions', duration: '5 Lectures', subtopics: ['Equivalence Relations', 'One-One and Onto Functions', 'Inverse of a Function'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/lemh101.pdf' },
-        { id: 2, title: 'Chapter 2: Inverse Trigonometric Functions', duration: '5 Lectures', subtopics: ['Principal Value Branches', 'Properties of Inverse Trig Functions'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/lemh102.pdf' },
-        { id: 3, title: 'Chapter 3: Matrices', duration: '6 Lectures', subtopics: ['Types of Matrices', 'Matrix Operations', 'Symmetric & Skew Symmetric', 'Invertible Matrices'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/lemh103.pdf' },
-        { id: 4, title: 'Chapter 4: Determinants', duration: '6 Lectures', subtopics: ['Expansion of Determinants', 'Minors & Cofactors', 'Adjoint & Inverse Matrix', 'System of Linear Equations'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/lemh104.pdf' },
-        { id: 5, title: 'Chapter 5: Continuity and Differentiability', duration: '7 Lectures', subtopics: ['Continuity at a Point', 'Differentiability & Chain Rule', 'Implicit Functions & Logarithmic Diff', 'Mean Value Theorem'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/lemh105.pdf' },
-        { id: 6, title: 'Chapter 6: Application of Derivatives', duration: '7 Lectures', subtopics: ['Rate of Change of Quantities', 'Increasing & Decreasing Functions', 'Tangents & Normals', 'Maxima & Minima'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/lemh106.pdf' },
-        { id: 7, title: 'Chapter 7: Integrals', duration: '9 Lectures', subtopics: ['Integration by Substitution & Partial Fractions', 'Definite Integrals Properties', 'Fundamental Theorem of Calculus'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/lemh107.pdf' },
-        { id: 8, title: 'Chapter 8: Application of Integrals', duration: '5 Lectures', subtopics: ['Area Under Simple Curves', 'Area Between Two Curves'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/lemh108.pdf' }
-      ]
-    }
+  // The roadmaps are kept in the school's database (/api/v1/teacher-workspace/roadmaps), never in the browser.
+  const roadmapApi = async (method: string, path: string, body?: any) => {
+    const token = localStorage.getItem('fbrts_teacher_token') || localStorage.getItem('fbrts_token') || '';
+    const res = await fetch(`/api/v1/teacher-workspace${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok || !d.success) throw new Error(d.message || d.error || `The server answered ${res.status}.`);
+    return d;
   };
-
-  const getOfficialSyllabusForCombo = (std: string, subj: string, board?: string) => {
-    const stdLower = (std || '').toLowerCase();
-    const subjLower = (subj || '').toLowerCase();
-    const activeBoard = (board || '').trim();
-
-    let chapters: any[] = [];
-
-    // 1. Direct exact combo key match
-    const comboKey = `${std}_${subj}`;
-    if (OFFICIAL_BOARD_SYLLABUS_INDEX[comboKey]) {
-      chapters = OFFICIAL_BOARD_SYLLABUS_INDEX[comboKey].chapters;
-    }
-
-    // 2. Class 12 Commerce - Statistics
-    if (stdLower.includes('12') && subjLower.includes('stat')) {
-      return OFFICIAL_BOARD_SYLLABUS_INDEX['Class 12 Commerce_Statistics'].chapters;
-    }
-
-    // 3. Class 11 Commerce - Statistics
-    if (subjLower.includes('stat')) {
-      return OFFICIAL_BOARD_SYLLABUS_INDEX['Class 11 Commerce_Statistics'].chapters;
-    }
-
-    // 4. Class 12 Commerce - Gujarati
-    if (stdLower.includes('12') && (subjLower.includes('gujarati') || subjLower === 'gu')) {
-      return OFFICIAL_BOARD_SYLLABUS_INDEX['Class 12 Commerce_Gujarati'].chapters;
-    }
-
-    // 5. Class 11 Commerce - Gujarati
-    if (subjLower.includes('gujarati') || subjLower === 'gu') {
-      return OFFICIAL_BOARD_SYLLABUS_INDEX['Class 11 Commerce_Gujarati'].chapters;
-    }
-
-    // 6. Business Studies / Business Administration (B.A.)
-    if (subjLower.includes('business') || subjLower.includes('b.a') || subjLower.includes('vaanijya')) {
-      return OFFICIAL_BOARD_SYLLABUS_INDEX['Class 11 Commerce_Business Studies'].chapters;
-    }
-
-    // 7. Accountancy / Accounting
-    if (subjLower.includes('account')) {
-      return OFFICIAL_BOARD_SYLLABUS_INDEX['Class 11 Commerce_Accountancy'].chapters;
-    }
-
-    // 8. Economics / Economy
-    if (subjLower.includes('econ')) {
-      return OFFICIAL_BOARD_SYLLABUS_INDEX['Class 11 Commerce_Economics'].chapters;
-    }
-
-    // 9. Class 12 Physics
-    if (stdLower.includes('12') && subjLower.includes('physic')) {
-      return OFFICIAL_BOARD_SYLLABUS_INDEX['Class 12 Science (Group A - PCM)_Physics'].chapters;
-    }
-
-    // 10. Class 11 Physics
-    if (subjLower.includes('physic')) {
-      return OFFICIAL_BOARD_SYLLABUS_INDEX['Class 11 Science (Group A - PCM)_Physics'].chapters;
-    }
-
-    // 11. Class 12 Mathematics
-    if (stdLower.includes('12') && (subjLower.includes('math') || subjLower.includes('ganit'))) {
-      return OFFICIAL_BOARD_SYLLABUS_INDEX['Class 12 Science (Group A - PCM)_Mathematics'].chapters;
-    }
-
-    // 12. Mathematics (General / Class 10 / Class 11)
-    if (subjLower.includes('math') || subjLower.includes('ganit')) {
-      if (stdLower.includes('10')) return OFFICIAL_BOARD_SYLLABUS_INDEX['Class 10_Mathematics'].chapters;
-      return OFFICIAL_BOARD_SYLLABUS_INDEX['Class 11 Science (Group A - PCM)_Mathematics'].chapters;
-    }
-
-    // 13. Science (Class 6-10)
-    if (subjLower === 'science' || subjLower.includes('vigyan')) {
-      if (stdLower.includes('10')) return OFFICIAL_BOARD_SYLLABUS_INDEX['Class 10_Science'].chapters;
-    }
-
-    // 14. Gujarati Language
-    if (subjLower.includes('gujarati') || subjLower === 'gu') {
-      if (stdLower.includes('12')) return OFFICIAL_BOARD_SYLLABUS_INDEX['Class 12 Commerce_Gujarati'].chapters;
-      return OFFICIAL_BOARD_SYLLABUS_INDEX['Class 11 Commerce_Gujarati'].chapters;
-    }
-
-    // 10. Hindi Language
-    if (subjLower.includes('hindi') || subjLower === 'hi') {
-      return [
-        { id: 1, title: 'पाठ 1: गद्य - गिल्लू (Gillu - Prose)', duration: '4 Lectures', subtopics: ['पाठ-परिचय', 'लेखक-परिचय', 'भाव-सौंदर्य'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jehi101.pdf' },
-        { id: 2, title: 'पाठ 2: पद्य - दुख का अधिकार', duration: '4 Lectures', subtopics: ['कविता का भाव', 'काव्य-सौंदर्य', 'व्याकरण अभ्यास'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jehi102.pdf' },
-        { id: 3, title: 'पाठ 3: हिंदी व्याकरण - संज्ञा, सर्वनाम, क्रिया', duration: '6 Lectures', subtopics: ['संज्ञा के भेद', 'सर्वनाम के भेद', 'क्रिया के भेद', 'विशेषण'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jehi103.pdf' },
-        { id: 4, title: 'पाठ 4: संधि, समास और अलंकार', duration: '6 Lectures', subtopics: ['स्वर संधि', 'तत्पुरुष समास', 'उपमा, रूपक, यमक अलंकार'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jehi104.pdf' },
-        { id: 5, title: 'पाठ 5: पत्र-लेखन, निबंध और अनुच्छेद', duration: '5 Lectures', subtopics: ['औपचारिक पत्र', 'अनौपचारिक पत्र', 'निबंध-लेखन', 'अनुच्छेद-लेखन'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jehi105.pdf' },
-        { id: 6, title: 'पाठ 6: अपठित गद्यांश और पद्यांश', duration: '5 Lectures', subtopics: ['गद्यांश अभ्यास', 'पद्यांश अभ्यास', 'बोध-प्रश्न'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jehi106.pdf' }
-      ];
-    }
-
-    // 11. English Language / Literature
-    if (subjLower.includes('english') || subjLower === 'en') {
-      return [
-        { id: 1, title: 'Chapter 1: The Fun They Had (Prose)', duration: '4 Lectures', subtopics: ['Text Reading & Comprehension', 'Vocabulary Building', 'Grammar Exercises'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jeen101.pdf' },
-        { id: 2, title: 'Chapter 2: The Sound of Music (Prose)', duration: '4 Lectures', subtopics: ['Reading Comprehension', 'Summary Writing', 'Character Analysis'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jeen102.pdf' },
-        { id: 3, title: 'Chapter 3: English Grammar - Tenses', duration: '6 Lectures', subtopics: ['Simple, Continuous & Perfect Tenses', 'Active & Passive Voice', 'Direct & Indirect Speech'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jeen103.pdf' },
-        { id: 4, title: 'Chapter 4: English Grammar - Modals, Articles & Prepositions', duration: '5 Lectures', subtopics: ['Modal Verbs (Can, Could, Should, Must)', 'Articles (a, an, the)', 'Prepositions of Place, Time & Direction'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jeen104.pdf' },
-        { id: 5, title: 'Chapter 5: Writing Skills - Letter, Essay & Notice', duration: '6 Lectures', subtopics: ['Formal & Informal Letter Writing', 'Essay Writing', 'Notice & Message Writing'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jeen105.pdf' },
-        { id: 6, title: 'Chapter 6: Reading Comprehension & Unseen Passages', duration: '5 Lectures', subtopics: ['Reading Unseen Passages', 'Comprehension Questions', 'Vocabulary in Context'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jeen106.pdf' }
-      ];
-    }
-
-    // 12. Social Science / Social Studies (Class 6-10)
-    if (subjLower.includes('social') || subjLower.includes('sst') || subjLower.includes('samaj') || subjLower.includes('history') || subjLower.includes('geography') || subjLower.includes('civics')) {
-      return [
-        { id: 1, title: 'Chapter 1: History - The Rise of Nationalism in Europe', duration: '6 Lectures', subtopics: ['French Revolution & Rise of Nationalism', 'Unification of Germany & Italy', 'Nationalist Movements in Asia & Africa'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jess101.pdf' },
-        { id: 2, title: 'Chapter 2: History - Nationalism in India', duration: '6 Lectures', subtopics: ['Non-Cooperation Movement (1920)', 'Civil Disobedience Movement (1930)', 'Quit India Movement (1942)', 'Role of Gandhi'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jess102.pdf' },
-        { id: 3, title: 'Chapter 3: Geography - Resources and Development', duration: '5 Lectures', subtopics: ['Types of Resources', 'Land Resources & Soil Conservation', 'Forest Resources', 'Water Resources & Rainwater Harvesting'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jess103.pdf' },
-        { id: 4, title: 'Chapter 4: Geography - Agriculture in India', duration: '5 Lectures', subtopics: ['Types of Farming', 'Major Crops of India', 'Food Security & Green Revolution'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jess104.pdf' },
-        { id: 5, title: 'Chapter 5: Civics - Power Sharing (Democracy)', duration: '5 Lectures', subtopics: ['Principles of Power Sharing', 'Belgium & Sri Lanka Models', 'Federalism in India'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jess105.pdf' },
-        { id: 6, title: 'Chapter 6: Economics - Development & Sectors', duration: '5 Lectures', subtopics: ['Development Goals', 'Human Development Index (HDI)', 'Primary, Secondary & Tertiary Sectors'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jess106.pdf' }
-      ];
-    }
-
-    // 13. Computer Science
-    if (subjLower.includes('computer') || subjLower.includes('it ') || subjLower.includes('information tech')) {
-      return [
-        { id: 1, title: 'Chapter 1: Computer Fundamentals & Overview', duration: '4 Lectures', subtopics: ['Types of Computers', 'Input & Output Devices', 'Memory - RAM, ROM, Cache', 'Number Systems'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/lecs101.pdf' },
-        { id: 2, title: 'Chapter 2: Operating Systems & Software', duration: '5 Lectures', subtopics: ['Functions of OS', 'Types of OS (Windows, Linux)', 'System Software vs Application Software'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/lecs102.pdf' },
-        { id: 3, title: 'Chapter 3: Programming Concepts in Python', duration: '8 Lectures', subtopics: ['Variables & Data Types', 'Control Structures (if, for, while)', 'Functions & Modules', 'File Handling'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/lecs103.pdf' },
-        { id: 4, title: 'Chapter 4: Database & SQL', duration: '7 Lectures', subtopics: ['RDBMS Concepts', 'SQL DDL Commands (CREATE, ALTER, DROP)', 'SQL DML Commands (SELECT, INSERT, UPDATE, DELETE)', 'Joins & Normalization'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/lecs104.pdf' },
-        { id: 5, title: 'Chapter 5: Computer Networks & Internet', duration: '6 Lectures', subtopics: ['Types of Networks (LAN, WAN, MAN)', 'Network Topologies & Protocols', 'Internet & Web Technologies', 'Cyber Security Basics'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/lecs105.pdf' }
-      ];
-    }
-
-    // 14. Business Studies
-    if (subjLower.includes('business') || subjLower.includes('bst')) {
-      return [
-        { id: 1, title: 'Chapter 1: Business, Trade and Commerce', duration: '5 Lectures', subtopics: ['Meaning & Objectives of Business', 'Types of Economic Activities', 'Commerce & Trade Types'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/kebs101.pdf' },
-        { id: 2, title: 'Chapter 2: Forms of Business Organisation', duration: '6 Lectures', subtopics: ['Sole Proprietorship, Partnership', 'HUF & Cooperative Societies', 'Company: Private & Public'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/kebs102.pdf' },
-        { id: 3, title: 'Chapter 3: Private, Public & Global Enterprises', duration: '5 Lectures', subtopics: ['Features of Public Enterprises', 'Privatisation & Disinvestment', 'MNCs & Global Business'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/kebs103.pdf' },
-        { id: 4, title: 'Chapter 4: Business Services - Banking & Insurance', duration: '6 Lectures', subtopics: ['Types of Banks', 'Banking Services (Deposits, Loans)', 'Insurance Principles & Types'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/kebs104.pdf' },
-        { id: 5, title: 'Chapter 5: Emerging Modes of Business', duration: '5 Lectures', subtopics: ['E-Commerce (B2B, B2C, C2C)', 'Business Process Outsourcing (BPO)', 'Telemarketing & Digital Payments'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/kebs105.pdf' }
-      ];
-    }
-
-    // 15. SP&CC / Secretarial Practice
-    if (subjLower.includes('sp&cc') || subjLower.includes('secretarial') || subjLower.includes('commercial corr')) {
-      return [
-        { id: 1, title: 'Chapter 1: Introduction to Secretarial Practice', duration: '4 Lectures', subtopics: ['Meaning & Importance of Secretarial Practice', 'Qualities of a Good Secretary', 'Company Secretary Duties'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jemh101.pdf' },
-        { id: 2, title: 'Chapter 2: Commercial Correspondence', duration: '5 Lectures', subtopics: ['Types of Business Letters', 'Enquiry, Order & Reply Letters', 'Complaint & Adjustment Letters'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jemh102.pdf' },
-        { id: 3, title: 'Chapter 3: Company Documents', duration: '5 Lectures', subtopics: ['Memorandum of Association', 'Articles of Association', 'Prospectus & Annual Report'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jemh103.pdf' },
-        { id: 4, title: 'Chapter 4: Share Capital & Debentures', duration: '5 Lectures', subtopics: ['Types of Shares', 'Debentures & Types', 'Issue of Shares & Allotment'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jemh104.pdf' },
-        { id: 5, title: 'Chapter 5: Meetings of Companies', duration: '5 Lectures', subtopics: ['Types of Company Meetings', 'Notice, Agenda & Minutes', 'Quorum & Resolution'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/jemh105.pdf' }
-      ];
-    }
-
-    // 16. EVS / Environmental Studies
-    if (subjLower.includes('evs') || subjLower.includes('environment') || subjLower.includes('paryavaran')) {
-      return [
-        { id: 1, title: 'Chapter 1: Living and Non-Living Things', duration: '3 Lectures', subtopics: ['Characteristics of Living Things', 'Non-living Materials', 'Habitats'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/eevs101.pdf' },
-        { id: 2, title: 'Chapter 2: Our Environment - Air, Water, Soil', duration: '4 Lectures', subtopics: ['Composition of Air', 'Water Cycle', 'Types of Soil & Soil Erosion'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/eevs102.pdf' },
-        { id: 3, title: 'Chapter 3: Our Family & Community', duration: '3 Lectures', subtopics: ['Family Members & Roles', 'Community Helpers', 'Festivals & Culture'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/eevs103.pdf' },
-        { id: 4, title: 'Chapter 4: Plants & Animals Around Us', duration: '4 Lectures', subtopics: ['Types of Plants', 'Wild & Domestic Animals', 'Food Chain & Web'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/eevs104.pdf' }
-      ];
-    }
-
-    // 17. Statistics (Commerce)
-    if (subjLower.includes('statistic')) {
-      return [
-        { id: 1, title: 'Chapter 1: Collection & Organization of Data', duration: '5 Lectures', subtopics: ['Primary & Secondary Data', 'Census vs Sampling', 'Frequency Distribution Tables'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/kest101.pdf' },
-        { id: 2, title: 'Chapter 2: Measures of Central Tendency', duration: '6 Lectures', subtopics: ['Mean, Median, Mode', 'Weighted Mean', 'Quartiles, Deciles, Percentiles'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/kest102.pdf' },
-        { id: 3, title: 'Chapter 3: Measures of Dispersion', duration: '5 Lectures', subtopics: ['Range, Quartile Deviation', 'Mean Deviation', 'Standard Deviation & Variance', 'Coefficient of Variation'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/kest103.pdf' },
-        { id: 4, title: 'Chapter 4: Correlation & Regression', duration: '6 Lectures', subtopics: ['Meaning of Correlation', 'Pearson Coefficient', 'Spearman Rank Correlation', 'Regression Lines'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/kest104.pdf' },
-        { id: 5, title: 'Chapter 5: Index Numbers & Time Series', duration: '5 Lectures', subtopics: ['Laspeyre & Paasche Index', 'Fisher Ideal Index', 'Consumer Price Index (CPI)', 'Time Series Analysis'], pdfUrl: 'https://ncert.nic.in/textbook/pdf/kest105.pdf' }
-      ];
-    }
-
-    // Format chapters to strictly match activeBoard if selected
-    if (activeBoard && activeBoard !== 'cbse' && activeBoard !== 'ncert') {
-      const boardUpper = activeBoard.toUpperCase();
-      const boardLabelMap: Record<string, string> = {
-        gseb: 'GSEB Gujarat State Board',
-        bseb: 'BSEB Bihar State Board',
-        upmsp: 'UP Board (UPMSP)',
-        msbshse: 'Maharashtra State Board (Balbharati)',
-        icse: 'CISCE (ICSE Board)',
-        kseeb: 'Karnataka State Board (KSEEB)',
-        tn: 'Tamil Nadu State Board',
-        wbbse: 'West Bengal Board (WBBSE)'
-      };
-      const boardName = boardLabelMap[activeBoard.toLowerCase()] || `${boardUpper} Official Board`;
-
-      return chapters.map(ch => ({
-        ...ch,
-        title: ch.title.replace(/^Chapter\s+\d+:/i, (match: string) => `${match} [${boardName}]`),
-        boardName
-      }));
-    }
-
-    return chapters;
+  const roadmapRow = (r: any) => ({ ...r, id: String(r._id), updatedAt: r.updatedAt ? new Date(r.updatedAt).toLocaleString() : '' });
+  const savedChaptersRef = useRef<string>('');
+  const loadRoadmaps = async () => {
+    try {
+      const d = await roadmapApi('GET', '/roadmaps');
+      const list = (d.roadmaps || []).map(roadmapRow);
+      setSavedRoadmapsList(list);
+      if (list.length) {
+        setActiveRoadmapId(list[0].id);
+        savedChaptersRef.current = JSON.stringify(list[0].chapters || []);
+        setRoadmapChapters(list[0].chapters || []);
+        setRoadmapBoard(list[0].board || '');
+      }
+    } catch { setSavedRoadmapsList([]); }
   };
+  useEffect(() => { loadRoadmaps(); }, []);
+
+  // a change of the chapters of the open roadmap is saved (a moment after the last change)
+  useEffect(() => {
+    if (!activeRoadmapId) return;
+    const json = JSON.stringify(roadmapChapters);
+    if (json === savedChaptersRef.current) return;
+    const t = setTimeout(async () => {
+      try {
+        const d = await roadmapApi('PUT', `/roadmaps/${activeRoadmapId}`, { chapters: roadmapChapters });
+        savedChaptersRef.current = JSON.stringify(d.roadmap.chapters || []);
+        setSavedRoadmapsList(prev => prev.map(rm => rm.id === activeRoadmapId ? roadmapRow(d.roadmap) : rm));
+      } catch (e: any) {
+        showToast(`The roadmap was not saved: ${e.message}`, 'error');
+      }
+    }, 700);
+    return () => clearTimeout(t);
+  }, [roadmapChapters, activeRoadmapId]);
+
+  // The chapters of the official textbook (curriculum master on the server, from DIKSHA). Nothing is
+  // written here: when the server has no list, it is empty and the teacher types the chapters.
+  const getOfficialSyllabusForCombo = (std: string, subj: string, board: string = assembleBoard, medium: string = assembleLanguage) => {
+    const cur = officialChapters(board, medium, std, subj);
+    return cur.chapters.map((ch, i) => ({ id: i + 1, title: ch.chapter, duration: '', subtopics: ch.topics, pdfUrl: cur.url || '', status: 'PENDING' }));
+  };
+  const officialSyllabusNote = (std: string, subj: string) => officialChapters(assembleBoard, assembleLanguage, std, subj);
 
   // Comprehensive Standard → Subject Resolver (covers ALL Class 1-12, Higher Ed, Entrance Exams)
   const getSubjectsForStandard = (std: string): string[] => {
@@ -1000,125 +665,25 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
   const [assembleBoard, setAssembleBoard] = useState('');
   const [assembleSubject, setAssembleSubject] = useState('');
   const [assembleScope, setAssembleScope] = useState<'full_subject' | 'single_chapter'>('full_subject');
-  const [assembleLanguage, setAssembleLanguage] = useState('Gujarati');
+  const [assembleLanguage, setAssembleLanguage] = useState('');
+  const [customCourseTitle, setCustomCourseTitle] = useState('');
   const [isGeneratingSyllabus, setIsGeneratingSyllabus] = useState(false);
 
-  // Helper: Direct Official Board Website Textbook PDF Link Resolver
-  const getOfficialBoardPdfUrl = (ch: any, board: string, subject: string) => {
-    const titleLower = (ch.title || '').toLowerCase();
-    
-    // Check if valid direct link already attached
-    if (ch.pdfUrl && ch.pdfUrl.startsWith('http') && ch.pdfUrl.includes('ncert.nic.in')) {
-      return ch.pdfUrl;
-    }
-
-    // Direct NCERT / GSEB Official Textbook Repository Resolver
-    if (titleLower.includes('real numbers') || titleLower.includes('ch1') || titleLower.includes('chapter 1')) {
-      return 'https://ncert.nic.in/textbook/pdf/jemh101.pdf';
-    }
-    if (titleLower.includes('polynomial') || titleLower.includes('ch2') || titleLower.includes('chapter 2')) {
-      return 'https://ncert.nic.in/textbook/pdf/jemh102.pdf';
-    }
-    if (titleLower.includes('linear equation') || titleLower.includes('ch3') || titleLower.includes('chapter 3')) {
-      return 'https://ncert.nic.in/textbook/pdf/jemh103.pdf';
-    }
-    if (titleLower.includes('quadratic') || titleLower.includes('ch4') || titleLower.includes('chapter 4')) {
-      return 'https://ncert.nic.in/textbook/pdf/jemh104.pdf';
-    }
-    if (titleLower.includes('arithmetic progression') || titleLower.includes('ch5') || titleLower.includes('chapter 5')) {
-      return 'https://ncert.nic.in/textbook/pdf/jemh105.pdf';
-    }
-    if (titleLower.includes('triangle') || titleLower.includes('ch6') || titleLower.includes('chapter 6')) {
-      return 'https://ncert.nic.in/textbook/pdf/jemh106.pdf';
-    }
-    if (titleLower.includes('coordinate geometry') || titleLower.includes('ch7') || titleLower.includes('chapter 7')) {
-      return 'https://ncert.nic.in/textbook/pdf/jemh107.pdf';
-    }
-    if (titleLower.includes('trigonometry') || titleLower.includes('ch8') || titleLower.includes('chapter 8')) {
-      return 'https://ncert.nic.in/textbook/pdf/jemh108.pdf';
-    }
-
-    // Default NCERT Official Textbook Repository PDF
-    return 'https://ncert.nic.in/textbook/pdf/jemh101.pdf';
-  };
-
-  // Direct Official Board Website Textbook Download Handler (Language Medium Aligned)
-  const downloadChapterPDF = (ch: any, board: string, subject: string, className: string) => {
-    const pdfUrl = ch.pdfUrl || getOfficialBoardPdfUrl(ch, board, subject);
-    if (pdfUrl && pdfUrl.startsWith('http')) {
-      showToast(`📄 Opening Official ${board} Board Textbook PDF for "${ch.title}"...`, 'success');
-      window.open(pdfUrl, '_blank');
+  // The chapter's official textbook PDF, when the server's curriculum list has its link; nothing is guessed.
+  const downloadChapterPDF = (ch: any, board: string, _subject: string, _className: string) => {
+    const pdfUrl = String(ch?.pdfUrl || '');
+    if (/^https:\/\//i.test(pdfUrl)) {
+      window.open(pdfUrl, '_blank', 'noopener,noreferrer');
       return;
     }
-
-    showToast(`📄 Opening Official ${board} Board Textbook Chapter Sheet (${ch.title})...`, 'success');
-
-    const isGujarati = (ch.title && (ch.title.includes('પ્રકરણ') || ch.title.includes('વાસ્તવિક') || ch.title.includes('અર્થશાસ્ત્ર'))) || assembleLanguage === 'Gujarati';
-
-    const pdfHtml = `
-      <!DOCTYPE html>
-      <html lang="${isGujarati ? 'gu' : 'en'}">
-      <head>
-        <meta charset="utf-8">
-        <title>${ch.title} - ${board} Board Official Chapter Sheet</title>
-        <style>
-          body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 40px; background: #ffffff; color: #0f172a; line-height: 1.6; }
-          .header { text-align: center; border-bottom: 3px double #1e3a8a; padding-bottom: 15px; margin-bottom: 20px; }
-          .header h1 { font-size: 22px; color: #1e3a8a; margin: 0; }
-          .header h2 { font-size: 14px; color: #475569; margin: 5px 0 0 0; }
-          .meta { display: flex; justify-content: space-between; background: #f1f5f9; padding: 12px 18px; border-radius: 8px; font-weight: bold; font-size: 13px; margin-bottom: 25px; border: 1px solid #e2e8f0; }
-          .chapter-title { font-size: 20px; color: #0f172a; margin-bottom: 15px; border-left: 5px solid #2563eb; padding-left: 12px; font-weight: bold; }
-          .section-title { font-size: 15px; color: #1e3a8a; margin-top: 25px; font-weight: bold; text-transform: uppercase; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px; }
-          .subtopics-list { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 15px 25px; }
-          .subtopics-list li { margin-bottom: 8px; font-weight: 600; color: #334155; }
-          .theory-box { background: #eff6ff; border-left: 4px solid #3b82f6; padding: 15px; border-radius: 6px; margin-top: 15px; font-size: 14px; }
-          .footer { text-align: center; margin-top: 40px; font-size: 12px; color: #64748b; border-top: 1px solid #cbd5e1; padding-top: 15px; }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <h1>${board.includes('GSEB') || board.includes('Gujarat') ? 'ગુજરાત માધ્યમિક અને ઉચ્ચતર માધ્યમિક શિક્ષણ બોર્ડ (GSEB - GUJARAT)' : `${board} Educational Board Official Curriculum`}</h1>
-          <h2>{t('tw.official.board.approved.textbook.examination.study.guide')}</h2>
-        </div>
-        <div class="meta">
-          <span>📖 ${className} • ${subject}</span>
-          <span>🏫 Board: ${board}</span>
-          <span>⏱️ Duration: ${ch.duration || '5 Lectures'}</span>
-        </div>
-        <div class="chapter-title">${ch.title}</div>
-        
-        <div class="section-title">📑 {t('tw.official.textbook.subtopics.index.syllabus.map')}</div>
-        <ol class="subtopics-list">
-          ${(ch.subtopics || []).map((s: string) => `<li>${s}</li>`).join('')}
-        </ol>
-
-        <div class="section-title">💡 {t('tw.core.theory.summary.board.exam.points')}</div>
-        <div class="theory-box">
-          <p><strong>૧. મુખ્ય વ્યાખ્યા અને સિદ્ધાંત:</strong> આ પાઠ પાઠ્યપુસ્તકના સત્તાવાર અભ્યાસક્રમ મુજબ ચકાસાયેલ છે.</p>
-          <p><strong>૨. મહત્વપૂર્ણ સૂત્રો અને પરિણામો:</strong> તમામ મહત્વપૂર્ણ સૂત્રો અને બોર્ડ પરીક્ષા લક્ષી પ્રશ્નો સમાવિષ્ટ છે.</p>
-        </div>
-
-        <div class="footer">
-          © 2026 ${board} Official Board Textbook Repository • 100% Verified Official Board Data
-        </div>
-      </body>
-      </html>
-    `;
-
-    const blob = new Blob([pdfHtml], { type: 'text/html' });
-    const url = URL.createObjectURL(blob);
-    const win = window.open(url, '_blank');
-    if (!win) {
-      const fallbackUrl = getOfficialBoardPdfUrl(ch, board, subject);
-      window.open(fallbackUrl, '_blank');
-    }
+    showToast(`There is no official ${board || ''} textbook link for "${ch?.title || ''}" yet.`, 'info');
   };
 
   const [showAddClassModal, setShowAddClassModal] = useState(false);
   const [newStandard, setNewStandard] = useState('');
   const [newStream, setNewStream] = useState<'PCM' | 'PCB' | 'COMMERCE' | 'ARTS'>('PCM');
   const [newSections, setNewSections] = useState<string[]>(['A']);
-  const [newSubjects, setNewSubjects] = useState<string[]>(['Mathematics']);
+  const [newSubjects, setNewSubjects] = useState<string[]>([]);
 
   // Helper: Get available subjects based on selected Standard & Stream
   const getAvailableSubjects = (standard: string, stream: 'PCM' | 'PCB' | 'COMMERCE' | 'ARTS') => {
@@ -1176,7 +741,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
   const [hwBoard, setHwBoard] = useState('');
   const [hwStandard, setHwStandard] = useState('');
   const [hwSubject, setHwSubject] = useState('');
-  const [hwChapter, setHwChapter] = useState('Quadratic Equations');
+  const [hwChapter, setHwChapter] = useState('');
   const [hwTopic, setHwTopic] = useState('Discriminant & Roots');
   const [hwLanguage, setHwLanguage] = useState('Gujarati');
   const [hwRubric, setHwRubric] = useState('');
@@ -1221,7 +786,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
   const [customSubjectIsOther, setCustomSubjectIsOther] = useState(false);
   const [customChapter, setCustomChapter] = useState('Chapter 4: Carbon');
   const [customChapterIsOther, setCustomChapterIsOther] = useState(false);
-  const [customTopic, setCustomTopic] = useState('Covalent Bonding');
+  const [customTopic, setCustomTopic] = useState('');
   const [customTopicIsOther, setCustomTopicIsOther] = useState(false);
   const [customMarks, setCustomMarks] = useState<number>(50);
   const [customDifficulty, setCustomDifficulty] = useState('Medium');
@@ -1584,8 +1149,6 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
       localStorage.removeItem('teacher_workspace_timetable');
       localStorage.removeItem('teacher_workspace_calendar_events');
       localStorage.removeItem('teacher_workspace_proxy_list');
-      localStorage.removeItem('teacher_active_roadmap_chapters');
-      localStorage.removeItem('saved_teacher_roadmaps');
       localStorage.removeItem('teacher_workspace_period_remarks');
       localStorage.removeItem('teacher_workspace_assignments');
       localStorage.removeItem('teacher_workspace_attendance');
@@ -1919,6 +1482,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
             return (
               <button
                 key={t.id}
+                data-testid={`tw-tab-${t.id}`}
                 onClick={() => setActiveTab(t.id as any)}
                 className={`px-4 py-3 rounded-2xl font-bold text-xs flex items-center gap-2 transition-all shrink-0 ${activeTab === t.id ? 'bg-purple-600 text-white shadow-xl shadow-purple-600/30' : 'bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white border border-white/5'}`}
               >
@@ -2268,18 +1832,19 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                                 <FileText size={32} className="text-purple-400 animate-pulse" />
                                 <span className="text-xs font-bold text-white block">{t('tw.handwritten.pdf.solution.uploaded')}</span>
                                 <span className="text-[10px] text-emerald-400 font-mono bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
-                                  Vision AI Graded • Click to Inspect
+                                  Click to inspect
                                 </span>
                               </div>
                             ) : (
-                              <img 
-                                src={sub.imageUrl || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=60'} 
-                                alt="Student Solution" 
-                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                onError={(e) => {
-                                  (e.currentTarget as any).src = 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=60';
-                                }}
-                              />
+                              sub.imageUrl ? (
+                                <img 
+                                  src={sub.imageUrl} 
+                                  alt="Student Solution" 
+                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center text-xs text-gray-400">No photo uploaded</div>
+                              )
                             )}
                             <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
                               <span className="px-3 py-1.5 bg-purple-600 text-white font-bold text-xs rounded-xl shadow-lg">
@@ -2289,7 +1854,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  setPdfDocumentUrl(sub.imageUrl || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=60');
+                                  if (sub.imageUrl) setPdfDocumentUrl(sub.imageUrl);
                                 }}
                                 className="px-3 py-1.5 bg-indigo-600 text-white font-bold text-xs rounded-xl shadow-lg"
                               >
@@ -5454,11 +5019,12 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
               </select>
 
               <button
+                data-testid="roadmap-assemble-open"
                 onClick={() => setShowAssembleModal(true)}
                 className="px-4 py-2 bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:opacity-90 text-white font-black text-xs rounded-xl flex items-center gap-2 shadow-lg shadow-purple-600/30 shrink-0 border border-purple-400/30"
-                title="Assemble full board syllabus course with AI"
+                title="Make a roadmap from the official chapter list or your own chapters"
               >
-                <Sparkles size={16} /> Assemble AI Study Course
+                <Sparkles size={16} /> New roadmap
               </button>
 
               <button
@@ -5510,8 +5076,9 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                       key={rm.id}
                       onClick={() => {
                         setActiveRoadmapId(rm.id);
+                        savedChaptersRef.current = JSON.stringify(rm.chapters || []);
                         setRoadmapChapters(rm.chapters || []);
-                        setRoadmapBoard(rm.board || 'GSEB');
+                        setRoadmapBoard(rm.board || '');
                         showToast(`Switched to Roadmap: "${rm.title}"`, 'info');
                       }}
                       className={`p-3.5 rounded-2xl border transition-all cursor-pointer relative ${
@@ -5540,18 +5107,21 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                       {/* Publish / Delete Controls */}
                       <div className="flex items-center gap-1.5 mt-2.5 pt-2 border-t border-white/10" onClick={(e) => e.stopPropagation()}>
                         <button
-                          onClick={() => {
-                            const updated = savedRoadmapsList.map(item =>
-                              item.id === rm.id ? { ...item, status: item.status === 'PUBLISHED' ? 'DRAFT' : 'PUBLISHED' } : item
-                            );
-                            setSavedRoadmapsList(updated);
+                          data-testid="roadmap-publish"
+                          onClick={async () => {
                             const nextStatus = rm.status === 'PUBLISHED' ? 'DRAFT' : 'PUBLISHED';
-                            showToast(
-                              nextStatus === 'PUBLISHED'
-                                ? `🚀 Roadmap "${rm.title}" is now LIVE for ${rm.standard} students!`
-                                : `🟡 Roadmap "${rm.title}" marked as Draft!`,
-                              nextStatus === 'PUBLISHED' ? 'success' : 'info'
-                            );
+                            try {
+                              const d = await roadmapApi('PUT', `/roadmaps/${rm.id}`, { status: nextStatus });
+                              setSavedRoadmapsList(prev => prev.map(item => item.id === rm.id ? roadmapRow(d.roadmap) : item));
+                              showToast(
+                                nextStatus === 'PUBLISHED'
+                                  ? `🚀 Roadmap "${rm.title}" is published to the students of your school.`
+                                  : `🟡 Roadmap "${rm.title}" is a draft again.`,
+                                nextStatus === 'PUBLISHED' ? 'success' : 'info'
+                              );
+                            } catch (e: any) {
+                              showToast(`Not changed: ${e.message}`, 'error');
+                            }
                           }}
                           className={`flex-1 py-1 text-[10px] font-bold rounded-lg transition-colors border ${
                             rm.status === 'PUBLISHED'
@@ -5563,12 +5133,16 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                         </button>
 
                         <button
-                          onClick={() => {
+                          data-testid="roadmap-delete"
+                          onClick={async () => {
+                            if (!window.confirm(`Delete the roadmap "${rm.title}"?`)) return;
+                            try { await roadmapApi('DELETE', `/roadmaps/${rm.id}`); } catch (e: any) { showToast(`Not deleted: ${e.message}`, 'error'); return; }
                             const updated = savedRoadmapsList.filter(item => item.id !== rm.id);
                             setSavedRoadmapsList(updated);
                             if (isActive) {
                               if (updated.length > 0) {
                                 setActiveRoadmapId(updated[0].id);
+                                savedChaptersRef.current = JSON.stringify(updated[0].chapters || []);
                                 setRoadmapChapters(updated[0].chapters || []);
                               } else {
                                 setActiveRoadmapId('');
@@ -5597,10 +5171,10 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                 <Sparkles size={16} /> Official Board Live Textbook Stream • {roadmapBoard} {formatClassName(selectedClass)}
               </span>
               <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 font-mono text-[10px] border border-emerald-500/30 font-bold">
-                100% Verified Official Board Data
+                {roadmapChapters.some(c => c.pdfUrl) ? 'From the official textbook list' : 'Chapters chosen by the teacher'}
               </span>
             </div>
-            <p className="text-xs text-gray-300">Chapters are synced with official {roadmapBoard} published textbooks. Teachers can reorder, edit durations, or attach custom notes. All changes automatically sync to student dashboards upon End-of-School Sync!</p>
+            <p className="text-xs text-gray-300">The chapters come from the official {roadmapBoard} textbook list on the server, or are typed by you. Reorder or edit them here; changes are saved, and students of your school see a roadmap once you publish it.</p>
           </div>
 
           {/* Chapters Drag & Drop Reorderable List */}
@@ -6578,9 +6152,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                 src={pdfDocumentUrl} 
                 alt="Student Notebook Page" 
                 className="max-w-full max-h-full object-contain rounded-2xl shadow-2xl" 
-                onError={(e) => {
-                  (e.currentTarget as any).src = 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=60';
-                }}
+                onError={(e) => { (e.currentTarget as any).alt = 'The file could not be opened.'; }}
               />
             )}
           </div>
@@ -7351,54 +6923,62 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
               onSubmit={(e) => {
                 e.preventDefault();
                 setIsGeneratingSyllabus(true);
-                setTimeout(() => {
-                  let assembledChapters: any[] = [];
+                (async () => {
+                  if (assembleTab === 'custom') {
+                    // a course outside the syllabus: the teacher adds its chapters one by one
+                    try {
+                      const d = await roadmapApi('POST', '/roadmaps', { title: customCourseTitle.trim(), language: assembleLanguage, chapters: [] });
+                      const row = roadmapRow(d.roadmap);
+                      setSavedRoadmapsList(prev => [row, ...prev]);
+                      setActiveRoadmapId(row.id);
+                      savedChaptersRef.current = '[]';
+                      setRoadmapChapters([]);
+                      setShowAssembleModal(false);
+                      setCustomCourseTitle('');
+                      showToast(`New draft course "${row.title}" saved. Add its chapters with "Add chapter".`, 'success');
+                    } catch (e: any) {
+                      showToast(`The course was not saved: ${e.message}`, 'error');
+                    } finally {
+                      setIsGeneratingSyllabus(false);
+                    }
+                    return;
+                  }
+                  const officialList = getOfficialSyllabusForCombo(assembleStandard, assembleSubject);
+                  let assembledChapters: any[];
                   if (assembleScope === 'single_chapter') {
-                    const officialList = getOfficialSyllabusForCombo(assembleStandard, assembleSubject);
-                    const found = officialList.find(c => c.title === singleChapterTitle) || officialList[0];
-                    assembledChapters = [JSON.parse(JSON.stringify(found))];
+                    const found = officialList.find(c => c.title === singleChapterTitle);
+                    // a chapter the teacher typed is kept as typed, with no invented subtopics
+                    assembledChapters = [found ? { ...found } : { id: 1, title: singleChapterTitle.trim(), duration: '', subtopics: [], pdfUrl: '', status: 'PENDING' }];
                   } else {
-                    assembledChapters = JSON.parse(JSON.stringify(getOfficialSyllabusForCombo(assembleStandard, assembleSubject)));
+                    assembledChapters = officialList.map(c => ({ ...c }));
                   }
-
-                  // Strict Medium Language Adaptation (Gujarati / Hindi / English)
-                  if (assembleLanguage === 'Gujarati') {
-                    assembledChapters = assembledChapters.map(ch => ({
-                      ...ch,
-                      title: ch.title.includes('પ્રકરણ') ? ch.title : ch.title.replace(/^Chapter\s+(\d+):/, 'પ્રકરણ $1:'),
-                      subtopics: (ch.subtopics || []).map((s: string) => s.startsWith('🌐') ? s : `🌐 ${s}`)
-                    }));
-                  } else if (assembleLanguage === 'Hindi') {
-                    assembledChapters = assembledChapters.map(ch => ({
-                      ...ch,
-                      title: ch.title.includes('अध्याय') ? ch.title : ch.title.replace(/^Chapter\s+(\d+):/, 'अध्याय $1:'),
-                      subtopics: (ch.subtopics || []).map((s: string) => s.startsWith('🌐') ? s : `🌐 ${s}`)
-                    }));
+                  if (!assembledChapters.length || !assembledChapters[0].title) {
+                    setIsGeneratingSyllabus(false);
+                    showToast('There is no official chapter list for this class and subject on the server. Choose "Single Unit Study" and type the chapter.', 'error');
+                    return;
                   }
-
-                  const newId = `rm-${Date.now()}`;
-                  const newRoadmapObj = {
-                    id: newId,
-                    title: assembleScope === 'single_chapter' 
-                      ? `${assembleStandard} ${assembleSubject} (${singleChapterTitle}) • ${assembleLanguage}` 
-                      : `${assembleStandard} ${assembleSubject} Board Course • ${assembleLanguage}`,
-                    standard: assembleStandard,
-                    board: assembleBoard,
-                    subject: assembleSubject,
-                    language: assembleLanguage,
-                    status: 'DRAFT', // Starts in Draft! Teacher can preview & Publish to students!
-                    updatedAt: 'Just Now',
-                    chapters: assembledChapters
-                  };
-
-                  setSavedRoadmapsList(prev => [newRoadmapObj, ...prev]);
-                  setActiveRoadmapId(newId);
-                  setRoadmapChapters(assembledChapters);
-                  setRoadmapBoard(assembleBoard);
-                  setIsGeneratingSyllabus(false);
-                  setShowAssembleModal(false);
-                  showToast(`⚡ Assembled & Added New Draft Roadmap for ${assembleStandard} ${assembleSubject}!`, 'success');
-                }, 800);
+                  try {
+                    const d = await roadmapApi('POST', '/roadmaps', {
+                      title: assembleScope === 'single_chapter'
+                        ? `${assembleStandard} ${assembleSubject} (${singleChapterTitle})${assembleLanguage ? ` • ${assembleLanguage}` : ''}`
+                        : `${assembleStandard} ${assembleSubject} Board Course${assembleLanguage ? ` • ${assembleLanguage}` : ''}`,
+                      standard: assembleStandard, board: assembleBoard, subject: assembleSubject, language: assembleLanguage,
+                      chapters: assembledChapters,
+                    });
+                    const row = roadmapRow(d.roadmap);
+                    setSavedRoadmapsList(prev => [row, ...prev]);
+                    setActiveRoadmapId(row.id);
+                    savedChaptersRef.current = JSON.stringify(row.chapters || []);
+                    setRoadmapChapters(row.chapters || []);
+                    setRoadmapBoard(assembleBoard);
+                    setShowAssembleModal(false);
+                    showToast(`New draft roadmap saved for ${assembleStandard} ${assembleSubject}.`, 'success');
+                  } catch (e: any) {
+                    showToast(`The roadmap was not saved: ${e.message}`, 'error');
+                  } finally {
+                    setIsGeneratingSyllabus(false);
+                  }
+                })();
               }}
               className="space-y-4"
             >
@@ -7407,6 +6987,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                   <div>
                     <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">{t('bt.1.select.student.standard.education.category')}</label>
                     <select
+                      data-testid="assemble-standard"
                       value={assembleStandard}
                       onChange={(e) => {
                         const newStd = e.target.value;
@@ -7423,6 +7004,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                       }}
                       className="w-full bg-[#030209] border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:border-indigo-500 font-bold"
                     >
+                      <option value="">Choose the class</option>
                       {ALL_STANDARDS_CATALOG.map(group => (
                         <optgroup key={group.group} label={group.group}>
                           {group.items.map(item => (
@@ -7436,6 +7018,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                   <div>
                     <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">{t('bt.2.select.educational.board.34.central.state.boards')}</label>
                     <select
+                      data-testid="assemble-board"
                       value={assembleBoard}
                       onChange={(e) => {
                         const newBoard = e.target.value;
@@ -7452,6 +7035,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                       }}
                       className="w-full bg-[#030209] border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:border-indigo-500 font-bold"
                     >
+                      <option value="">Choose the board</option>
                       {BOARDS.map(b => (
                         <option key={b.id} value={b.name}>{b.name}</option>
                       ))}
@@ -7461,6 +7045,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                   <div>
                     <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">3. Select Standard Subject (Mapped for {assembleStandard})</label>
                     <select
+                      data-testid="assemble-subject"
                       value={assembleSubject}
                       onChange={(e) => {
                         const newSub = e.target.value;
@@ -7472,6 +7057,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                       }}
                       className="w-full bg-[#030209] border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:border-indigo-500 font-bold"
                     >
+                      <option value="">Choose the subject</option>
                       {getSubjectsForStandard(assembleStandard).map(sub => (
                         <option key={sub} value={sub}>{sub}</option>
                       ))}
@@ -7492,6 +7078,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                       </button>
                       <button
                         type="button"
+                        data-testid="assemble-single"
                         onClick={() => setAssembleScope('single_chapter')}
                         className={`py-2 px-2 rounded-lg text-xs font-bold transition-all ${
                           assembleScope === 'single_chapter' ? 'bg-indigo-600 text-white shadow-md' : 'text-gray-400 hover:text-white'
@@ -7513,6 +7100,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                           onChange={(e) => setSingleChapterTitle(e.target.value)}
                           className="w-full bg-[#030209] border border-amber-500/50 rounded-xl px-3.5 py-2.5 text-xs text-white outline-none focus:border-amber-400 font-bold cursor-pointer shadow-inner"
                         >
+                          <option value="">{officialSyllabusNote(assembleStandard, assembleSubject).status === 'ok' ? 'Choose a chapter' : (officialSyllabusNote(assembleStandard, assembleSubject).message || 'No official chapter list: type the chapter below')}</option>
                           {getOfficialSyllabusForCombo(assembleStandard, assembleSubject).map(ch => (
                             <option key={ch.id} value={ch.title}>{ch.title}</option>
                           ))}
@@ -7524,6 +7112,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                           ✏️ 2. Edit or Type Custom Chapter Focus Unit
                         </label>
                         <input
+                          data-testid="assemble-chapter"
                           type="text"
                           required
                           value={singleChapterTitle}
@@ -7536,7 +7125,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                       {/* 📋 LIVE SUBTOPIC INDEX PREVIEW FOR SELECTED CHAPTER */}
                       {(() => {
                         const officialChapters = getOfficialSyllabusForCombo(assembleStandard, assembleSubject);
-                        const activeCh = officialChapters.find(c => c.title === singleChapterTitle) || officialChapters[0];
+                        const activeCh = officialChapters.find(c => c.title === singleChapterTitle);
                         if (!activeCh || !activeCh.subtopics) return null;
 
                         return (
@@ -7546,7 +7135,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                                 📑 Official Chapter Subtopic Index ({activeCh.subtopics.length} Units)
                               </span>
                               <span className="text-[9px] font-mono text-indigo-300 bg-indigo-500/20 px-2 py-0.5 rounded border border-indigo-500/30">
-                                {activeCh.duration || '5 Lectures'}
+                                {activeCh.duration || ''}
                               </span>
                             </div>
                             <div className="flex flex-wrap gap-1.5 pt-1">
@@ -7565,10 +7154,12 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                   <div>
                     <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">{t('bt.instruction.medium.14.languages')}</label>
                     <select
+                      data-testid="assemble-language"
                       value={assembleLanguage}
                       onChange={(e) => setAssembleLanguage(e.target.value)}
                       className="w-full bg-[#030209] border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:border-indigo-500 font-bold"
                     >
+                      <option value="">Choose the medium</option>
                       <option value="Gujarati">🌐 Gujarati (ગુજરાતી)</option>
                       <option value="English">🌐 English (Standard)</option>
                       <option value="Hindi">🌐 Hindi (हिन्दी)</option>
@@ -7580,8 +7171,11 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                 <div>
                   <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1.5 block">{t('bt.custom')} Skill / Out of Syllabus Topic</label>
                   <input
+                    data-testid="assemble-custom-title"
                     type="text"
                     required
+                    value={customCourseTitle}
+                    onChange={(e) => setCustomCourseTitle(e.target.value)}
                     placeholder="e.g. Artificial Intelligence & Robotics Masterclass"
                     className="w-full bg-[#030209] border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:border-indigo-500 font-bold"
                   />
@@ -7589,12 +7183,13 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
               )}
 
               <button
+                data-testid="assemble-submit"
                 type="submit"
                 disabled={isGeneratingSyllabus}
                 className="w-full py-3.5 mt-2 bg-gradient-to-r from-purple-600 via-indigo-600 to-pink-600 hover:opacity-90 text-white font-black text-xs rounded-xl shadow-xl transition-all flex items-center justify-center gap-2"
               >
                 <Sparkles size={16} />
-                {isGeneratingSyllabus ? 'Assembling Official Board Syllabus...' : '✨ Assemble AI Study Course'}
+                {isGeneratingSyllabus ? 'Saving...' : 'Save roadmap'}
               </button>
             </form>
           </div>

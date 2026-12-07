@@ -134,7 +134,7 @@ export const AIMemoryCompanionWidget: React.FC = () => {
             </div>
           ) : (
             <div className="p-4 text-center rounded-xl bg-white/5 text-xs text-gray-400">
-              ✅ All priority homework submitted! Great work.
+              No pending homework.
             </div>
           )}
         </div>
@@ -169,7 +169,7 @@ export const AIMemoryCompanionWidget: React.FC = () => {
             </div>
           ) : (
             <div className="p-4 text-center rounded-xl bg-white/5 text-xs text-gray-400">
-              ✨ Memory retention at 100%! No revisions due today.
+              No revision is due today.
             </div>
           )}
         </div>

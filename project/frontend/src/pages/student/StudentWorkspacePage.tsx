@@ -94,30 +94,23 @@ export const StudentWorkspacePage: React.FC = () => {
   const [activeJoinedRoom, setActiveJoinedRoom] = useState<any | null>(null);
 
   // Teacher Published Roadmap State
-  const [teacherRoadmapChapters, setTeacherRoadmapChapters] = useState<any[]>(() => {
-    const savedActive = localStorage.getItem('teacher_active_roadmap_chapters');
-    if (savedActive !== null) {
-      try {
-        const parsed = JSON.parse(savedActive);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      } catch (e) {}
+  // the roadmaps the teachers of my school published (from the server; none → empty)
+  const [teacherRoadmaps, setTeacherRoadmaps] = useState<any[]>([]);
+  const [teacherRoadmapNote, setTeacherRoadmapNote] = useState('');
+  const teacherRoadmapChapters: any[] = teacherRoadmaps[0]?.chapters || [];
+  const fetchTeacherRoadmaps = async () => {
+    try {
+      const tk = localStorage.getItem('fbrts_token') || '';
+      const res = await fetch('/api/v1/teacher-workspace/roadmaps/published', { headers: tk ? { Authorization: `Bearer ${tk}` } : {} });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.success) throw new Error();
+      setTeacherRoadmaps(Array.isArray(d.roadmaps) ? d.roadmaps : []);
+      setTeacherRoadmapNote(d.message || '');
+    } catch {
+      setTeacherRoadmaps([]);
+      setTeacherRoadmapNote('The roadmap could not be loaded.');
     }
-    const savedList = localStorage.getItem('saved_teacher_roadmaps');
-    if (savedList !== null) {
-      try {
-        const parsed = JSON.parse(savedList);
-        if (Array.isArray(parsed) && parsed.length > 0 && Array.isArray(parsed[0].chapters)) {
-          return parsed[0].chapters;
-        }
-      } catch (e) {}
-    }
-    return [
-      { id: 1, title: 'Chapter 1: Real Numbers (વાસ્તવિક સંખ્યાઓ)', duration: '5 Lectures', subtopics: ['Euclid\'s Division Lemma', 'Fundamental Theorem of Arithmetic', 'Irrational Numbers Proof'], status: 'COMPLETED' },
-      { id: 2, title: 'Chapter 2: Polynomials (બહુપદીઓ)', duration: '6 Lectures', subtopics: ['Geometrical Meaning of Zeroes', 'Relationship between Zeroes & Coefficients', 'Division Algorithm'], status: 'COMPLETED' },
-      { id: 3, title: 'Chapter 3: Pair of Linear Equations in Two Variables', duration: '7 Lectures', subtopics: ['Graphical Method of Solution', 'Substitution & Elimination Methods', 'Cross-Multiplication'], status: 'IN_PROGRESS' },
-      { id: 4, title: 'Chapter 4: Quadratic Equations (દ્વિઘાત સમીકરણો)', duration: '8 Lectures', subtopics: ['Solution by Factoring', 'Completing the Square Method', 'Nature of Roots & Discriminant'], status: 'PENDING' }
-    ];
-  });
+  };
 
   const [gradedSubmissions, setGradedSubmissions] = useState<any[]>([]);
 
@@ -125,6 +118,7 @@ export const StudentWorkspacePage: React.FC = () => {
     fetchAssignments();
     fetchTimetable();
     fetchGradedSubmissions();
+    fetchTeacherRoadmaps();
   }, []);
 
   const fetchGradedSubmissions = async () => {
@@ -633,11 +627,18 @@ export const StudentWorkspacePage: React.FC = () => {
               </h2>
               <p className="text-xs text-gray-400 mt-1">{t('bt.live.syllabus.pacing.and.chapter.completion.status.set.by.your.clas')}</p>
             </div>
-            <span className="px-3 py-1 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-xs font-bold rounded-xl font-mono">
-              Academic Year 2026-27
-            </span>
+            {teacherRoadmaps[0] && (
+              <span data-testid="student-roadmap-title" className="px-3 py-1 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-xs font-bold rounded-xl font-mono">
+                {teacherRoadmaps[0].title}{teacherRoadmaps[0].teacherName ? ` • ${teacherRoadmaps[0].teacherName}` : ''}
+              </span>
+            )}
           </div>
 
+          {teacherRoadmapChapters.length === 0 && (
+            <div data-testid="student-roadmap-empty" className="p-6 rounded-3xl border border-white/10 text-sm text-gray-400">
+              {teacherRoadmapNote || 'Your teacher has not published a roadmap yet.'}
+            </div>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {teacherRoadmapChapters.map((ch, idx) => (
               <div key={idx} className="p-6 rounded-3xl bg-white/[0.02] border border-white/10 hover:border-indigo-500/40 transition-all space-y-4 shadow-xl">
