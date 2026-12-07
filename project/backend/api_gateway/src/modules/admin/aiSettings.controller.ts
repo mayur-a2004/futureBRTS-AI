@@ -9,6 +9,7 @@ import {
     getAiKeyState, getAiProvidersStatus, getActiveAiProvider, isAiSwitchedOn, getAiTimeoutMs,
     getNvidiaModels, getGroqModels, NVIDIA_MODEL_POOLS,
 } from '../../shared/utils/dynamicConfig';
+import { checkNvidiaKey, nvidiaState, nvidiaChatCatalogue } from '../../shared/services/chat/llm';
 import { LIVE_SOURCE_SETTINGS, LiveSourceSetting, testLiveSource } from '../../shared/services/chat/tools';
 
 // ── The AI settings of the admin panel ───────────────────────────────────────────
@@ -55,6 +56,10 @@ const aiOverview = async () => {
         liveProvider,
         canSaveKeys: canSealAiKeys(),
         nvidiaModels,
+        // the NVIDIA model that really answered last, and the chosen ones NVIDIA no longer serves
+        nvidiaInUse: nvidiaState(),
+        // the chat models NVIDIA serves to this key today (empty without a key)
+        nvidiaCatalogue: await (async () => { const s = await getAiKeyState('NVIDIA'); return s.key ? nvidiaChatCatalogue(s.key) : []; })(),
         groqModels: await getGroqModels(),
     };
 };
@@ -190,12 +195,16 @@ export const aiSettingsController = {
                 case 'ANTHROPIC': call = axios.get('https://api.anthropic.com/v1/models', { headers: { 'x-api-key': k, 'anthropic-version': '2023-06-01' }, timeout: t }); break;
                 case 'GEMINI': call = axios.get('https://generativelanguage.googleapis.com/v1beta/models', { params: { key: k }, timeout: t }); break;
                 case 'NVIDIA': {
-                    // the list of models is public, so the key is checked with the smallest real call
-                    const model = (await getNvidiaModels('chat'))[0];
-                    call = axios.post('https://integrate.api.nvidia.com/v1/chat/completions',
-                        { model, messages: [{ role: 'user', content: 'ping' }], max_tokens: 1 },
-                        { headers: { Authorization: `Bearer ${k}` }, timeout: t });
-                    break;
+                    // a tiny question on a model NVIDIA still serves (a retired model answers 410,
+                    // which said nothing about the key)
+                    const r = await checkNvidiaKey(k);
+                    const ok = r.status === 200;
+                    const why = ok ? `accepted the key; model in use: ${r.model}`
+                        : r.status === 401 || r.status === 403 ? 'refused the key'
+                        : r.status === 429 ? 'accepted the key but the limit is used up right now'
+                        : r.status === 404 || r.status === 410 ? 'has none of the tried models for this key any more: choose another NVIDIA model'
+                        : r.status ? `answered ${r.status}` : 'could not be reached';
+                    return res.json({ success: true, ok: ok || r.status === 429, httpStatus: r.status, source: state.source, model: r.model, message: `${AI_PROVIDER_LABELS[P]} ${why}.` });
                 }
                 case 'BLUESMINDS':
                     call = axios.post('https://api.bluesminds.com/v1/chat/completions',

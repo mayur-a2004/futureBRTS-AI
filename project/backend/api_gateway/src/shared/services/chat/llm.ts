@@ -44,7 +44,8 @@ export class LlmUnavailableError extends Error {
 }
 
 // ── Groq models and their live room ─────────────────────────────────────────────────────────
-const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
+// (GROQ_BASE_URL / NVIDIA_BASE_URL: only the tests point them at a local stand-in)
+const GROQ_URL = `${String(process.env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1').replace(/\/+$/, '')}/chat/completions`;
 const DEFAULT_ANSWER_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
 const DEFAULT_ROUTER_MODELS = ['qwen/qwen3.8-27b', 'openai/gpt-oss-20b', 'openai/gpt-oss-120b'];
 
@@ -249,8 +250,82 @@ const callAnthropic = async (key: string, messages: ChatMessage[], o: LlmOptions
 
 const hasImage = (messages: ChatMessage[]) => messages.some(m => Array.isArray(m.content) && m.content.some((p: any) => p?.type === 'image_url'));
 
+// ── NVIDIA: the chosen model, else a model of the key's own catalogue that still answers ───────
+// NVIDIA retires free models often (410 "end of life"). A retired / not-allowed model (404, 410) is
+// skipped for 6 hours and the next chat model of GET /v1/models is tried; the one that answered is
+// tried first next time. The admin screen shows which model is really used (nvidiaState()).
+const nvidiaBase = () => String(process.env.NVIDIA_BASE_URL || 'https://integrate.api.nvidia.com/v1').replace(/\/+$/, '');
+const NV_DEAD_MS = 6 * 60 * 60 * 1000;
+const NV_NOT_CHAT = /embed|rerank|guard|safety|clip|parse|retriev|reward|pii|ocr|cosmos|translate|riva|asr|tts|audio|detector|topic-control|content-safety|starcoder|calibration|-vl-|vlm|decider/i;
+const nvDead = new Map<string, { until: number; status: number }>();
+let nvGood = '';
+let nvCatalogue: { at: number; ids: string[] } | null = null;
+
+const nvidiaCatalogue = async (key: string): Promise<string[]> => {
+    if (nvCatalogue && Date.now() - nvCatalogue.at < NV_DEAD_MS) return nvCatalogue.ids;
+    try {
+        const r = await fetch(`${nvidiaBase()}/models`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(8000) });
+        if (!r.ok) return nvCatalogue?.ids || [];
+        const j: any = await r.json();
+        const ids = (j?.data || []).map((m: any) => String(m?.id || '')).filter((id: string) => id && !NV_NOT_CHAT.test(id));
+        nvCatalogue = { at: Date.now(), ids };
+        return ids;
+    } catch {
+        return nvCatalogue?.ids || [];
+    }
+};
+
+const nvidiaCandidates = async (key: string): Promise<string[]> => {
+    const chosen = String(await getDynamicConfig('NVIDIA_MODEL_CHAT_PRIMARY') || '').trim();
+    const second = String(await getDynamicConfig('NVIDIA_MODEL_CHAT_SECONDARY') || '').trim();
+    const list = [nvGood, chosen, second].filter(Boolean);
+    const now = Date.now();
+    const alive = (m: string) => !((nvDead.get(m)?.until || 0) > now);
+    // the catalogue is read only when the admin's own models are not usable
+    if (!list.some(alive)) list.push(...await nvidiaCatalogue(key));
+    return [...new Set(list)].filter(alive);
+};
+
+/** One NVIDIA answer: tries up to 3 models, skipping retired ones. */
+const runNvidia = async (key: string, msgs: ChatMessage[], o: LlmOptions, timeoutMs: number) => {
+    const tried: string[] = [];
+    let last: { text: string; finish: string; status: number; headers: Headers | null; error?: string; model?: string } = { text: '', finish: 'error', status: 0, headers: null, error: 'no NVIDIA model' };
+    for (let pass = 0; pass < 2 && tried.length < 3; pass++) {
+        for (const model of await nvidiaCandidates(key)) {
+            if (tried.includes(model) || tried.length >= 3) continue;
+            tried.push(model);
+            const r = await callOpenAiCompatible({ url: `${nvidiaBase()}/chat/completions`, key, model, provider: 'nvidia' }, msgs, o, timeoutMs);
+            if (r.status === 404 || r.status === 410) {
+                nvDead.set(model, { until: Date.now() + NV_DEAD_MS, status: r.status });
+                if (nvGood === model) nvGood = '';
+                console.warn(`[AI] NVIDIA model ${model} is not available (${r.status}); trying another`);
+                last = { ...r, model };
+                continue;
+            }
+            if (r.text.trim()) { nvGood = model; return { ...r, model }; }
+            return { ...r, model }; // a limit / server error / empty answer: the next provider is tried
+        }
+    }
+    return last;
+};
+
+/** The chat models this key may use (from NVIDIA itself, cached 6 h), for the admin's model list. */
+export const nvidiaChatCatalogue = (key: string) => nvidiaCatalogue(key);
+
+/** What the admin screen shows about NVIDIA (no key). */
+export const nvidiaState = () => ({
+    using: nvGood,
+    retired: [...nvDead.entries()].filter(([, v]) => v.until > Date.now()).map(([model, v]) => ({ model, status: v.status })),
+});
+
+/** The admin "test key" button: a 1-token question on a model that is still served. */
+export const checkNvidiaKey = async (key: string) => {
+    const r = await runNvidia(key, [{ role: 'user', content: 'Reply with OK.' }], { tier: 'router', maxTokens: 400 } as LlmOptions, 20000);
+    return { status: r.status, model: r.model || '', answered: Boolean(r.text.trim()) || r.status === 200 };
+};
+
 // ── a single attempt on one provider/model ───────────────────────────────────────────────────
-type Attempt = { provider: string; model: string; run: (msgs: ChatMessage[], o: LlmOptions) => Promise<{ text: string; finish: string; status: number }> };
+type Attempt = { provider: string; model: string; run: (msgs: ChatMessage[], o: LlmOptions) => Promise<{ text: string; finish: string; status: number; model?: string }> };
 
 const buildAttempts = async (o: LlmOptions, messages: ChatMessage[], timeoutMs: number): Promise<Attempt[]> => {
     const image = hasImage(messages);
@@ -304,9 +379,7 @@ const buildAttempts = async (o: LlmOptions, messages: ChatMessage[], timeoutMs: 
             const model = String(await getDynamicConfig('OPENROUTER_MODEL', 'meta-llama/llama-3.3-70b-instruct:free'));
             attempts.push({ provider: 'openrouter', model, run: (msgs, oo) => callOpenAiCompatible({ url: 'https://openrouter.ai/api/v1/chat/completions', key, model, provider: 'openrouter' }, msgs, oo, timeoutMs) });
         } else if (p === 'NVIDIA' && !image) {
-            // only a model the admin chose: NVIDIA's free catalogue changes often
-            const model = await getDynamicConfig('NVIDIA_MODEL_CHAT_PRIMARY');
-            if (model) attempts.push({ provider: 'nvidia', model: String(model), run: (msgs, oo) => callOpenAiCompatible({ url: 'https://integrate.api.nvidia.com/v1/chat/completions', key, model: String(model), provider: 'nvidia' }, msgs, oo, timeoutMs) });
+            attempts.push({ provider: 'nvidia', model: 'nvidia', run: (msgs, oo) => runNvidia(key, msgs, oo, timeoutMs) });
         } else if (p === 'ANTHROPIC') {
             attempts.push({ provider: 'anthropic', model: 'anthropic', run: (msgs, oo) => callAnthropic(key, msgs, oo, timeoutMs) });
         }
@@ -353,7 +426,7 @@ export const askModel = async (messages: ChatMessage[], o: LlmOptions): Promise<
                 text += more.text;
                 finish = more.finish;
             }
-            return { text, model: a.model, provider: a.provider, continued, finish };
+            return { text, model: (first as any).model || a.model, provider: a.provider, continued, finish };
         }
         const groq = attempts.filter(a => a.provider === 'groq').map(a => waitFor(a.model, estimateTokens(messages, o.maxTokens ?? 3000))).filter(w => w !== Infinity);
         const next = groq.length ? Math.max(2000, Math.min(...groq) + 500) : 4000;

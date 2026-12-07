@@ -25,6 +25,8 @@ interface Overview {
     liveProvider: string;
     canSaveKeys: boolean;
     nvidiaModels: Record<string, { primary: string; secondary: string; pool: string[] }>;
+    nvidiaInUse?: { using: string; retired: { model: string; status: number }[] };
+    nvidiaCatalogue?: string[];
 }
 
 // models offered in the lists (the one the server uses now is always added to the list)
@@ -675,11 +677,20 @@ export default function AIConfigPanel() {
                     {nvidia && (
                         <div className="p-6 rounded-[36px] border border-emerald-500/20 bg-emerald-950/20 space-y-6">
                             <ProviderCard p={nvidia} big />
+                            {(data.nvidiaInUse?.using || (data.nvidiaInUse?.retired || []).length > 0) && (
+                                <div data-testid="nvidia-in-use" className="p-4 rounded-2xl bg-black/30 border border-white/5 text-xs space-y-1">
+                                    {data.nvidiaInUse?.using && <p className="text-emerald-300">NVIDIA answered last with <span className="font-mono">{data.nvidiaInUse.using}</span>.</p>}
+                                    {(data.nvidiaInUse?.retired || []).map((r) => (
+                                        <p key={r.model} className="text-amber-300">NVIDIA no longer serves <span className="font-mono">{r.model}</span> ({r.status}): another model is used. Choose one from the list below.</p>
+                                    ))}
+                                </div>
+                            )}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 {Object.keys(TASK_LABELS).map((task) => {
                                     const info = TASK_LABELS[task];
                                     const current = data.nvidiaModels[task] || { primary: '', secondary: '', pool: [] };
-                                    const options = Array.from(new Set([current.primary, current.secondary, ...(current.pool || []), ...(NVIDIA_MODEL_OPTIONS[task] || [])].filter(Boolean)));
+                                    // chat: the models NVIDIA serves this key today; the others keep their list
+                                    const options = Array.from(new Set([current.primary, current.secondary, ...(task === 'chat' && data.nvidiaCatalogue?.length ? data.nvidiaCatalogue : [...(current.pool || []), ...(NVIDIA_MODEL_OPTIONS[task] || [])])].filter(Boolean)));
                                     const select = (slot: 'primary' | 'secondary', color: string) => (
                                         <div className="relative">
                                             <select data-testid={`nvidia-${task}-${slot}`} value={current[slot]} disabled={!!busy}
