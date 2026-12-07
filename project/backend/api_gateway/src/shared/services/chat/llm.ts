@@ -258,6 +258,11 @@ const nvidiaBase = () => String(process.env.NVIDIA_BASE_URL || 'https://integrat
 const NV_DEAD_MS = 6 * 60 * 60 * 1000;
 const NV_NOT_CHAT = /embed|rerank|guard|safety|clip|parse|retriev|reward|pii|ocr|cosmos|translate|riva|asr|tts|audio|detector|topic-control|content-safety|starcoder|calibration|-vl-|vlm|decider/i;
 const nvDead = new Map<string, { until: number; status: number }>();
+// a model that timed out / answered empty / failed rests 10 min (the next model is tried at once)
+const NV_REST_MS = 10 * 60 * 1000;
+const nvRest = new Map<string, number>();
+// the free tier limits requests a minute for the whole key: after a 429 nothing is sent before this
+let nvBlockedUntil = 0;
 let nvGood = '';
 let nvCatalogue: { at: number; ids: string[] } | null = null;
 
@@ -280,21 +285,32 @@ const nvidiaCandidates = async (key: string): Promise<string[]> => {
     const second = String(await getDynamicConfig('NVIDIA_MODEL_CHAT_SECONDARY') || '').trim();
     const list = [nvGood, chosen, second].filter(Boolean);
     const now = Date.now();
-    const alive = (m: string) => !((nvDead.get(m)?.until || 0) > now);
+    const alive = (m: string) => !((nvDead.get(m)?.until || 0) > now) && !((nvRest.get(m) || 0) > now);
     // the catalogue is read only when the admin's own models are not usable
     if (!list.some(alive)) list.push(...await nvidiaCatalogue(key));
     return [...new Set(list)].filter(alive);
 };
 
-/** One NVIDIA answer: tries up to 3 models, skipping retired ones. */
+/** How long to wait before NVIDIA takes a request again (0 = now). */
+export const nvidiaWait = () => Math.max(0, nvBlockedUntil - Date.now());
+
+/** One NVIDIA answer: tries up to 3 models; a retired one is skipped for 6 h, a slow / empty one rests. */
 const runNvidia = async (key: string, msgs: ChatMessage[], o: LlmOptions, timeoutMs: number) => {
     const tried: string[] = [];
     let last: { text: string; finish: string; status: number; headers: Headers | null; error?: string; model?: string } = { text: '', finish: 'error', status: 0, headers: null, error: 'no NVIDIA model' };
     for (let pass = 0; pass < 2 && tried.length < 3; pass++) {
         for (const model of await nvidiaCandidates(key)) {
             if (tried.includes(model) || tried.length >= 3) continue;
+            // the key's minute limit: wait a little, or let the caller try another provider
+            const w = nvidiaWait();
+            if (w > 15000) return { text: '', finish: 'busy', status: 429, headers: null, error: 'NVIDIA minute limit', model };
+            if (w > 0) await sleep(w + 250);
             tried.push(model);
-            const r = await callOpenAiCompatible({ url: `${nvidiaBase()}/chat/completions`, key, model, provider: 'nvidia' }, msgs, o, timeoutMs);
+            let sent = false;
+            const oo: LlmOptions = o.onToken ? { ...o, onToken: (t: string) => { sent = true; o.onToken!(t); } } : o;
+            const r = await callOpenAiCompatible({ url: `${nvidiaBase()}/chat/completions`, key, model, provider: 'nvidia' }, msgs, oo, timeoutMs);
+            if (r.text.trim()) { nvGood = model; return { ...r, model }; }
+            if (sent) return { ...r, model }; // part of an answer was shown: never mix in another model
             if (r.status === 404 || r.status === 410) {
                 nvDead.set(model, { until: Date.now() + NV_DEAD_MS, status: r.status });
                 if (nvGood === model) nvGood = '';
@@ -302,8 +318,21 @@ const runNvidia = async (key: string, msgs: ChatMessage[], o: LlmOptions, timeou
                 last = { ...r, model };
                 continue;
             }
-            if (r.text.trim()) { nvGood = model; return { ...r, model }; }
-            return { ...r, model }; // a limit / server error / empty answer: the next provider is tried
+            if (r.status === 429) {
+                const ra = Number(r.headers?.get('retry-after') || 0) * 1000;
+                nvBlockedUntil = Date.now() + (ra > 0 ? Math.min(ra, 120000) : 10000);
+                console.warn(`[AI] NVIDIA minute limit reached; next try in ${Math.round(nvidiaWait() / 1000)} s`);
+                return { ...r, model };
+            }
+            if (r.status === 401 || r.status === 403) {
+                console.warn(`[AI] NVIDIA refused the key (${r.status})`);
+                return { ...r, model };
+            }
+            // timeout, server error or an empty answer: this model rests, the next one is tried now
+            nvRest.set(model, Date.now() + NV_REST_MS);
+            if (nvGood === model) nvGood = '';
+            console.warn(`[AI] NVIDIA model ${model} gave no answer (${r.status || r.error || 'empty'}); trying another`);
+            last = { ...r, model };
         }
     }
     return last;
@@ -316,6 +345,7 @@ export const nvidiaChatCatalogue = (key: string) => nvidiaCatalogue(key);
 export const nvidiaState = () => ({
     using: nvGood,
     retired: [...nvDead.entries()].filter(([, v]) => v.until > Date.now()).map(([model, v]) => ({ model, status: v.status })),
+    resting: [...nvRest.entries()].filter(([, until]) => until > Date.now()).map(([model]) => model),
 });
 
 /** The admin "test key" button: a 1-token question on a model that is still served. */
@@ -429,6 +459,8 @@ export const askModel = async (messages: ChatMessage[], o: LlmOptions): Promise<
             return { text, model: (first as any).model || a.model, provider: a.provider, continued, finish };
         }
         const groq = attempts.filter(a => a.provider === 'groq').map(a => waitFor(a.model, estimateTokens(messages, o.maxTokens ?? 3000))).filter(w => w !== Infinity);
+        // NVIDIA's minute limit refills too: its wait counts like a Groq model's
+        if (attempts.some(a => a.provider === 'nvidia')) groq.push(nvidiaWait());
         const next = groq.length ? Math.max(2000, Math.min(...groq) + 500) : 4000;
         if (waited + next > 60000) break;
         await sleep(next);
