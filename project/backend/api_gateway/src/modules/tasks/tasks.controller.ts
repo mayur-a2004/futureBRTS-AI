@@ -141,14 +141,15 @@ export const tasksController = {
                     try {
                         const SkillGap = require('../analytics/skill.gap.model').default;
                         // Detect specific concept gap (the short question usually identifies the core gap)
-                        const gapSubject = evaluation.results.find((r: any) => !r.isCorrect)?.question || task.conceptMap?.[0] || 'Core Implementation';
+                        const gapSubject = evaluation.results.find((r: any) => !r.isCorrect)?.question || task.conceptMap?.[0] || task.title;
 
                         await SkillGap.findOneAndUpdate(
                             { userId, skillName: gapSubject, status: 'detected' },
                             {
                                 userId,
                                 skillName: gapSubject,
-                                gapIntensity: 85,
+                                // the share of wrong answers in this check (not a fixed number)
+                                gapIntensity: evaluation.results.length ? Math.round(100 * evaluation.results.filter((r: any) => !r.isCorrect).length / evaluation.results.length) : 0,
                                 source: `Failed Mastery Audit: ${task.title}`,
                                 remediationStep: evaluation.message,
                                 status: 'detected'
@@ -306,7 +307,7 @@ export const tasksController = {
                 isLocked: false,
                 dayNumber: 1,
                 conceptMap: conceptMap || ['Manual Goal'],
-                objective: objective || 'Complete manually created study mission.'
+                objective: String(objective || '').slice(0, 500)
             });
 
             await task.save();

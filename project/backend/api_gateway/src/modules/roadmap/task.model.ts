@@ -185,7 +185,9 @@ export interface ITask extends Document {
         type: string;
         title: string;
         url: string;
+        metadata?: any;
     }[];
+    solution?: any;
     verification: {
         isVerified: boolean;
         results: {
@@ -241,8 +243,11 @@ const TaskSchema: Schema = new Schema({
     learningResources: [{
         type: { type: String, enum: ['youtube', 'article', 'book'], default: 'youtube' },
         title: String,
-        url: String
+        url: String,
+        metadata: { type: Schema.Types.Mixed, default: undefined }
     }],
+    // The worked answer, written from a named source and checked line by line (tasks/taskSolution.ts).
+    solution: { type: Schema.Types.Mixed, default: null },
 
     status: { type: String, enum: ['locked', 'active', 'todo', 'doing', 'done', 'completed'], default: 'locked' }, // Updated status enum to match 'locked | active | completed' + legacy
     isLocked: { type: Boolean, default: false },

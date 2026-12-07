@@ -6,6 +6,7 @@ import { sanitizeExternalUrl } from "@/utils/url";
 import { ArrowLeft, CheckCircle2, Circle, Calendar, Lock, BarChart3, ListTodo, AlertCircle, Target, Brain, Zap, Navigation, Flag, Youtube, ShieldCheck, MessageSquare, Plus } from "lucide-react";
 import { Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer } from "recharts";
 import { useI18n } from '@/i18n';
+import { TaskSolutionPanel, Task3DPanel } from "@/components/tasks/TaskHelpers";
 
 export default function TodayTask() {
   const { t } = useI18n();
@@ -255,8 +256,8 @@ export default function TodayTask() {
 
         if (task && task.viva) {
             setVerificationQuestions([
-                ...task.viva.mcqs.map((m: any, i: number) => ({ ...m, id: `mcq-root-${i}`, type: 'MCQ' })),
-                { ...task.viva.shortQuestion, id: `short-root`, type: 'VIVA' }
+                ...(task.viva?.mcqs || []).map((m: any, i: number) => ({ ...m, id: `mcq-root-${i}`, type: 'MCQ' })),
+                ...(task.viva?.shortQuestion?.question ? [{ ...task.viva.shortQuestion, id: `short-root`, type: 'VIVA' }] : [])
             ]);
             return;
         }
@@ -652,6 +653,7 @@ export default function TodayTask() {
                                     {pendingTasks.map((task) => (
                                         <div
                                             key={task._id}
+                                            data-testid="task-card"
                                             onClick={() => setSelectedTask(task)}
                                             className="group bg-[#111]/80 backdrop-blur-xl border border-indigo-500/10 rounded-2xl p-5 hover:border-indigo-500/40 hover:bg-[#151515] transition-all cursor-pointer flex items-start gap-4 relative overflow-hidden shadow-xl shadow-black/40"
                                         >
@@ -780,15 +782,15 @@ export default function TodayTask() {
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div className="rounded-3xl border border-white/5 bg-white/[0.01] p-5 shadow-xl backdrop-blur-md font-inter">
                                     <div className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-2.5 pb-2 border-b border-white/5">Objective</div>
-                                    <div className="text-xs text-indigo-300 leading-relaxed font-semibold">{selectedTask.objective || "Achieve mission mastery."}</div>
+                                    <div className="text-xs text-indigo-300 leading-relaxed font-semibold">{selectedTask.objective || '—'}</div>
                                 </div>
                                 <div className="rounded-3xl border border-white/5 bg-white/[0.01] p-5 shadow-xl backdrop-blur-md font-inter">
                                     <div className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-2.5 pb-2 border-b border-white/5">Input</div>
-                                    <div className="text-xs text-emerald-300 leading-relaxed font-semibold">{selectedTask.input || "Project Brief Assets"}</div>
+                                    <div className="text-xs text-emerald-300 leading-relaxed font-semibold">{selectedTask.input || '—'}</div>
                                 </div>
                                 <div className="rounded-3xl border border-white/5 bg-white/[0.01] p-5 shadow-xl backdrop-blur-md font-inter">
                                     <div className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-2.5 pb-2 border-b border-white/5">Output</div>
-                                    <div className="text-xs text-purple-300 leading-relaxed font-semibold">{selectedTask.output || "Verified Mission Status"}</div>
+                                    <div className="text-xs text-purple-300 leading-relaxed font-semibold">{selectedTask.output || '—'}</div>
                                 </div>
                             </div>
 
@@ -834,7 +836,7 @@ export default function TodayTask() {
                                     Description & Insight
                                 </h3>
                                 <div className="rounded-3xl border border-white/5 bg-white/[0.01] p-5 shadow-xl backdrop-blur-md text-xs text-gray-300 leading-relaxed font-medium">
-                                    {selectedTask.description || "No tactical description provided."}
+                                    {selectedTask.description || '—'}
                                 </div>
                             </div>
 
@@ -906,13 +908,10 @@ export default function TodayTask() {
                                                     </div>
                                                 ))}
                                             </div>
-                                            <div className="p-3 bg-black/40 rounded-xl border border-emerald-500/10">
-                                                <p className="text-xs text-emerald-400 italic text-center">"Mastery verified via high-fidelity neural audit log."</p>
-                                            </div>
                                         </div>
                                     )}
                                 </div>
-                            ) : selectedTask.viva ? (
+                            ) : (selectedTask.viva?.mcqs?.length || selectedTask.viva?.shortQuestion?.question) ? (
                                 <div className="space-y-4 font-inter">
                                     <div className="bg-white/[0.01] border border-white/5 rounded-3xl p-6 text-center space-y-4 shadow-xl backdrop-blur-md">
                                         <div className="flex flex-col items-center gap-1">
@@ -924,8 +923,8 @@ export default function TodayTask() {
                                             onClick={() => {
                                                 setVerifyingTaskId(selectedTask._id);
                                                 setVerificationQuestions([
-                                                    ...selectedTask.viva.mcqs.map((m: any, i: number) => ({ ...m, id: `mcq-root-${i}`, type: 'MCQ' })),
-                                                    { ...selectedTask.viva.shortQuestion, id: `short-root`, type: 'VIVA' }
+                                                    ...(selectedTask.viva?.mcqs || []).map((m: any, i: number) => ({ ...m, id: `mcq-root-${i}`, type: 'MCQ' })),
+                                                    ...(selectedTask.viva?.shortQuestion?.question ? [{ ...selectedTask.viva.shortQuestion, id: `short-root`, type: 'VIVA' }] : [])
                                                 ]);
                                                 setIsVerifying(true);
                                                 (window as any)._verificationContext = { isRootViva: true };
@@ -947,11 +946,14 @@ export default function TodayTask() {
                                 </div>
                             )}
 
+                            <TaskSolutionPanel task={selectedTask} onSaved={(solution) => { const u = { ...selectedTask, solution }; setSelectedTask(u); setTasks(ts => ts.map(x => x._id === u._id ? u : x)); }} />
+                            <Task3DPanel task={selectedTask} />
+
                             {selectedTask.learningResources && selectedTask.learningResources.length > 0 && (
                                 <div className="space-y-4 pt-4 font-inter">
                                     <h3 className="font-bold text-xs text-gray-200 flex items-center gap-2 uppercase tracking-wider">
-                                        <Youtube size={16} className="text-red-500 animate-pulse" />
-                                        Curated YouTube Lessons
+                                        <Youtube size={16} className="text-red-500" />
+                                        YouTube
                                     </h3>
                                     <div className="grid grid-cols-1 gap-3">
                                         {selectedTask.learningResources.map((res: any, idx: number) => (
@@ -966,8 +968,8 @@ export default function TodayTask() {
                                                     <Youtube size={16} />
                                                 </div>
                                                 <div className="flex-1 min-w-0">
-                                                    <div className="text-xs font-semibold text-gray-200 group-hover:text-white transition-colors truncate">{res.title || "Interactive Guide"}</div>
-                                                    <div className="text-[10px] text-gray-500 mt-1">Suggestion Link Asset</div>
+                                                    <div className="text-xs font-semibold text-gray-200 group-hover:text-white transition-colors truncate">{res.title || '—'}</div>
+                                                    <div className="text-[10px] text-gray-500 mt-1">{res.metadata?.is_search ? 'A YouTube search (no video was picked)' : (res.metadata?.channel || 'YouTube video')}</div>
                                                 </div>
                                                 <span className="text-gray-600 group-hover:text-red-400 transition-colors text-sm">↗</span>
                                             </a>

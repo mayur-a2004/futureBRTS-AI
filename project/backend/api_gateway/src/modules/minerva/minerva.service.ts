@@ -2800,10 +2800,8 @@ export const searchSketchfabModelsList = async (query: string): Promise<any[]> =
             // Filter: require at least one query keyword to match in the model title (if keywords exist)
             let filtered = scoredResults;
             if (queryWords.length > 0) {
+                // a model whose name holds none of the words is not shown (no unrelated "match")
                 filtered = scoredResults.filter((r: any) => r.matchCount > 0);
-                if (filtered.length === 0) {
-                    filtered = scoredResults; // Fallback to unfiltered if too strict
-                }
             }
 
             // Sort by relevance score descending

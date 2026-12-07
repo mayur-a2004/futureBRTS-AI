@@ -544,10 +544,10 @@ export const roadmapController = {
                             conceptMap: t.conceptMap || [],
                             siliconValleyWisdom: t.siliconValleyWisdom || '',
                             viva: t.viva || null,
-                            objective: t.objective || "Achieve mission mastery.",
-                            input: t.input || "Project Brief",
-                            output: t.output || "Feature Deployment",
-                            validationRule: t.validationRule || "Concept Mastery",
+                            objective: t.objective || '',
+                            input: t.input || '',
+                            output: t.output || '',
+                            validationRule: t.validationRule || '',
                             detailedGuidance: t.description,
                             learningResources: finalResources,
                             subTasks: (t.subTasks || []).map((sub: any) => ({
@@ -571,7 +571,7 @@ export const roadmapController = {
 
             res.json({
                 success: true,
-                message: "Neural Synchronization Successful.",
+                message: allCreatedTasks.length ? `${allCreatedTasks.length} tasks are ready.` : 'No task could be made (the AI did not answer).',
                 count: allCreatedTasks.length
             });
         } catch (error: any) {
