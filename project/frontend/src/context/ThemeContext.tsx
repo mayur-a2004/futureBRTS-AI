@@ -31,7 +31,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     return (saved as ThemeMode) || 'system';
   });
 
-  const resolvedTheme = useMemo(() => resolveTheme(theme), [theme]);
+  // the computer's own setting, kept up to date while the page is open (System follows it live)
+  const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(getSystemTheme);
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemTheme(e.matches ? 'dark' : 'light');
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  const resolvedTheme: ResolvedTheme = theme === 'system' ? systemTheme : theme;
 
   useEffect(() => {
     const root = window.document.documentElement;
@@ -40,7 +48,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     root.classList.remove('theme-light', 'theme-dark', 'theme-future');
 
     // Apply resolved theme
-    const resolved = resolveTheme(theme);
+    const resolved = resolvedTheme;
     root.classList.add(`theme-${resolved}`);
 
     // Update meta theme-color for mobile browsers
@@ -58,27 +66,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
     localStorage.setItem('FutureBRTS_theme', theme);
     localStorage.setItem('FutureBRTS_resolvedTheme', resolved);
-  }, [theme]);
-
-  // Listen for system theme changes
-  useEffect(() => {
-    if (theme !== 'system') return;
-
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleChange = (e: MediaQueryListEvent) => {
-      // Force re-render to update resolved theme
-      localStorage.setItem('FutureBRTS_resolvedTheme', e.matches ? 'dark' : 'light');
-      // Force re-render by dispatching storage event
-      window.dispatchEvent(new StorageEvent('storage', {
-        key: 'FutureBRTS_theme',
-        newValue: theme,
-        oldValue: theme
-      }));
-    };
-
-    mediaQuery.addEventListener('change', handleChange);
-    return () => mediaQuery.removeEventListener('change', handleChange);
-  }, [theme]);
+  }, [theme, resolvedTheme]);
 
   // Listen for storage changes from other tabs
   useEffect(() => {
@@ -106,10 +94,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo(() => ({
     theme,
-    resolvedTheme: resolveTheme(theme),
+    resolvedTheme,
     setTheme,
     toggleTheme
-  }), [theme]);
+  }), [theme, resolvedTheme, toggleTheme]);
 
   return (
     <ThemeContext.Provider value={value}>

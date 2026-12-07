@@ -4,6 +4,16 @@ import App from './App'
 import './index.css'
 import './utils/axiosAuth'
 
+// the chosen theme (Light / Dark / System) on <html> before the first paint, so a page never flashes in
+// the other theme; ThemeProvider keeps it up to date after that
+(function applySavedTheme() {
+  try {
+    const saved = localStorage.getItem('FutureBRTS_theme');
+    const mode = saved === 'light' || saved === 'dark' ? saved : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    document.documentElement.classList.add(`theme-${mode}`);
+  } catch { /* no storage: ThemeProvider sets it */ }
+})();
+
 // Register Service Worker for PWA - wrapped in IIFE to avoid top-level statement parsing issues
 (function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;

@@ -1,5 +1,5 @@
 import { Outlet, Link, Navigate } from "react-router-dom"
-import { ArrowLeft, Cpu, Database, Sparkles, Activity } from "lucide-react"
+import { ArrowLeft, Sparkles } from "lucide-react"
 import { useAuth } from "@/context/AuthContext"
 import { useEffect, useState } from "react"
 
@@ -77,46 +77,7 @@ export default function AuthLayout() {
                         )}
                     </div>
 
-                    {/* Interactive Holographic HUD Panel */}
-                    <div className="bg-[#0b0916]/80 border border-indigo-500/20 rounded-[1.5rem] p-4 shadow-[0_12px_40px_rgba(0,0,0,0.6)] backdrop-blur-xl relative overflow-hidden group">
-                        {/* Scan Line effect */}
-                        <div className="absolute inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-indigo-500/30 to-transparent top-0 animate-[bounce_4s_infinite]" />
-                        <div className="absolute top-0 left-0 w-full h-[2px] bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500" />
-                        
-                        <div className="text-[10px] font-black text-indigo-400/80 uppercase tracking-widest mb-2 flex items-center gap-1.5 border-b border-white/5 pb-2">
-                            <Activity size={12} className="animate-pulse" />
-                            Future Engine Status
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-3">
-                            <div className="space-y-0.5">
-                                <div className="text-[9px] text-gray-500 font-bold uppercase tracking-wider">AI Model Mode</div>
-                                <div className="text-xs font-bold text-white flex items-center gap-1">
-                                    <Cpu size={12} className="text-indigo-400 animate-spin-slow" /> Groq Llama-3
-                                </div>
-                            </div>
-                            <div className="space-y-0.5">
-                                <div className="text-[9px] text-gray-500 font-bold uppercase tracking-wider">Storage Protocol</div>
-                                <div className="text-xs font-bold text-white flex items-center gap-1">
-                                    <Database size={12} className="text-emerald-400" /> Local AES-256
-                                </div>
-                            </div>
-                            <div className="space-y-0.5">
-                                <div className="text-[9px] text-gray-500 font-bold uppercase tracking-wider">Language Medium</div>
-                                <div className="text-xs font-bold text-white">English / Hinglish / Auto</div>
-                            </div>
-                            <div className="space-y-0.5">
-                                <div className="text-[9px] text-gray-500 font-bold uppercase tracking-wider">Sync State</div>
-                                <div className="text-xs font-bold text-emerald-400 flex items-center gap-1">
-                                    <span className="relative flex h-1.5 w-1.5">
-                                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                                        <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
-                                    </span>
-                                    Core Online
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    {/* (a status card stood here: model, storage and "online" were written in the page, not read from the server) */}
                 </div>
 
                 {/* Bottom Section: Footer / Trust info */}
