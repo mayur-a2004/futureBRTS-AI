@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
     Cpu, Zap, Shield, Settings, RefreshCcw, Activity, Key, CheckCircle2, AlertCircle, Loader2,
-    ToggleLeft, ToggleRight, ExternalLink, ChevronDown, Layers, Bot, Trash2, PlayCircle, Star, Globe,
+    ToggleLeft, ToggleRight, ExternalLink, ChevronDown, Layers, Bot, Trash2, PlayCircle, Star, Globe, ThumbsDown,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useI18n } from '@/i18n';
@@ -199,6 +199,108 @@ function LiveSourcesCard() {
                         </div>
                     );
                 })}
+            </div>
+        </div>
+    );
+}
+
+interface FeedbackRow {
+    id: string; type: 'up' | 'down'; surface: string; question: string; answer: string; reason: string;
+    status: 'NEW' | 'REVIEWED' | 'ADDED_TO_EVAL'; reviewNote: string; at: string;
+}
+interface FeedbackList {
+    summary: { up: number; down: number; downNew: number; downReviewed: number; downAddedToEval: number };
+    items: FeedbackRow[];
+}
+
+/** The 👎 answers users gave, for the team to review; confirmed ones go into the chat evaluation. */
+function FeedbackInbox() {
+    const [status, setStatus] = useState<'NEW' | 'REVIEWED' | 'ADDED_TO_EVAL'>('NEW');
+    const [list, setList] = useState<FeedbackList | null>(null);
+    const [error, setError] = useState('');
+    const [open, setOpen] = useState<string>('');
+    const [notes, setNotes] = useState<Record<string, string>>({});
+    const [busy, setBusy] = useState('');
+
+    const load = useCallback(async () => {
+        try { setList(await adminCall('GET', `/ai/feedback?type=down&status=${status}`) as FeedbackList); setError(''); }
+        catch (e: any) { setError(e?.message || 'The ratings could not be read.'); }
+    }, [status]);
+    useEffect(() => { void load(); }, [load]);
+
+    const review = async (row: FeedbackRow, next: FeedbackRow['status']) => {
+        setBusy(row.id);
+        try {
+            await adminCall('POST', `/ai/feedback/${row.id}`, { status: next, note: notes[row.id] ?? row.reviewNote });
+            toast.success(next === 'ADDED_TO_EVAL' ? 'Marked for the chat evaluation.' : next === 'REVIEWED' ? 'Marked as reviewed.' : 'Moved back to new.');
+            await load();
+        } catch (e: any) { toast.error(e?.message || 'Not saved.'); }
+        finally { setBusy(''); }
+    };
+
+    const s = list?.summary;
+    return (
+        <div data-testid="ai-feedback-inbox" className="p-6 rounded-[28px] border border-rose-500/20 bg-rose-950/10 space-y-4">
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center flex-shrink-0">
+                        <ThumbsDown className="text-rose-400" size={20} />
+                    </div>
+                    <div>
+                        <h3 className="text-sm font-black text-white tracking-widest uppercase">Answers users marked 👎</h3>
+                        <p className="text-[11px] text-gray-400 mt-0.5">
+                            {s ? `👍 ${s.up} · 👎 ${s.down} (new ${s.downNew}, reviewed ${s.downReviewed}, in evaluation ${s.downAddedToEval})` : '—'}
+                        </p>
+                        <p className="text-[10px] text-gray-500 mt-1">Find what went wrong, fix it, and mark it "Add to evaluation" so the same mistake is tested before every release.</p>
+                    </div>
+                </div>
+                <div className="flex gap-1">
+                    {(['NEW', 'REVIEWED', 'ADDED_TO_EVAL'] as const).map((st) => (
+                        <button key={st} data-testid={`ai-feedback-tab-${st}`} onClick={() => setStatus(st)}
+                            className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase border ${status === st ? 'bg-rose-500/20 border-rose-500/40 text-rose-200' : 'bg-white/5 border-white/10 text-gray-400'}`}>
+                            {st === 'NEW' ? 'New' : st === 'REVIEWED' ? 'Reviewed' : 'In evaluation'}
+                        </button>
+                    ))}
+                </div>
+            </div>
+            {error && <p className="text-rose-400 text-xs">{error}</p>}
+            {list && list.items.length === 0 && <p data-testid="ai-feedback-empty" className="text-gray-500 text-xs">Nothing here.</p>}
+            <div className="space-y-3">
+                {(list?.items || []).map((row) => (
+                    <div key={row.id} data-testid="ai-feedback-row" className="p-4 rounded-2xl bg-black/30 border border-white/5">
+                        <button onClick={() => setOpen(open === row.id ? '' : row.id)} className="w-full text-left">
+                            <p className="text-[10px] text-gray-500 uppercase tracking-widest">{row.surface || 'chat'} · {new Date(row.at).toLocaleString()}</p>
+                            <p className="text-sm text-white mt-1 line-clamp-2">{row.question || '(question not found)'}</p>
+                            {row.reason && <p className="text-[11px] text-amber-300 mt-1">User said: {row.reason}</p>}
+                        </button>
+                        {open === row.id && (
+                            <div className="mt-3 space-y-3">
+                                <pre className="whitespace-pre-wrap text-[11px] text-gray-300 bg-black/40 border border-white/5 rounded-xl p-3 max-h-72 overflow-auto">{row.answer || '(answer not found)'}</pre>
+                                <textarea
+                                    value={notes[row.id] ?? row.reviewNote}
+                                    onChange={(e) => setNotes((n) => ({ ...n, [row.id]: e.target.value }))}
+                                    placeholder="What was wrong, and what the right answer is"
+                                    maxLength={1000}
+                                    className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-gray-200 outline-none focus:border-rose-500/40"
+                                />
+                                <div className="flex flex-wrap gap-2">
+                                    {row.status !== 'REVIEWED' && (
+                                        <button onClick={() => void review(row, 'REVIEWED')} disabled={!!busy}
+                                            className="px-3 py-1.5 bg-white/5 hover:bg-white/10 disabled:opacity-40 border border-white/10 text-gray-200 text-[10px] font-black uppercase rounded-lg">Reviewed</button>
+                                    )}
+                                    {row.status !== 'ADDED_TO_EVAL' && (
+                                        <button onClick={() => void review(row, 'ADDED_TO_EVAL')} disabled={!!busy}
+                                            className="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white text-[10px] font-black uppercase rounded-lg">Add to evaluation</button>
+                                    )}
+                                    {row.status !== 'NEW' && (
+                                        <button onClick={() => void review(row, 'NEW')} disabled={!!busy}
+                                            className="px-3 py-1.5 bg-white/5 hover:bg-white/10 disabled:opacity-40 border border-white/10 text-gray-400 text-[10px] font-black uppercase rounded-lg">Back to new</button>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                ))}
             </div>
         </div>
     );
@@ -495,6 +597,8 @@ export default function AIConfigPanel() {
                     </div>
 
                     <LiveSourcesCard />
+
+                    <FeedbackInbox />
 
                     <div data-testid="ai-failover-chain" className="p-5 rounded-2xl bg-black/20 border border-white/5">
                         <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-2 flex items-center gap-1.5">

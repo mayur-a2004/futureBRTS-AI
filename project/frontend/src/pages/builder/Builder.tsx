@@ -8,6 +8,7 @@ import { MessageBubble } from "@/components/chat/MessageBubble";
 import TokenWall from "@/components/economy/TokenWall";
 import { useModal } from "@/context/ModalContext";
 import { io } from 'socket.io-client';
+import { toast } from 'react-toastify';
 import CollageProjectModal from '@/components/builder/CollageProjectModal';
 
 // 🧠 Neural Loading Pulse (Infinite Cycle)
@@ -894,7 +895,7 @@ export default function Builder() {
     const handleFeedback = async (type: 'up' | 'down', messageId: string) => {
         try {
             const token = localStorage.getItem('fbrts_token');
-            await fetch(`/api/builder/message/${messageId}/feedback`, {
+            const res = await fetch(`/api/builder/message/${messageId}/feedback`, {
                 method: 'POST',
                 headers: {
                     'Authorization': `Bearer ${token}`,
@@ -902,9 +903,11 @@ export default function Builder() {
                 },
                 body: JSON.stringify({ type, sessionId: currentLoadedId })
             });
-            // Optional: Show a subtle toast or impact animation
-        } catch (e) {
-            console.error("Feedback storage failed", e);
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data?.success) throw new Error(data?.message || `The server answered ${res.status}.`);
+            toast.success(type === 'down' ? 'Thanks — this answer is saved for review.' : 'Thanks for the rating.');
+        } catch (e: any) {
+            toast.error(`Rating not saved: ${e?.message || 'network error'}`);
         }
     };
 

@@ -1326,15 +1326,16 @@ const MinervaHome: React.FC = () => {
     const handleFeedback = async (msgId: string, type: 'up' | 'down') => {
         try {
             const token = localStorage.getItem('fbrts_token') || '';
-            await minervaApi.logMessageFeedback(token, msgId, type, activeSessionId);
+            const res = await minervaApi.logMessageFeedback(token, msgId, type, activeSessionId);
+            if (!res?.success) throw new Error(res?.message || 'The rating could not be saved.');
             showAlert(
-                "Feedback Received",
-                type === 'up' 
-                    ? "Thank you! Education OS will keep explaining this way. 🎓" 
-                    : "Feedback noted! Education OS will adjust its explanation style. 📝"
+                "Feedback saved",
+                type === 'up'
+                    ? "Thank you for the rating. 🎓"
+                    : "Thank you. This answer is saved for our team to review. 📝"
             );
         } catch (e: any) {
-            console.error("Feedback log error:", e.message);
+            showAlert("Rating not saved", e?.message || 'Please try again.');
         }
     };
 

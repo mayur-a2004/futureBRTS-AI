@@ -11,6 +11,7 @@ import MinervaTask from './models/minerva_task.model';
 import MinervaExam from './models/minerva_exam.model';
 import MinervaChatMessage from './models/minerva_chat_message.model';
 import MinervaChatSession from './models/minerva_chat_session.model';
+import { chatFeedback, sendFeedbackError } from '../analytics/chatFeedback';
 import MinervaBuilderMaterial from './models/minerva_builder_material.model';
 import MinervaStudyTimeLog from './models/minerva_study_time_log.model';
 import MinervaSmartBoardSession from './models/minerva_smartboard_session.model';
@@ -35,7 +36,6 @@ import {
     searchSketchfabModelsList,
     searchYoutubeVideosList,
 } from './minerva.service';
-import { analyticsService } from '../analytics/analytics.service';
 
 // ─────────────────────────────────────────────────────────────────
 // HELPER: Resolve real YouTube video ID from search query
@@ -312,20 +312,10 @@ export const minervaController = {
     // ❤️ Message Feedback Logic
     logMessageFeedback: async (req: Request | any, res: Response) => {
         try {
-            const { type, sessionId } = req.body;
-            const { messageId } = req.params;
-            const userId = req.user?.id || req.user?._id;
-
-            await analyticsService.logFeedback({
-                userId,
-                sessionId,
-                messageId,
-                type
-            });
-
-            res.json({ success: true, message: 'Feedback logged successfully' });
+            const saved = await chatFeedback.record('minerva', String(req.user?.id || req.user?._id), req.params.messageId, req.body);
+            res.json({ success: true, feedback: saved });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendFeedbackError(res, err);
         }
     },
 

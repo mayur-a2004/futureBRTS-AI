@@ -5,22 +5,7 @@ import Feedback from './feedback.model';
 import { logger } from '../../shared/utils/logger';
 
 export const analyticsService = {
-    // ... updateDailyHero ...
-
-    // ❤️ LOG USER FEEDBACK
-    logFeedback: async (data: {
-        userId?: any,
-        sessionId?: any,
-        messageId: string,
-        type: 'up' | 'down'
-    }) => {
-        try {
-            await Feedback.create(data);
-            logger.info(`Feedback ${data.type} logged for message ${data.messageId}`);
-        } catch (err) {
-            logger.error('Failed to log feedback', err);
-        }
-    },
+    // (ratings of chat answers: chatFeedback.ts)
 
     // 🧠 LOG STRATEGIC CHAT INTENT
     logChatTurn: async (data: {

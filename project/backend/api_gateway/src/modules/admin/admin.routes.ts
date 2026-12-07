@@ -1,6 +1,7 @@
 import express from 'express';
 import { adminController } from './admin.controller';
 import { aiSettingsController } from './aiSettings.controller';
+import { chatFeedback, sendFeedbackError } from '../analytics/chatFeedback';
 import { authMiddleware, adminMiddleware } from '../../shared/middleware/auth.middleware';
 
 const router = express.Router();
@@ -53,6 +54,16 @@ router.get('/settings', aiSettingsController.getSystemSettings);
 router.post('/settings', aiSettingsController.updateSystemSetting);
 router.post('/settings/batch', aiSettingsController.updateSystemSettingsBatch);
 router.get('/ai/keys', aiSettingsController.getAIKeysStatus);
+// ratings of chat answers: the 👎 review list ("failure inbox") and its export to the chat evaluation
+router.get('/ai/feedback', async (req: any, res) => {
+    try { res.json({ success: true, ...(await chatFeedback.list(req.query)) }); } catch (err) { sendFeedbackError(res, err); }
+});
+router.post('/ai/feedback/:id', async (req: any, res) => {
+    try { res.json({ success: true, feedback: await chatFeedback.review(req.params.id, String(req.user?.id || req.user?._id), req.body) }); } catch (err) { sendFeedbackError(res, err); }
+});
+router.get('/ai/feedback-eval', async (_req, res) => {
+    try { res.json({ success: true, questions: await chatFeedback.evalCandidates() }); } catch (err) { sendFeedbackError(res, err); }
+});
 router.get('/ai/usage', adminController.getAIUsageStats);
 router.get('/ai/health', adminController.getAIProviderHealth);
 

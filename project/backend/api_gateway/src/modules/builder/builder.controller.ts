@@ -7,7 +7,7 @@ import Roadmap from '../roadmap/roadmap.model';
 import Task from '../roadmap/task.model';
 import { LandingIntent } from '../onboarding/landing.intent.model';
 import { pythonService } from '../../shared/services/python.service';
-import { analyticsService } from '../analytics/analytics.service';
+import { chatFeedback, sendFeedbackError } from '../analytics/chatFeedback';
 import IntelligenceNode from './intelligence.model';
 import axios from 'axios';
 import * as cheerio from 'cheerio';
@@ -20,20 +20,10 @@ export const builderController = {
     // ❤️ Message Feedback Logic
     logMessageFeedback: async (req: Request | any, res: Response) => {
         try {
-            const { type, sessionId } = req.body;
-            const { messageId } = req.params;
-            const userId = req.user.id;
-
-            await analyticsService.logFeedback({
-                userId,
-                sessionId,
-                messageId,
-                type
-            });
-
-            res.json({ success: true, message: 'Feedback logged successfully' });
+            const saved = await chatFeedback.record('builder', String(req.user.id || req.user._id), req.params.messageId, req.body);
+            res.json({ success: true, feedback: saved });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendFeedbackError(res, err);
         }
     },
 
