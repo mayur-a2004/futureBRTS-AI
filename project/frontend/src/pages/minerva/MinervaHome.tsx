@@ -10,6 +10,7 @@ import {
     Volume2, VolumeX, ChevronLeft,
     ThumbsUp, ThumbsDown, Copy, Check, RotateCw, Edit2, ExternalLink, Maximize2, UserCheck
 } from 'lucide-react';
+import AnswerDownload from '@/components/common/AnswerDownload';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import mermaid from 'mermaid';
@@ -1914,6 +1915,13 @@ const MinervaHome: React.FC = () => {
                                             >
                                                 <ThumbsDown size={11} />
                                             </button>
+
+                                            {msg._id && (
+                                                <AnswerDownload
+                                                    baseUrl={`/api/future-education/chat/message/${encodeURIComponent(msg._id)}/export`}
+                                                    onError={(m) => showAlert("Download failed", m)}
+                                                />
+                                            )}
 
                                             <div className="w-px h-3 bg-white/10 mx-0.5" />
 

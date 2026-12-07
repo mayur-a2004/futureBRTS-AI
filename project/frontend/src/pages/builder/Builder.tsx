@@ -10,6 +10,7 @@ import { useModal } from "@/context/ModalContext";
 import { io } from 'socket.io-client';
 import { toast } from 'react-toastify';
 import CollageProjectModal from '@/components/builder/CollageProjectModal';
+import AnswerDownload from '@/components/common/AnswerDownload';
 
 // 🧠 Neural Loading Pulse (Infinite Cycle)
 const NeuralLoadingText = () => {
@@ -1097,8 +1098,8 @@ export default function Builder() {
                     )}
 
                     {messages.map((msg, i) => (
+                        <div key={msg.id || i}>
                         <MessageBubble
-                            key={msg.id || i}
                             role={msg.role}
                             content={msg.content}
                             thinking={msg.thinking}
@@ -1113,26 +1114,15 @@ export default function Builder() {
                             isProcessing={loading && i === messages.length - 1 && msg.role === 'assistant'}
                             onStop={handleStopGeneration}
                             onSuggestionClick={handleSuggestionClick}
-                            onViewBuildConsole={
-                                msg.content?.includes('🔱 TITAN MISSION COMPLETE') ||
-                                    msg.content?.includes('BUILD MISSION')
-                                    ? () => {
-                                        setBuildStatus('completed');
-                                        const points22 = [
-                                            "Vision & Executive Summary", "Target Audience Analysis", "Market Gap Identification",
-                                            "SWOT Matrix Analysis", "Strategic Roadmap Planning", "Modular System Architecture",
-                                            "Database Schema & ERD", "Security & Encryption Protocol", "RESTful API Specification",
-                                            "Performance Tuning & Latency", "UI/UX Design Philosophy", "Component Life Cycle Flow",
-                                            "Global Authentication Logic", "System Resilience & Failover", "Industrial Deployment Strategy",
-                                            "Unit & Integration Testing", "CI/CD Pipeline Automation", "Compliance & Legal Standards",
-                                            "Accessibility & Inclusivity", "Expected Industrial Results", "Future Scaling & Maintenance",
-                                            "Final Synthesis & Conclusion"
-                                        ];
-                                        setBuildLogs(points22.map((pt, idx) => `[NODE ${idx + 1}]: ${pt} - SYNTHESIZED`));
-                                    }
-                                    : undefined
-                            }
                         />
+                        {msg.role === 'assistant' && msg.id && currentLoadedId && msg.content && !(loading && i === messages.length - 1) && (
+                            <AnswerDownload
+                                className="mx-auto max-w-6xl w-full pl-14 -mt-2 mb-4"
+                                baseUrl={`/api/builder/message/${encodeURIComponent(msg.id)}/export?sessionId=${encodeURIComponent(currentLoadedId)}`}
+                                onError={(m) => toast.error(`Download failed: ${m}`)}
+                            />
+                        )}
+                        </div>
                     ))}
 
                     {loading && (
