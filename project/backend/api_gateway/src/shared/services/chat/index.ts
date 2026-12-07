@@ -11,6 +11,7 @@ import { buildSystemPrompt, UserProfile } from './prompts';
 import { unsupportedFigures, cleanLinksAndCitations, splitSuggestions, looksCut, Evidence } from './verify';
 import { nowInIndia, dateTimeAnswer } from '../liveFacts';
 import { runCalculations, wrongArithmetic } from './calc';
+import { bookTool } from '../../../modules/minerva/textbooks';
 
 export { LlmUnavailableError } from './llm';
 export type { UserProfile } from './prompts';
@@ -146,6 +147,14 @@ export const answerChat = async (input: ChatInput): Promise<ChatOutput> => {
 
     // 2. read the sources; the server works out the calculations itself
     const results = plan.tools.length ? await runTools(plan, message, input.onThink) : [];
+    // Minerva teaches from the official textbooks the admin uploaded, when a page matches
+    if (input.surface === 'minerva' && plan.mode === 'teacher') {
+        try {
+            const book = await bookTool(`${plan.search_query || ''} ${plan.topic || ''} ${message}`, profile.grade);
+            input.onThink?.(`[BOOK] ${book.ok ? book.items.map(i => i.title).join(' | ') : book.note}\n`);
+            if (book.ok) results.unshift(book);
+        } catch { /* the textbook search is optional; the answer goes on without it */ }
+    }
     if (plan.calc?.length) {
         const lines = runCalculations(plan.calc);
         input.onThink?.(lines.map(l => `[CALC] ${l.text}`).join('\n') + '\n');

@@ -1,4 +1,6 @@
 import express from 'express';
+import multer from 'multer';
+import { textbooks, sendTextbookError } from '../minerva/textbooks';
 import { adminController } from './admin.controller';
 import { aiSettingsController } from './aiSettings.controller';
 import { chatFeedback, sendFeedbackError } from '../analytics/chatFeedback';
@@ -63,6 +65,20 @@ router.post('/ai/feedback/:id', async (req: any, res) => {
 });
 router.get('/ai/feedback-eval', async (_req, res) => {
     try { res.json({ success: true, questions: await chatFeedback.evalCandidates() }); } catch (err) { sendFeedbackError(res, err); }
+});
+// official textbooks Minerva teaches from (the admin uploads the PDF from the official site)
+const bookUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 60 * 1024 * 1024, files: 1 } });
+router.get('/ai/textbooks', async (_req, res) => {
+    try { res.json({ success: true, books: await textbooks.list() }); } catch (err) { sendTextbookError(res, err); }
+});
+router.post('/ai/textbooks', (req: any, res) => {
+    bookUpload.single('file')(req, res, async (upErr: any) => {
+        if (upErr) return res.status(400).json({ success: false, code: 'VALIDATION_FAILED', message: upErr.code === 'LIMIT_FILE_SIZE' ? 'The PDF is larger than 60 MB: upload it chapter by chapter.' : 'The upload could not be read.' });
+        try { res.json({ success: true, book: await textbooks.add(req.file, req.body || {}, String(req.user?.id || req.user?._id)) }); } catch (err) { sendTextbookError(res, err); }
+    });
+});
+router.delete('/ai/textbooks/:id', async (req, res) => {
+    try { res.json({ success: true, ...(await textbooks.remove(req.params.id)) }); } catch (err) { sendTextbookError(res, err); }
 });
 router.get('/ai/usage', adminController.getAIUsageStats);
 router.get('/ai/health', adminController.getAIProviderHealth);

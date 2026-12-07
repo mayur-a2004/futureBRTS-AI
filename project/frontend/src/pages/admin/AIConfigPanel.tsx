@@ -54,7 +54,7 @@ const KEY_LINKS: Record<string, string> = {
 const ICONS: Record<string, any> = { NVIDIA: Bot, GROQ: Zap, OPENAI: Cpu, ANTHROPIC: Bot, GEMINI: Cpu, OPENROUTER: Settings, BLUESMINDS: Cpu };
 
 /** One call to the admin API: throws the server's own message when it says no. */
-const adminCall = async (method: 'GET' | 'POST', path: string, body?: any) => {
+const adminCall = async (method: 'GET' | 'POST' | 'DELETE', path: string, body?: any) => {
     const token = localStorage.getItem('fbrts_token') || '';
     const res = await fetch(`/api/admin${path}`, {
         method,
@@ -199,6 +199,128 @@ function LiveSourcesCard() {
                         </div>
                     );
                 })}
+            </div>
+        </div>
+    );
+}
+
+interface BookRow {
+    id: string; title: string; board: string; classLevel: string; subject: string; language: string;
+    chapterNumber?: number; chapterName?: string; firstPage: number; sourceUrl: string; pageCount: number; createdAt: string;
+}
+const EMPTY_BOOK = { title: '', board: '', classLevel: '', subject: '', language: '', chapterNumber: '', chapterName: '', firstPage: '', sourceUrl: '' };
+const BOOK_FIELDS: { key: keyof typeof EMPTY_BOOK; label: string; placeholder: string; required?: boolean }[] = [
+    { key: 'title', label: 'Book title', placeholder: 'As printed on the book', required: true },
+    { key: 'board', label: 'Board', placeholder: 'NCERT, GSEB, …', required: true },
+    { key: 'classLevel', label: 'Class', placeholder: '1 – 12', required: true },
+    { key: 'subject', label: 'Subject', placeholder: 'Science, Maths, …', required: true },
+    { key: 'language', label: 'Medium', placeholder: 'English, Hindi, Gujarati, …', required: true },
+    { key: 'chapterNumber', label: 'Chapter no. (one chapter)', placeholder: 'Leave empty for a whole book' },
+    { key: 'chapterName', label: 'Chapter name', placeholder: 'Leave empty for a whole book' },
+    { key: 'firstPage', label: 'Book page of the PDF\'s first page', placeholder: 'Empty = 1' },
+    { key: 'sourceUrl', label: 'Official address (https)', placeholder: 'The page or PDF on ncert.nic.in / the board site', required: true },
+];
+
+/** Official textbooks Minerva teaches from: the admin uploads the PDF from the official site. */
+function TextbooksCard() {
+    const [books, setBooks] = useState<BookRow[] | null>(null);
+    const [error, setError] = useState('');
+    const [form, setForm] = useState({ ...EMPTY_BOOK });
+    const [file, setFile] = useState<File | null>(null);
+    const [busy, setBusy] = useState('');
+    const [fileKey, setFileKey] = useState(0);
+
+    const load = useCallback(async () => {
+        try { setBooks((await adminCall('GET', '/ai/textbooks')).books); setError(''); }
+        catch (e: any) { setError(e?.message || 'The textbooks could not be read.'); }
+    }, []);
+    useEffect(() => { void load(); }, [load]);
+
+    const ready = Boolean(file) && BOOK_FIELDS.every((f) => !f.required || form[f.key].trim());
+
+    const upload = async () => {
+        if (!file) return;
+        setBusy('upload');
+        try {
+            const body = new FormData();
+            for (const f of BOOK_FIELDS) if (form[f.key].trim()) body.append(f.key, form[f.key].trim());
+            body.append('file', file);
+            const res = await fetch('/api/admin/ai/textbooks', { method: 'POST', headers: { Authorization: `Bearer ${localStorage.getItem('fbrts_token') || ''}` }, body });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data?.success) throw new Error(data?.message || `The server answered ${res.status}.`);
+            toast.success(`Saved: ${data.book.pageCount} pages with text${data.book.skippedPages ? `, ${data.book.skippedPages} pages without readable text left out` : ''}.`);
+            setForm((f) => ({ ...EMPTY_BOOK, title: f.title, board: f.board, classLevel: f.classLevel, subject: f.subject, language: f.language, sourceUrl: '' }));
+            setFile(null);
+            setFileKey((k) => k + 1);
+            await load();
+        } catch (e: any) { toast.error(e?.message || 'Not saved.'); }
+        finally { setBusy(''); }
+    };
+
+    const remove = async (b: BookRow) => {
+        if (!window.confirm(`Remove "${b.title}"${b.chapterNumber !== undefined ? ` chapter ${b.chapterNumber}` : ''}? Minerva will stop using it.`)) return;
+        setBusy(`del-${b.id}`);
+        try { await adminCall('DELETE', `/ai/textbooks/${b.id}`); toast.success('Removed.'); await load(); }
+        catch (e: any) { toast.error(e?.message || 'Not removed.'); }
+        finally { setBusy(''); }
+    };
+
+    return (
+        <div data-testid="ai-textbooks" className="p-6 rounded-[28px] border border-amber-500/20 bg-amber-950/10 space-y-4">
+            <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center flex-shrink-0">
+                    <Layers className="text-amber-400" size={20} />
+                </div>
+                <div className="min-w-0">
+                    <h3 className="text-sm font-black text-white tracking-widest uppercase">Official textbooks for Minerva</h3>
+                    <p className="text-[11px] text-gray-400 mt-0.5">
+                        Upload the PDF from the official site (NCERT: ncert.nic.in/textbook.php, or your board). Minerva then teaches from the matching pages and names the book, chapter and page.
+                        A scanned PDF has no text to read and is refused.
+                    </p>
+                </div>
+            </div>
+            {error && <p className="text-rose-400 text-xs">{error}</p>}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {BOOK_FIELDS.map((f) => (
+                    <label key={f.key} className={`block ${f.key === 'sourceUrl' ? 'md:col-span-3' : ''}`}>
+                        <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{f.label}{f.required ? ' *' : ''}</span>
+                        <input
+                            data-testid={`ai-textbook-${f.key}`}
+                            value={form[f.key]}
+                            onChange={(e) => setForm((s) => ({ ...s, [f.key]: e.target.value }))}
+                            placeholder={f.placeholder}
+                            className="mt-1 w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-amber-100 outline-none focus:border-amber-500/50"
+                        />
+                    </label>
+                ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+                <input key={fileKey} data-testid="ai-textbook-file" type="file" accept="application/pdf,.pdf"
+                    onChange={(e) => setFile(e.target.files?.[0] || null)} className="text-xs text-gray-400" />
+                <button data-testid="ai-textbook-upload" onClick={() => void upload()} disabled={!ready || !!busy}
+                    className="px-4 py-2 bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-white text-[11px] font-black uppercase rounded-xl flex items-center gap-1">
+                    {busy === 'upload' ? <Loader2 size={14} className="animate-spin" /> : null} Upload
+                </button>
+            </div>
+            <div className="space-y-2">
+                {books && books.length === 0 && <p className="text-xs text-gray-500">No textbook uploaded yet. Minerva answers from its own knowledge until one is added.</p>}
+                {(books || []).map((b) => (
+                    <div key={b.id} data-testid="ai-textbook-row" className="flex items-center gap-3 p-3 rounded-xl bg-black/30 border border-white/5">
+                        <div className="min-w-0 flex-1">
+                            <p className="text-sm text-white font-bold truncate">
+                                {b.title} — {b.board} Class {b.classLevel} {b.subject}
+                                {b.chapterNumber !== undefined && b.chapterNumber !== null ? `, Chapter ${b.chapterNumber}${b.chapterName ? ` (${b.chapterName})` : ''}` : ''}
+                            </p>
+                            <p className="text-[10px] text-gray-500 truncate">
+                                {b.language} · {b.pageCount} pages · from page {b.firstPage} · <a href={b.sourceUrl} target="_blank" rel="noreferrer" className="text-sky-400 hover:underline">{b.sourceUrl}</a>
+                            </p>
+                        </div>
+                        <button onClick={() => void remove(b)} disabled={!!busy}
+                            className="px-3 py-1.5 bg-white/5 hover:bg-rose-500/10 disabled:opacity-40 border border-white/10 text-rose-400 text-[10px] font-black uppercase rounded-lg flex items-center gap-1">
+                            {busy === `del-${b.id}` ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />} Remove
+                        </button>
+                    </div>
+                ))}
             </div>
         </div>
     );
@@ -597,6 +719,8 @@ export default function AIConfigPanel() {
                     </div>
 
                     <LiveSourcesCard />
+
+                    <TextbooksCard />
 
                     <FeedbackInbox />
 
