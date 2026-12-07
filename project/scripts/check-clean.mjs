@@ -31,6 +31,7 @@ const RULES = [
   { id: 'master-fallback', why: 'Board / class / subject that falls back to a written value: leave it empty', re: /(\|\||\?\?)\s*['"`](CBSE|GSEB|ICSE|NCERT|Class \d+|CLASS \d+|class_\d+|Mathematics|Science|General)['"`]/ },
   { id: 'number-fallback', why: 'Score / count / amount that falls back to a written number: use 0', re: /(score|count|marks|amount|rate|total|points|percent|percentage|level|xp|coins|hits|rating|attendance)\w*\)?\s*(\|\||\?\?)\s*[1-9]\d*(\.\d+)?\b/i },
   { id: 'fake-id', why: 'An id / number / phone written as the fallback of a real one: show "—"', re: /(\|\||\?\?)\s*['"`](\+91[\s\d]{6,}|[A-Z]{2,}[-A-Z]*-?\d{3,}[-\d]*|\d{4}-\d{4}-\d{4})['"`]/ },
+  { id: 'fallback-list', why: 'A written list shown when the real list is empty: show "nothing yet" instead', re: /(\.length\s*(>\s*0)?\s*\?\s*[\w.]+\s*:|\|\||\?\?)\s*\[\s*$/ },
   { id: 'random-figure', why: 'A figure shown to people made by Math.random()', only: '.tsx', re: /\{[^}]*Math\.random\(\)[^}]*\}/ },
   { id: 'hardcoded-year', why: 'Hardcoded session year: use the date', re: /['"`](SESSION |Academic Year )?20(2[4-9])-(2[5-9])['"`]/ },
   // the app must not talk to the live site from a copied build

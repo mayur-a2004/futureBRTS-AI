@@ -59,17 +59,13 @@ export const growthController = {
             const readinessScore = totalConcepts > 0 ? Math.round((completedConcepts / totalConcepts) * 100) : 0;
 
             const analysisData = {
-                targetRole: profile?.final_goal || "Professional Developer",
+                targetRole: profile?.final_goal || '',
                 readinessScore: readinessScore,
-                competencyMap: competencyMap.length > 0 ? competencyMap : [
-                    { subject: 'Strategy', current: 10, target: 100, fullMark: 100 }
-                ],
-                priorityActions: priorityActions.length > 0 ? priorityActions : [
-                    { name: "Project Completion", current: readinessScore, required: 100, status: "pending", priority: "High", remediation: "Execute more tasks to reveal gaps." }
-                ],
+                // only what the tasks and the checked gaps show (no invented 'Strategy 10%' row)
+                competencyMap,
+                priorityActions,
                 recommendations: [
-                    { platform: "Neural Core", title: `${activeRoadmap.title} Mastery`, duration: "Path Active", icon: "🧠", link: "/tasks" },
-                    { platform: "Success Lab", title: "Industrial Portfolio Prep", duration: "10h", icon: "🏗️", link: "#" }
+                    { platform: "Neural Core", title: `${activeRoadmap.title} Mastery`, duration: "Path Active", icon: "🧠", link: "/tasks" }
                 ]
             };
 

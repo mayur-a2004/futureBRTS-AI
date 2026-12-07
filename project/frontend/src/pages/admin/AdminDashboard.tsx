@@ -250,19 +250,14 @@ export default function AdminDashboard() {
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-white/5">
-                            {(pageBreakdown.length > 0 ? pageBreakdown : [
-                                { page: '/minerva/dashboard', visitors: 1420, activeUsers: 380, share: 32 },
-                                { page: '/builder/ide', visitors: 980, activeUsers: 240, share: 22 },
-                                { page: '/roadmap/view', visitors: 760, activeUsers: 190, share: 18 },
-                                { page: '/pricing', visitors: 450, activeUsers: 110, share: 10 },
-                                { page: '/auth/login', visitors: 390, activeUsers: 95, share: 8 },
-                                { page: '/admin/settings', visitors: 310, activeUsers: 80, share: 6 },
-                                { page: '/public/contact', visitors: 180, activeUsers: 45, share: 4 }
-                            ]).map((p: any, i: number) => (
+                            {pageBreakdown.length === 0 && (
+                                <tr><td colSpan={4} className="px-6 py-8 text-center text-xs text-gray-500" data-testid="no-page-traffic">No page visits counted yet.</td></tr>
+                            )}
+                            {pageBreakdown.map((p: any, i: number) => (
                                 <tr key={i} className="hover:bg-white/[0.02]">
                                     <td className="px-6 py-4 font-mono text-xs font-bold text-indigo-300">{p.page}</td>
-                                    <td className="px-6 py-4 font-bold text-white text-xs">{p.visitors.toLocaleString()}</td>
-                                    <td className="px-6 py-4 font-bold text-emerald-400 text-xs">{p.activeUsers.toLocaleString()}</td>
+                                    <td className="px-6 py-4 font-bold text-white text-xs">{Number(p.visitors || 0).toLocaleString()}</td>
+                                    <td className="px-6 py-4 font-bold text-emerald-400 text-xs">{Number(p.activeUsers || 0).toLocaleString()}</td>
                                     <td className="px-6 py-4">
                                         <div className="flex items-center gap-3">
                                             <div className="flex-1 h-2 bg-white/5 rounded-full overflow-hidden">
