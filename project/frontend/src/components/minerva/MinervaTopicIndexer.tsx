@@ -23,8 +23,8 @@ interface MinervaTopicIndexerProps {
 }
 
 export const MinervaTopicIndexer: React.FC<MinervaTopicIndexerProps> = ({
-    unitTitle = 'UNIT 1: SCIENCE & MATHEMATICAL BLUEPRINT',
-    chapterTitle = 'Chapter 1.0: Core Textbook Curriculum',
+    unitTitle = '',
+    chapterTitle = '',
     nodes,
     activeNodeId,
     onSelectNode,
@@ -37,26 +37,15 @@ export const MinervaTopicIndexer: React.FC<MinervaTopicIndexerProps> = ({
         return `1.${idx + 1}`;
     };
 
-    const getWeightageBadge = (node: TopicIndexNode, idx: number) => {
-        const marks = node.weightageMarks || (idx % 3 === 0 ? 5 : idx % 2 === 0 ? 3 : 1);
-        if (marks >= 5 || node.isBoardHighPriority || idx === 1) {
-            return (
-                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold text-[9px] flex items-center gap-1 shadow-sm shrink-0">
-                    <Flame size={10} className="text-amber-400 animate-pulse" />
-                    <span>5 Marks 🔥</span>
-                </span>
-            );
-        }
-        if (marks >= 3) {
-            return (
-                <span className="px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 font-bold text-[9px] shrink-0">
-                    3 Marks
-                </span>
-            );
-        }
+    // A marks badge only when the topic carries its real board weightage; nothing is guessed.
+    const getWeightageBadge = (node: TopicIndexNode) => {
+        const marks = Number(node.weightageMarks) || 0;
+        if (!marks && !node.isBoardHighPriority) return null;
+        const hot = marks >= 5 || node.isBoardHighPriority;
         return (
-            <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-400 font-medium text-[9px] shrink-0">
-                1 Mark MCQ
+            <span data-testid="topic-weightage" className={`px-2 py-0.5 rounded-full font-bold text-[9px] flex items-center gap-1 shrink-0 ${hot ? 'bg-amber-500/15 border border-amber-500/30 text-amber-300' : 'bg-indigo-500/15 border border-indigo-500/30 text-indigo-300'}`}>
+                {hot && <Flame size={10} className="text-amber-400" />}
+                <span>{marks ? `${marks} mark${marks === 1 ? '' : 's'}` : 'Board priority'}</span>
             </span>
         );
     };
@@ -72,11 +61,11 @@ export const MinervaTopicIndexer: React.FC<MinervaTopicIndexerProps> = ({
                         <BookOpen size={16} />
                     </div>
                     <div className="min-w-0">
-                        <span className="text-[9px] font-black text-indigo-400 uppercase tracking-widest block truncate">
+                        {unitTitle && <span className="text-[9px] font-black text-indigo-400 uppercase tracking-widest block truncate">
                             {unitTitle}
-                        </span>
+                        </span>}
                         <h4 className="font-bold text-xs text-white tracking-wide truncate">
-                            {chapterTitle}
+                            {chapterTitle || '—'}
                         </h4>
                     </div>
                 </div>
@@ -129,7 +118,7 @@ export const MinervaTopicIndexer: React.FC<MinervaTopicIndexerProps> = ({
                                 </div>
 
                                 <div className="flex items-center gap-2 shrink-0">
-                                    {getWeightageBadge(node, idx)}
+                                    {getWeightageBadge(node)}
 
                                     {isDone ? (
                                         <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />

@@ -1,32 +1,34 @@
 import { Router } from 'express';
-import { TenantController } from './tenant.controller';
+import { TenantController, tenantKeyMiddleware } from './tenant.controller';
 import { TeacherPortalController } from './teacher_portal.controller';
-import { authMiddleware } from '../../shared/middleware/auth.middleware';
+import { authMiddleware, adminMiddleware } from '../../shared/middleware/auth.middleware';
 
+// Every route here needs either a BRTS admin login or the school's own keys. None is open.
 const router = Router();
+const admin = [authMiddleware, adminMiddleware];
 
-router.post('/register', TenantController.register);
 router.post('/teacher/register', authMiddleware, TeacherPortalController.registerTeacher);
-router.post('/verify-token', TenantController.verifyToken);
-router.post('/test-webhook', TenantController.testWebhook);
-router.post('/grade-homework', TenantController.gradeHomework);
-router.post('/ai-tutor-chat', TenantController.aiTutorChat);
-router.post('/generate-roadmap', TenantController.generateRoadmap);
-router.post('/push-assignment', TenantController.pushAssignment);
-router.post('/quiz-battle', TenantController.quizBattle);
-router.get('/principal-dossier', TenantController.principalDossier);
 
-// Admin School Management Routes
-router.get('/all', TenantController.getAll);
-router.get('/list', TenantController.getAll);
-router.post('/update-wallet', TenantController.updateWallet);
-router.post('/update-features', TenantController.updateFeatures);
-router.post('/update-profile', TenantController.updateProfile);
-router.post('/sync-users', TenantController.syncUsers);
-router.get('/analytics', TenantController.getAnalytics);
-router.get('/:orgId/users', TenantController.getUsers);
-router.delete('/:orgId', TenantController.deleteTenant);
+// Called by a school's own ERP with X-Tenant-Org-ID + X-API-Key + X-Secret-Key.
+router.post('/verify-token', tenantKeyMiddleware, TenantController.verifyToken);
+router.post('/grade-homework', tenantKeyMiddleware, TenantController.gradeHomework);
+router.post('/ai-tutor-chat', tenantKeyMiddleware, TenantController.aiTutorChat);
+router.post('/generate-roadmap', tenantKeyMiddleware, TenantController.generateRoadmap);
+router.post('/push-assignment', tenantKeyMiddleware, TenantController.pushAssignment);
+router.post('/quiz-battle', tenantKeyMiddleware, TenantController.quizBattle);
+router.get('/principal-dossier', tenantKeyMiddleware, TenantController.principalDossier);
+router.post('/sync-users', tenantKeyMiddleware, TenantController.syncUsers);
+
+// BRTS admin: school management.
+router.post('/register', ...admin, TenantController.register);
+router.post('/test-webhook', ...admin, TenantController.testWebhook);
+router.get('/all', ...admin, TenantController.getAll);
+router.get('/list', ...admin, TenantController.getAll);
+router.post('/update-wallet', ...admin, TenantController.updateWallet);
+router.post('/update-features', ...admin, TenantController.updateFeatures);
+router.post('/update-profile', ...admin, TenantController.updateProfile);
+router.get('/analytics', ...admin, TenantController.getAnalytics);
+router.get('/:orgId/users', ...admin, TenantController.getUsers);
+router.delete('/:orgId', ...admin, TenantController.deleteTenant);
 
 export default router;
-
-

@@ -15,12 +15,12 @@ export const SchoolManagementAdmin: React.FC = () => {
   const [newOrgName, setNewOrgName] = useState('');
   const [newOrgType, setNewOrgType] = useState('SINGLE_SCHOOL');
   const [newParentOrgId, setNewParentOrgId] = useState('');
-  const [newCity, setNewCity] = useState('Ahmedabad');
-  const [newState, setNewState] = useState('Gujarat');
-  const [newStarRating, setNewStarRating] = useState<number>(5);
+  const [newCity, setNewCity] = useState('');
+  const [newState, setNewState] = useState('');
+  const [newStarRating, setNewStarRating] = useState<number>(0);
   const [newContactEmail, setNewContactEmail] = useState('');
   const [newContactPhone, setNewContactPhone] = useState('');
-  const [newWebhookUrl, setNewWebhookUrl] = useState('https://erp.school.edu.in/api/v1/ai-webhook');
+  const [newWebhookUrl, setNewWebhookUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   // Edit School Profile Modal State
@@ -252,24 +252,16 @@ export const SchoolManagementAdmin: React.FC = () => {
     setDispatchingWebhook(true);
     setWebhookResult(null);
     try {
-      const res = await axios.post('/api/v1/tenant/test-webhook', {
-        webhookUrl: testWebhookTenant.webhookUrl || 'https://erp.school.edu.in/api/v1/ai-webhook',
-        event: 'HOMEWORK_GRADED',
-        tenantId: testWebhookTenant.orgId,
-        externalId: 'STUDENT_ID',
-        studentName: 'STUDENT_NAME',
-        scoreObtained: 9.5,
-        maxScore: 10.0
-      });
+      const res = await axios.post('/api/v1/tenant/test-webhook', { tenantId: testWebhookTenant.orgId });
       setWebhookResult({
-        success: true,
-        message: 'Dispatched test payload to ERP Webhook Callback URL',
+        success: !!res.data?.delivered,
+        message: res.data?.message || '',
         data: res.data
       });
     } catch (err: any) {
       setWebhookResult({
         success: false,
-        message: err.response?.data?.error || err.message
+        message: err.response?.data?.message || err.response?.data?.error || err.message
       });
     } finally {
       setDispatchingWebhook(false);
@@ -335,11 +327,11 @@ export const SchoolManagementAdmin: React.FC = () => {
                 setShowAddModal(true);
                 setNewOrgName('');
                 setNewOrgId('');
-                setNewCity('Ahmedabad');
-                setNewState('Gujarat');
+                setNewCity('');
+                setNewState('');
                 setNewContactEmail('');
                 setNewContactPhone('');
-                setNewWebhookUrl('https://erp.school.edu.in/api/v1/ai-webhook');
+                setNewWebhookUrl('');
               }}
               className="px-5 py-3 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-black rounded-xl shadow-lg shadow-indigo-600/30 transition-all active:scale-95 text-xs flex items-center gap-2"
             >
@@ -433,7 +425,7 @@ export const SchoolManagementAdmin: React.FC = () => {
                           <span className="text-indigo-400 font-mono text-[11px] font-bold">ID: {t.orgId}</span>
                           <span className="text-gray-500">|</span>
                           <span className="text-gray-400 font-medium flex items-center gap-1">
-                            <MapPin size={11} className="text-rose-450" /> {t.city || 'Ahmedabad'}, {t.state || 'Gujarat'}
+                            <MapPin size={11} className="text-rose-450" /> {[t.city, t.state].filter(Boolean).join(', ') || '—'}
                           </span>
                         </div>
                       </button>
@@ -446,7 +438,7 @@ export const SchoolManagementAdmin: React.FC = () => {
                           {t.orgType?.replace(/_/g, ' ')}
                         </span>
                         <div className="flex items-center gap-1 text-amber-400">
-                          {[...Array(t.starRating || 5)].map((_, i) => (
+                          {[...Array(Math.max(0, Math.min(5, Number(t.starRating) || 0)))].map((_, i) => (
                             <Star key={i} size={11} fill="#f59e0b" />
                           ))}
                         </div>
@@ -657,6 +649,7 @@ export const SchoolManagementAdmin: React.FC = () => {
                     onChange={(e) => setNewStarRating(Number(e.target.value))}
                     className="w-full bg-zinc-900 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-amber-400 font-bold"
                   >
+                    <option value={0}>Not rated</option>
                     <option value={5}>⭐ 5-Star Enterprise</option>
                     <option value={4}>⭐ 4-Star Premium</option>
                     <option value={3}>⭐ 3-Star Standard</option>
@@ -932,7 +925,7 @@ export const SchoolManagementAdmin: React.FC = () => {
               <h3 className="text-xl font-black text-white flex items-center gap-2">
                 <Send size={22} className="text-emerald-400" /> Test ERP Webhook Dispatcher
               </h3>
-              <p className="text-xs text-gray-400 mt-1">Dispatch simulated AI Homework Grading event to {testWebhookTenant.orgName}</p>
+              <p className="text-xs text-gray-400 mt-1">Send one TEST call to the webhook saved for {testWebhookTenant.orgName}</p>
             </div>
 
             <div className="p-4 bg-white/5 rounded-xl border border-white/5 font-mono text-xs space-y-2">
@@ -941,8 +934,8 @@ export const SchoolManagementAdmin: React.FC = () => {
                 <span className="text-emerald-400 font-bold truncate block">{testWebhookTenant.webhookUrl || 'Not configured'}</span>
               </div>
               <div>
-                <span className="text-gray-500 block">Simulated Payload Event:</span>
-                <span className="text-indigo-300 font-bold">HOMEWORK_GRADED (Score: 9.5/10.0)</span>
+                <span className="text-gray-500 block">Event sent:</span>
+                <span className="text-indigo-300 font-bold">TEST (no student data)</span>
               </div>
             </div>
 
@@ -1033,18 +1026,21 @@ async function gradeHomework() {
   }, {
     headers: {
       'X-Tenant-Org-ID': '${embedModalTenant.orgId}',
-      'X-API-Key': '${embedModalTenant.apiKey || 'YOUR_API_KEY'}'
+      'X-API-Key': '${embedModalTenant.apiKey || 'YOUR_API_KEY'}',
+      'X-Secret-Key': process.env.BRTS_SECRET_KEY
     }
   });
   console.log(response.data);
 }`}
 
-              {codeTab === 'python' && `import requests
+              {codeTab === 'python' && `import os
+import requests
 
 url = "${window.location.origin}/api/v1/tenant/grade-homework"
 headers = {
     "X-Tenant-Org-ID": "${embedModalTenant.orgId}",
-    "X-API-Key": "${embedModalTenant.apiKey || 'YOUR_API_KEY'}"
+    "X-API-Key": "${embedModalTenant.apiKey || 'YOUR_API_KEY'}",
+    "X-Secret-Key": os.environ["BRTS_SECRET_KEY"]
 }
 payload = {
     "tenantId": "${embedModalTenant.orgId}",
@@ -1071,7 +1067,8 @@ curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
 curl_setopt($ch, CURLOPT_HTTPHEADER, [
     'Content-Type: application/json',
     'X-Tenant-Org-ID: ${embedModalTenant.orgId}',
-    'X-API-Key: ${embedModalTenant.apiKey || 'YOUR_API_KEY'}'
+    'X-API-Key: ${embedModalTenant.apiKey || 'YOUR_API_KEY'}',
+    'X-Secret-Key: ' . getenv('BRTS_SECRET_KEY')
 ]);
 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 $response = curl_exec($ch);
@@ -1136,7 +1133,7 @@ echo $response;`}
                   <input
                     type="text"
                     required
-                    value={editTenant.city || 'Ahmedabad'}
+                    value={editTenant.city || ''}
                     onChange={(e) => setEditTenant({ ...editTenant, city: e.target.value })}
                     className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white"
                   />
@@ -1146,7 +1143,7 @@ echo $response;`}
                   <input
                     type="text"
                     required
-                    value={editTenant.state || 'Gujarat'}
+                    value={editTenant.state || ''}
                     onChange={(e) => setEditTenant({ ...editTenant, state: e.target.value })}
                     className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white"
                   />

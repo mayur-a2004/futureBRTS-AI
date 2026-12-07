@@ -33,7 +33,6 @@ const Profile = lazy(() => import('./pages/profile/Profile'));
 const Settings = lazy(() => import('./pages/settings/Settings'));
 const Roadmap = lazy(() => import('./pages/roadmap/Roadmap'));
 const TodayTask = lazy(() => import('./pages/tasks/TodayTask'));
-const PromptWorkspace = lazy(() => import('./pages/workspace/PromptWorkspace'));
 const Resume = lazy(() => import('./pages/resume/Resume'));
 const History = lazy(() => import('./pages/history/History'));
 const Builder = lazy(() => import('./pages/builder/Builder'));
@@ -412,7 +411,7 @@ function App() {
                                                             <Route path="projects" element={<Projects />} />
                                                             <Route path="projects/:id" element={<ProjectEdit />} />
                                                             <Route path="projects/live/:id" element={<FactoryLiveTracking />} />
-                                                            <Route path="workspace" element={<PromptWorkspace />} />
+                                                            <Route path="workspace" element={<Navigate to="/builder" replace />} />
                                                             <Route path="leads" element={<LeadFinderPage />} />
                                                             <Route path="data-cleaner" element={<DataToolPage />} />
                                                             <Route path="prediction" element={<Prediction />} />

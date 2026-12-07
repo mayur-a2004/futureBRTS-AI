@@ -421,35 +421,34 @@ NEVER wrap JSON in markdown.`;
             success(res, "Context memory recalled", { context: parsedContext });
         } catch (err: any) { error(res, err.message); }
     },
-    updateProjectStatus: async (req: Request, res: Response) => {
+    // The student edits the title and the requirements of their own project. The status, the build
+    // steps and the files are set by the server only (the old update-status let the browser set them).
+    updateProjectDetails: async (req: Request, res: Response) => {
         try {
-            const { id } = req.params;
             const userId = (req as any).user.id;
-            const { status, log, currentStep, artifacts } = req.body;
-
-            const project = await CollageProject.findOne({ _id: id, userId });
+            if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, code: 'VALIDATION_FAILED', message: 'Bad project id.' });
+            const project: any = await CollageProject.findOne({ _id: req.params.id, userId });
             if (!project) return error(res, "Project not found or unauthorized.", "NOT_FOUND");
-
-            const update: any = {};
-            if (status) update.status = status;
-            if (currentStep) update.currentStep = currentStep;
-            if (artifacts) update.artifacts = artifacts;
-
-            if (log) {
-                await CollageProject.findByIdAndUpdate(id, { $push: { logs: log }, $set: update });
-            } else {
-                await CollageProject.findByIdAndUpdate(id, { $set: update });
+            const body = req.body || {};
+            const set: any = {};
+            if (body.title !== undefined) {
+                const t = String(body.title).trim().slice(0, 200);
+                if (!t) return res.status(400).json({ success: false, code: 'VALIDATION_FAILED', message: 'title cannot be empty.' });
+                set.title = t;
             }
-
-            const updated = await CollageProject.findById(id);
-            if (updated) {
-                const SocketService = (await import('../../services/socket.service')).SocketService;
-                if (log) SocketService.emitToSession(id, 'agent_pulse', { agent: 'TITAN_WORKER', state: 'active', message: log });
-                SocketService.emitToSession(id, 'project_update', updated);
+            if (body.requirements !== undefined) {
+                const r = String(body.requirements).trim().slice(0, 20000);
+                if (!r) return res.status(400).json({ success: false, code: 'VALIDATION_FAILED', message: 'requirements cannot be empty.' });
+                if (!['DRAFT', 'AWAITING_APPROVAL', 'FAILED'].includes(project.status)) {
+                    return res.status(409).json({ success: false, code: 'BUILD_STARTED', message: 'The requirements cannot change once the build has started.' });
+                }
+                set.requirements = r;
             }
-
-            success(res, "Status synchronized", { status: updated?.status });
-        } catch (err: any) { error(res, err.message); }
+            if (!Object.keys(set).length) return res.status(400).json({ success: false, code: 'VALIDATION_FAILED', message: 'Nothing to change (title, requirements).' });
+            set.updatedAt = new Date();
+            const updated = await CollageProject.findOneAndUpdate({ _id: project._id, userId }, { $set: set }, { new: true }).lean();
+            success(res, "Project saved", { project: updated });
+        } catch (err: any) { error(res, 'Something went wrong.'); }
     },
 
     // DUPLICATE REMOVED BY CLEANUP (C1)

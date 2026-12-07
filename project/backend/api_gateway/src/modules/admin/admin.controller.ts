@@ -1118,7 +1118,7 @@ export const adminController = {
                 .slice(0, 10);
 
             // Determine top subject based on queries
-            let topSubject = 'Science & Mathematics';
+            let topSubject = '';
             let maxCount = 0;
             const subjectKeywords = ['math', 'science', 'history', 'geography', 'physics', 'chemistry', 'biology', 'coding', 'english'];
             const subMap: Record<string, number> = {};

@@ -273,6 +273,15 @@ export default function Projects() {
                                             </Button>
                                         )}
                                         <Button
+                                            data-testid="project-details"
+                                            onClick={() => navigate(`/projects/${project._id}`)}
+                                            variant="ghost"
+                                            className="h-12 shrink-0 px-3 bg-[#0d0d14] hover:bg-[#6366f1] rounded-xl border border-[#ffffff]/10 hover:border-[#6366f1] transition-all text-[#ffffff]/60 hover:text-white text-[10px] font-black uppercase tracking-widest"
+                                            title="Project details"
+                                        >
+                                            Details
+                                        </Button>
+                                        <Button
                                             onClick={() => navigate(`/projects/live/${project._id}`)}
                                             variant="ghost"
                                             className="w-12 h-12 shrink-0 bg-[#0d0d14] hover:bg-[#6366f1] rounded-xl border border-[#ffffff]/10 hover:border-[#6366f1] transition-all text-[#ffffff]/40 hover:text-white flex items-center justify-center p-0"

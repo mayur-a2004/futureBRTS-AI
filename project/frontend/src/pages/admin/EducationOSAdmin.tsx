@@ -451,7 +451,7 @@ export default function EducationOSAdmin() {
                                             </div>
                                         </div>
                                         <div className="text-right">
-                                            <span className="text-indigo-450 font-bold block">{v.city || 'Unknown'}, {v.country || 'IN'}</span>
+                                            <span className="text-indigo-450 font-bold block">{[v.city, v.country].filter(Boolean).join(', ') || '—'}</span>
                                             <span className="text-[9px] text-gray-500 block">{new Date(v.timestamp).toLocaleTimeString()}</span>
                                         </div>
                                     </div>
@@ -510,8 +510,8 @@ export default function EducationOSAdmin() {
                     <div className="grid grid-cols-2 gap-4 border-t border-white/5 pt-4">
                         <div className="p-4 rounded-2xl bg-white/[0.01] border border-white/5">
                             <span className="text-[10px] text-gray-550 font-black uppercase tracking-wider block mb-2">{t('adm.top.subject.intent')}</span>
-                            <span className="text-lg font-black text-white capitalize block truncate">{keywordAnalytics?.topSubject || 'Mathematics'}</span>
-                            <span className="text-[10px] text-gray-500 block mt-1">{keywordAnalytics?.subjectCount || 12} distinct query targets</span>
+                            <span className="text-lg font-black text-white capitalize block truncate">{keywordAnalytics?.topSubject || '—'}</span>
+                            <span className="text-[10px] text-gray-500 block mt-1">{keywordAnalytics?.subjectCount || 0} distinct query targets</span>
                         </div>
                         <div className="p-4 rounded-2xl bg-white/[0.01] border border-white/5">
                             <span className="text-[10px] text-gray-550 font-black uppercase tracking-wider block mb-2">{t('adm.total.queries.tracked')}</span>
@@ -682,7 +682,7 @@ export default function EducationOSAdmin() {
                                                     </span>
                                                 </td>
                                                 <td className="px-6 py-5 text-xs text-gray-450 font-bold">
-                                                    Level {item.level || 1} ({item.xp || 0} XP)
+                                                    Level {item.level || 0} ({item.xp || 0} XP)
                                                 </td>
                                             </>
                                         )}
@@ -973,7 +973,7 @@ export default function EducationOSAdmin() {
 
                                                         <div className="p-4 rounded-xl bg-white/[0.02] border border-white/5 text-xs">
                                                             <span className="text-gray-500 font-black uppercase tracking-wider block mb-1">{t('adm.session.topic')}</span>
-                                                            <span className="text-white font-bold">{nestedDetail.title || 'General doubt session'}</span>
+                                                            <span className="text-white font-bold">{nestedDetail.title || '—'}</span>
                                                         </div>
 
                                                         <div className="space-y-3">
@@ -1030,7 +1030,7 @@ export default function EducationOSAdmin() {
                                                                 </div>
                                                                 <div>
                                                                     <span className="text-gray-400 font-semibold block">Subject</span>
-                                                                    <span className="text-white font-bold">{nestedDetail.subject || 'General'}</span>
+                                                                    <span className="text-white font-bold">{nestedDetail.subject || '—'}</span>
                                                                 </div>
                                                                 <div>
                                                                     <span className="text-gray-400 font-semibold block">{t('adm.date.taken')}</span>
@@ -1093,7 +1093,7 @@ export default function EducationOSAdmin() {
                                                                 </div>
                                                                 <div>
                                                                     <span className="text-gray-400 font-semibold block">{t('adm.syllabus.subject')}</span>
-                                                                    <span className="text-white font-bold">{nestedDetail.subject || 'Science'}</span>
+                                                                    <span className="text-white font-bold">{nestedDetail.subject || '—'}</span>
                                                                 </div>
                                                                 <div>
                                                                     <span className="text-gray-400 font-semibold block">{t('adm.class.standard.board')}</span>
@@ -1113,7 +1113,7 @@ export default function EducationOSAdmin() {
                                                                             <div key={idx} className="p-3 bg-white/[0.02] border border-white/5 rounded-xl text-xs flex justify-between items-center">
                                                                                 <div>
                                                                                     <span className="font-bold text-white block">Step {idx + 1}: {step.title}</span>
-                                                                                    <span className="text-[10px] text-gray-500 block">{step.description || 'Syllabus subtopic node'}</span>
+                                                                                    <span className="text-[10px] text-gray-500 block">{step.description || ''}</span>
                                                                                 </div>
                                                                                 <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase ${step.isCompleted ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-white/5 text-gray-500'}`}>
                                                                                     {step.isCompleted ? 'Done' : 'Pending'}
@@ -1227,7 +1227,7 @@ export default function EducationOSAdmin() {
                                                                 <tbody className="divide-y divide-white/5">
                                                                     {userDossier.educationOS.chats.map((c: any) => (
                                                                         <tr key={c._id} className="hover:bg-white/[0.01]">
-                                                                            <td className="px-4 py-2 text-white font-semibold truncate max-w-[200px]">{c.title || 'General Chat'}</td>
+                                                                            <td className="px-4 py-2 text-white font-semibold truncate max-w-[200px]">{c.title || '—'}</td>
                                                                             <td className="px-4 py-2 text-gray-400">{c.messages?.length || 0} msg</td>
                                                                             <td className="px-4 py-2">
                                                                                 <button
@@ -1263,7 +1263,7 @@ export default function EducationOSAdmin() {
                                                                 <tbody className="divide-y divide-white/5">
                                                                     {userDossier.educationOS.roadmaps.map((r: any) => (
                                                                         <tr key={r._id} className="hover:bg-white/[0.01]">
-                                                                            <td className="px-4 py-2 text-white font-semibold truncate max-w-[200px]">{r.title || 'Custom Roadmap'}</td>
+                                                                            <td className="px-4 py-2 text-white font-semibold truncate max-w-[200px]">{r.title || '—'}</td>
                                                                             <td className="px-4 py-2 text-emerald-400 font-bold">{r.isCompleted ? 'Completed ✅' : 'In Progress ⏳'}</td>
                                                                             <td className="px-4 py-2">
                                                                                 <button

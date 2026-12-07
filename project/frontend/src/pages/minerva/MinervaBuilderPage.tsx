@@ -291,7 +291,7 @@ const MinervaBuilderPage: React.FC = () => {
                                                 @media print { body { padding: 16px; } }
                                             </style>
                                             </head><body>
-                                            <h2>${item.topic_title} — ${item.type?.toUpperCase()} Notes</h2>
+                                            <h2>${String(item.topic_title || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')} — ${String(item.type || '').toUpperCase().replace(/</g,'&lt;')} Notes</h2>
                                             <hr/>
                                             <pre style="font-family:Arial,sans-serif;white-space:pre-wrap">${(item.materialText || '').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</pre>
                                             </body></html>

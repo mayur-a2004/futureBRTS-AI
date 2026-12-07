@@ -42,9 +42,9 @@ export class TenantService {
       orgName: params.orgName,
       orgType: params.orgType || 'SINGLE_SCHOOL',
       parentOrgId: params.parentOrgId || null,
-      city: params.city || 'Ahmedabad',
-      state: params.state || 'Gujarat',
-      starRating: params.starRating || 5,
+      city: params.city || '',
+      state: params.state || '',
+      starRating: params.starRating || 0,
       contactEmail: params.contactEmail || '',
       contactPhone: params.contactPhone || '',
       apiKey: rawApiKey,
@@ -61,20 +61,8 @@ export class TenantService {
    * Update Tenant Feature Access Flags (ON/OFF Permissions per School)
    */
   static async updateFeatureFlags(orgId: string, featureFlags: any): Promise<any> {
-    let tenant: any = await TenantOrgModel.findOne({ orgId });
-    if (!tenant) {
-      try {
-        const result = await this.registerTenant({
-          orgId,
-          orgName: orgId.replace(/_/g, ' ').toUpperCase(),
-          orgType: 'SINGLE_SCHOOL'
-        });
-        tenant = result.tenant;
-      } catch (err) {
-        console.warn('⚠️ Could not auto-create tenant in updateFeatureFlags:', err);
-      }
-    }
-
+    // An unknown school is not created here: it is registered first.
+    const tenant: any = await TenantOrgModel.findOne({ orgId });
     if (!tenant) return null;
 
     tenant.featureFlags = {
@@ -110,8 +98,8 @@ export class TenantService {
   static async checkFeaturePermission(orgId: string, featureKey: string): Promise<{ allowed: boolean; tenant?: ITenantOrg }> {
     const tenant = await TenantOrgModel.findOne({ orgId });
     if (!tenant) {
-      // If tenant doesn't exist yet in DB, allow demo access
-      return { allowed: true };
+      // An unknown school is refused (there is no demo access).
+      return { allowed: false };
     }
 
     const flags: any = tenant.featureFlags || {};
@@ -145,7 +133,7 @@ export class TenantService {
    * that does not exist).
    */
   static async getAllTenants(): Promise<ITenantOrg[]> {
-    return TenantOrgModel.find({}).sort({ createdAt: -1 });
+    return TenantOrgModel.find({}).select('-secretKeyHash').sort({ createdAt: -1 });
   }
 
   /**
@@ -230,7 +218,7 @@ export class TenantService {
         {
           tenantOrgId,
           externalId,
-          name: name || `Student ${externalId}`,
+          name: name || '',
           role: role || 'STUDENT',
           $inc: { queriesUsed: 1 },
           lastActive: new Date()
@@ -300,39 +288,28 @@ export class TenantService {
     // Calculate Feature Clicks Breakdown
     const featureMap: Record<string, number> = {};
     const modelMap: Record<string, number> = {};
-    let totalHits = logs.length;
+    const totalHits = logs.length;
     let totalCostINR = 0;
 
     for (const log of logs) {
       featureMap[log.featureName] = (featureMap[log.featureName] || 0) + 1;
       modelMap[log.aiModelUsed] = (modelMap[log.aiModelUsed] || 0) + 1;
-      totalCostINR += log.costINR || 0.50;
+      totalCostINR += Number(log.costINR) || 0;
     }
 
-    // Default High-Fidelity Data if logs are empty (for instant demo out-of-the-box UI charts)
-    if (totalHits === 0) {
-      totalHits = 1450;
-      totalCostINR = 725.0;
-      featureMap['visionHomework'] = 650;
-      featureMap['aiTutor'] = 510;
-      featureMap['studyRoadmaps'] = 180;
-      featureMap['quizBattles'] = 110;
-
-      modelMap['gpt-4o-vision'] = 650;
-      modelMap['gemini-1.5-pro'] = 510;
-      modelMap['minerva-custom-llm'] = 290;
-    }
+    // No logs → zero hits and empty breakdowns (nothing is filled in).
+    const percentOf = (n: number) => (totalHits ? Math.round((n / totalHits) * 100) : 0);
 
     const featureBreakdown = Object.keys(featureMap).map(key => ({
       feature: key,
       clicks: featureMap[key],
-      percentage: Math.round((featureMap[key] / totalHits) * 100)
+      percentage: percentOf(featureMap[key])
     })).sort((a, b) => b.clicks - a.clicks);
 
     const modelBreakdown = Object.keys(modelMap).map(key => ({
       model: key,
       hits: modelMap[key],
-      percentage: Math.round((modelMap[key] / totalHits) * 100)
+      percentage: percentOf(modelMap[key])
     })).sort((a, b) => b.hits - a.hits);
 
     return {

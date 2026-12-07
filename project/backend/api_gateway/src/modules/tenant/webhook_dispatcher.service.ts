@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 export interface WebhookEventPayload {
-  event: 'HOMEWORK_GRADED' | 'QUIZ_FINISHED' | 'ATTENDANCE_LOCKED';
+  event: 'HOMEWORK_GRADED' | 'QUIZ_FINISHED' | 'ATTENDANCE_LOCKED' | 'TEST';
   tenantId: string;
   externalId: string;
   studentName?: string;

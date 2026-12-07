@@ -54,9 +54,9 @@ const TenantOrgSchema = new Schema<ITenantOrg>(
       default: 'SINGLE_SCHOOL'
     },
     parentOrgId: { type: String, default: null, index: true },
-    city: { type: String, default: 'Ahmedabad' },
-    state: { type: String, default: 'Gujarat' },
-    starRating: { type: Number, default: 5 },
+    city: { type: String, default: '' },
+    state: { type: String, default: '' },
+    starRating: { type: Number, default: 0 },
     contactEmail: { type: String, default: '' },
     contactPhone: { type: String, default: '' },
     apiKey: { type: String, required: true, unique: true, index: true },
@@ -75,7 +75,7 @@ const TenantOrgSchema = new Schema<ITenantOrg>(
     },
     billing: {
       planType: { type: String, enum: ['PREPAID_WALLET', 'MONTHLY_PER_STUDENT', 'ENTERPRISE_FLAT'], default: 'PREPAID_WALLET' },
-      walletBalanceINR: { type: Number, default: 1000 },
+      walletBalanceINR: { type: Number, default: 0 },
       costPerQueryINR: { type: Number, default: 0.5 },
       monthlyRatePerStudentINR: { type: Number, default: 49 },
       useParentWallet: { type: Boolean, default: false }

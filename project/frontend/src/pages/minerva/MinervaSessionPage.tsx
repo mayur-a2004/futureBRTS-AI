@@ -158,16 +158,16 @@ const MinervaSessionPage: React.FC = () => {
             <div className="max-w-4xl mx-auto px-6 py-8 relative z-10 space-y-8">
                 {/* Hierarchical Sub-Topic Indexer Accordion */}
                 <MinervaTopicIndexer
-                    unitTitle={`${session.board ? session.board.toUpperCase() : 'CBSE'} • ${session.grade_level ? session.grade_level.toUpperCase() : 'CLASS 10'}`}
-                    chapterTitle={session.title || 'Official Board Curriculum'}
+                    unitTitle={[session.board, session.grade_level].filter(Boolean).map((x: string) => x.toUpperCase().replace(/_/g, ' ')).join(' • ')}
+                    chapterTitle={session.title || ''}
                     nodes={sortedNodes.map((n, i) => ({
                         id: n._id,
                         indexCode: n.index_code || `1.${i + 1}`,
                         title: n.title,
-                        chapterTitle: n.chapter || 'Chapter Unit',
+                        chapterTitle: n.chapter || '',
                         status: n.status === 'DONE' ? 'DONE' : (n.status === 'LOCKED' ? 'LOCKED' : 'IN_PROGRESS'),
-                        weightageMarks: n.weightage_marks || (i % 2 === 0 ? 5 : 3),
-                        isBoardHighPriority: n.is_board_high_priority || i % 2 === 0,
+                        weightageMarks: Number(n.weightage_marks) || 0,
+                        isBoardHighPriority: n.is_board_high_priority === true,
                         lastScore: n.last_score
                     }))}
                     onSelectNode={(nodeId) => {

@@ -712,7 +712,7 @@ const MinervaLearnPage: React.FC = () => {
 
                 {/* Sub-Topic Indexer Sidebar / Accordion */}
                 <MinervaTopicIndexer
-                    unitTitle={`${node.subject || 'Subject Blueprint'} • Chapter ${node.order_index || 1}.0`}
+                    unitTitle={node.subject || ''}
                     chapterTitle={node.chapter || node.title}
                     nodes={[
                         {
@@ -720,8 +720,8 @@ const MinervaLearnPage: React.FC = () => {
                             indexCode: `1.${node.order_index || 1}`,
                             title: node.title,
                             status: node.status === 'DONE' ? 'DONE' : 'IN_PROGRESS',
-                            weightageMarks: 5,
-                            isBoardHighPriority: true
+                            weightageMarks: Number(node.weightage_marks) || 0,
+                            isBoardHighPriority: node.is_board_high_priority === true
                         }
                     ]}
                     activeNodeId={node._id}
