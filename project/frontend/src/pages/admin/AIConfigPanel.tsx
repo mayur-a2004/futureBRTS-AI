@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
     Cpu, Zap, Shield, Settings, RefreshCcw, Activity, Key, CheckCircle2, AlertCircle, Loader2,
-    ToggleLeft, ToggleRight, ExternalLink, ChevronDown, Layers, Bot, Trash2, PlayCircle, Star,
+    ToggleLeft, ToggleRight, ExternalLink, ChevronDown, Layers, Bot, Trash2, PlayCircle, Star, Globe,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useI18n } from '@/i18n';
@@ -68,6 +68,141 @@ const adminCall = async (method: 'GET' | 'POST', path: string, body?: any) => {
     }
     return data;
 };
+
+interface LiveSource { name: string; secret: boolean; source: Source; connected: boolean; shown: string }
+interface LiveSources { sources: LiveSource[]; webSearch: 'brave' | 'searxng' | 'basic'; canSaveKeys: boolean }
+
+const LIVE_SOURCE_INFO: Record<string, { label: string; help: string; link?: string; placeholder: string }> = {
+    BRAVE_SEARCH_API_KEY: {
+        label: 'Brave Search API key',
+        help: 'Full web search for the chat (free plan: 2,000 searches a month).',
+        link: 'https://brave.com/search/api/',
+        placeholder: 'Paste the Brave Search key',
+    },
+    SEARXNG_URL: {
+        label: 'SearXNG address',
+        help: 'Your own free search server (used when there is no Brave key). Its settings.yml must allow format json.',
+        link: 'https://docs.searxng.org/admin/installation.html',
+        placeholder: 'https://search.example.org',
+    },
+};
+
+/** The live web search sources of the chat: saved through the settings API, tested for real. */
+function LiveSourcesCard() {
+    const [info, setInfo] = useState<LiveSources | null>(null);
+    const [error, setError] = useState('');
+    const [drafts, setDrafts] = useState<Record<string, string>>({});
+    const [busy, setBusy] = useState('');
+    const [results, setResults] = useState<Record<string, { ok: boolean; message: string }>>({});
+
+    const load = useCallback(async () => {
+        try { setInfo(await adminCall('GET', '/ai/sources') as LiveSources); setError(''); }
+        catch (e: any) { setError(e?.message || 'The search sources could not be read.'); }
+    }, []);
+    useEffect(() => { void load(); }, [load]);
+
+    const save = async (name: string, value: string, okMessage: string) => {
+        setBusy(`save-${name}`);
+        try {
+            await adminCall('POST', '/settings', { key: name, value });
+            toast.success(okMessage);
+            setDrafts((d) => ({ ...d, [name]: '' }));
+            setResults((r) => ({ ...r, [name]: undefined as any }));
+            await load();
+        } catch (e: any) { toast.error(e?.message || 'Not saved.'); }
+        finally { setBusy(''); }
+    };
+
+    const test = async (name: string) => {
+        setBusy(`test-${name}`);
+        try {
+            const r = await adminCall('POST', '/ai/sources/test', { name });
+            setResults((prev) => ({ ...prev, [name]: { ok: Boolean(r.ok), message: r.message } }));
+        } catch (e: any) {
+            setResults((prev) => ({ ...prev, [name]: { ok: false, message: e?.message || 'The test could not run.' } }));
+        } finally { setBusy(''); }
+    };
+
+    const modeText = info?.webSearch === 'brave' ? 'Full web search through Brave'
+        : info?.webSearch === 'searxng' ? 'Full web search through SearXNG'
+        : 'Basic: news headlines and DuckDuckGo instant answers only (add a Brave key or a SearXNG address for full web search)';
+
+    return (
+        <div data-testid="ai-live-sources" className="p-6 rounded-[28px] border border-sky-500/20 bg-sky-950/10 space-y-4">
+            <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center flex-shrink-0">
+                    <Globe className="text-sky-400" size={20} />
+                </div>
+                <div className="min-w-0">
+                    <h3 className="text-sm font-black text-white tracking-widest uppercase">Live web search of the chat</h3>
+                    <p data-testid="ai-live-sources-mode" className={`text-[11px] mt-0.5 ${info?.webSearch === 'basic' ? 'text-amber-300' : 'text-emerald-400'}`}>{info ? modeText : '—'}</p>
+                    <p className="text-[10px] text-gray-500 mt-1">News, share prices, exchange rates, weather and Wikipedia are free and need no key.</p>
+                </div>
+            </div>
+            {error && <p className="text-rose-400 text-xs">{error}</p>}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {(info?.sources || []).map((src) => {
+                    const meta = LIVE_SOURCE_INFO[src.name] || { label: src.name, help: '', placeholder: '' };
+                    const draft = drafts[src.name] || '';
+                    const result = results[src.name];
+                    const where = src.source === 'admin' ? `Saved in this panel ${src.shown}`
+                        : src.source === 'env' ? `From the server .env ${src.shown}`
+                        : src.source === 'unreadable' ? 'Saved but cannot be opened (the server key changed). Save it again.'
+                        : 'Not set';
+                    return (
+                        <div key={src.name} data-testid={`ai-source-${src.name}`} className="p-4 rounded-2xl bg-black/30 border border-white/5">
+                            <h4 className="text-white font-black text-sm">{meta.label}</h4>
+                            <p className="text-gray-500 text-[10px] mt-0.5">{meta.help}</p>
+                            <p data-testid={`ai-source-${src.name}-state`} className={`text-[11px] mt-2 ${src.connected ? 'text-emerald-400' : 'text-gray-400'}`}>{where}</p>
+                            <div className="flex gap-2 mt-2">
+                                <input
+                                    data-testid={`ai-source-${src.name}-input`}
+                                    type={src.secret ? 'password' : 'url'}
+                                    autoComplete="off"
+                                    value={draft}
+                                    onChange={(e) => setDrafts((d) => ({ ...d, [src.name]: e.target.value }))}
+                                    placeholder={meta.placeholder}
+                                    className="flex-1 min-w-0 bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 text-xs font-mono text-sky-300 outline-none focus:border-sky-500/50"
+                                />
+                                <button
+                                    data-testid={`ai-source-${src.name}-save`}
+                                    onClick={() => void save(src.name, draft.trim(), `${meta.label} saved. The chat uses it within a minute.`)}
+                                    disabled={!draft.trim() || !!busy || (src.secret && !info?.canSaveKeys)}
+                                    className="px-3 py-2.5 bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-white text-[11px] font-black uppercase rounded-xl"
+                                >
+                                    {busy === `save-${src.name}` ? <Loader2 size={14} className="animate-spin" /> : 'Save'}
+                                </button>
+                            </div>
+                            <div className="flex flex-wrap gap-2 mt-3">
+                                <button data-testid={`ai-source-${src.name}-test`} onClick={() => void test(src.name)} disabled={!src.connected || !!busy}
+                                    className="px-3 py-1.5 bg-white/5 hover:bg-white/10 disabled:opacity-40 border border-white/10 text-gray-300 text-[10px] font-black uppercase rounded-lg flex items-center gap-1">
+                                    {busy === `test-${src.name}` ? <Loader2 size={12} className="animate-spin" /> : <PlayCircle size={12} />} Test
+                                </button>
+                                {(src.source === 'admin' || src.source === 'unreadable') && (
+                                    <button data-testid={`ai-source-${src.name}-remove`} onClick={() => void save(src.name, '', `${meta.label} removed from this panel.`)} disabled={!!busy}
+                                        className="px-3 py-1.5 bg-white/5 hover:bg-rose-500/10 disabled:opacity-40 border border-white/10 text-rose-400 text-[10px] font-black uppercase rounded-lg flex items-center gap-1">
+                                        <Trash2 size={12} /> Remove
+                                    </button>
+                                )}
+                                {meta.link && (
+                                    <a href={meta.link} target="_blank" rel="noreferrer"
+                                        className="px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 text-gray-400 text-[10px] font-black uppercase rounded-lg flex items-center gap-1">
+                                        <ExternalLink size={12} /> {src.secret ? 'Get key' : 'How to set up'}
+                                    </a>
+                                )}
+                            </div>
+                            {result && (
+                                <p data-testid={`ai-source-${src.name}-test-result`} className={`mt-2 text-[11px] ${result.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                    {result.ok ? <CheckCircle2 size={11} className="inline mr-1" /> : <AlertCircle size={11} className="inline mr-1" />}{result.message}
+                                </p>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    );
+}
 
 const sourceText = (p: ProviderRow) => {
     switch (p.source) {
@@ -358,6 +493,8 @@ export default function AIConfigPanel() {
                             {others.map((p) => <ProviderCard key={p.provider} p={p} />)}
                         </div>
                     </div>
+
+                    <LiveSourcesCard />
 
                     <div data-testid="ai-failover-chain" className="p-5 rounded-2xl bg-black/20 border border-white/5">
                         <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-2 flex items-center gap-1.5">

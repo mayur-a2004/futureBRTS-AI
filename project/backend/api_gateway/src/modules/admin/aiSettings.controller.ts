@@ -9,6 +9,7 @@ import {
     getAiKeyState, getAiProvidersStatus, getActiveAiProvider, isAiSwitchedOn, getAiTimeoutMs,
     getNvidiaModels, getGroqModels, NVIDIA_MODEL_POOLS,
 } from '../../shared/utils/dynamicConfig';
+import { LIVE_SOURCE_SETTINGS, LiveSourceSetting, testLiveSource } from '../../shared/services/chat/tools';
 
 // ── The AI settings of the admin panel ───────────────────────────────────────────
 // One place decides which key every AI call uses: getAiKeyState(). These routes only write what
@@ -81,6 +82,15 @@ const checkSetting = (key: string, value: any): { ok: true; value: any } | { ok:
     if (/^(NVIDIA_MODEL_[A-Z]+_(PRIMARY|SECONDARY)|GROQ_MODEL(_PRIMARY|_SECONDARY)?|[A-Z]+_MODEL)$/.test(key)) {
         if (typeof value !== 'string' || !MODEL_NAME.test(value.trim())) return { ok: false, message: `${key}: a model name (letters, digits, . - / : _).` };
         return { ok: true, value: value.trim() };
+    }
+    if (/_URL$/.test(key)) {
+        // an address the server will call: http(s) only, no user:password in it
+        const v = typeof value === 'string' ? value.trim() : '';
+        if (v === '') return { ok: true, value: '' };
+        let u: URL | null = null;
+        try { u = new URL(v); } catch { u = null; }
+        if (!u || !/^https?:$/.test(u.protocol) || u.username || u.password || v.length > 300) return { ok: false, message: `${key}: an http(s) address such as https://search.example.org` };
+        return { ok: true, value: v.replace(/\/+$/, '') };
     }
     if (typeof value === 'number' || typeof value === 'boolean') return { ok: true, value };
     if (typeof value !== 'string') return { ok: false, message: 'A setting is a text, a number or true/false.' };
@@ -204,6 +214,42 @@ export const aiSettingsController = {
                 return res.json({ success: true, ok: st === 429, httpStatus: st, source: state.source, message: `${AI_PROVIDER_LABELS[P]} ${why}.` });
             }
         } catch (err) { fail(res, err, 'test'); }
+    },
+
+    /** GET /admin/ai/sources — the live search sources the chat can use (never the key itself). */
+    getLiveSources: async (_req: Request, res: Response) => {
+        try {
+            const docs: any[] = await SystemSettings.find({ key: { $in: [...LIVE_SOURCE_SETTINGS] } }).lean();
+            const sources = LIVE_SOURCE_SETTINGS.map((name) => {
+                const doc = docs.find((d) => d.key === name);
+                const secret = isSecretSettingName(name);
+                const saved = doc && doc.value !== '' && doc.value !== null && doc.value !== undefined;
+                const plain = !saved ? '' : isSealedAiKey(doc.value) ? openAiKey(doc.value) : String(doc.value);
+                const env = String(process.env[name] || '').trim();
+                const value = saved ? plain : env;
+                return {
+                    name,
+                    secret,
+                    source: saved ? (plain ? 'admin' : 'unreadable') : env ? 'env' : 'none',
+                    connected: Boolean(value),
+                    // a key shows only its last four characters; an address is not a secret
+                    shown: !value ? '' : secret ? `…${keyHint(value)}` : value,
+                };
+            });
+            const mode = sources.find((s) => s.name === 'BRAVE_SEARCH_API_KEY' && s.connected) ? 'brave'
+                : sources.find((s) => s.name === 'SEARXNG_URL' && s.connected) ? 'searxng' : 'basic';
+            res.json({ success: true, sources, webSearch: mode, canSaveKeys: canSealAiKeys() });
+        } catch (err) { fail(res, err, 'read sources'); }
+    },
+
+    /** POST /admin/ai/sources/test  { name } — a real search through that source. */
+    testLiveSource: async (req: Request, res: Response) => {
+        try {
+            const name = String(req.body?.name || '');
+            if (!(LIVE_SOURCE_SETTINGS as readonly string[]).includes(name)) return bad(res, `name must be one of ${LIVE_SOURCE_SETTINGS.join(', ')}.`, 'name');
+            const r = await testLiveSource(name as LiveSourceSetting);
+            res.json({ success: true, ...r });
+        } catch (err) { fail(res, err, 'test source'); }
     },
 
     /** GET /admin/settings — the settings of the platform; a secret shows only "saved …1234". */

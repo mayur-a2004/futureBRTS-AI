@@ -47,6 +47,8 @@ router.get('/learning/phet-list', adminController.getPhetList);
 router.get('/ai/settings', aiSettingsController.getAISettings);
 router.post('/ai/settings', aiSettingsController.updateAISettings);
 router.post('/ai/settings/test', aiSettingsController.testAIProvider);
+router.get('/ai/sources', aiSettingsController.getLiveSources);
+router.post('/ai/sources/test', aiSettingsController.testLiveSource);
 router.get('/settings', aiSettingsController.getSystemSettings);
 router.post('/settings', aiSettingsController.updateSystemSetting);
 router.post('/settings/batch', aiSettingsController.updateSystemSettingsBatch);

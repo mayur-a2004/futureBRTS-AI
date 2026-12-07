@@ -393,3 +393,21 @@ export const arxivTool = async (query: string, max = 4): Promise<ToolResult> => 
         return items.length ? { tool: 'arxiv', ok: true, items } : { tool: 'arxiv', ok: false, items: [], note: 'arXiv found nothing' };
     });
 };
+
+// ── admin panel: is a search source connected and does it answer? ────────────────────────────
+export const LIVE_SOURCE_SETTINGS = ['BRAVE_SEARCH_API_KEY', 'SEARXNG_URL'] as const;
+export type LiveSourceSetting = typeof LIVE_SOURCE_SETTINGS[number];
+
+/** Asks the source itself with a real search; the key/URL saved in the admin panel (or .env) is used. */
+export const testLiveSource = async (name: LiveSourceSetting): Promise<{ ok: boolean; message: string }> => {
+    searchKeys = null; // read the setting again: it may have just been saved
+    const k = await getSearchKeys();
+    if (name === 'BRAVE_SEARCH_API_KEY') {
+        if (!k.brave) return { ok: false, message: 'No Brave Search key is saved.' };
+        const items = await braveSearch('India', k.brave, 1);
+        return items.length ? { ok: true, message: 'Brave Search answered: full web search is on.' } : { ok: false, message: 'Brave Search did not answer with this key (wrong key or its limit is used up).' };
+    }
+    if (!k.searx) return { ok: false, message: 'No SearXNG address is saved.' };
+    const items = await searxSearch('India', k.searx, 1);
+    return items.length ? { ok: true, message: 'SearXNG answered: full web search is on.' } : { ok: false, message: 'SearXNG did not answer in JSON (is the address right and is format=json allowed in its settings.yml?).' };
+};
