@@ -31,8 +31,9 @@ export class ErrorBoundary extends Component<Props, State> {
             return (
                 <div className="min-h-screen bg-black text-white flex flex-col items-center justify-center p-10 text-center">
                     <h1 className="text-4xl font-black mb-4">Something went wrong.</h1>
-                    <p className="text-gray-500 mb-4">Don't worry, our engineers are on it. Please refresh the page.</p>
-                    {this.state.error && (
+                    <p className="text-gray-500 mb-4">Please refresh the page. If it happens again, tell the admin what you clicked.</p>
+                    {/* the error text and stack only on a developer build: they can name files and internals */}
+                    {(import.meta as any).env?.DEV && this.state.error && (
                         <div className="max-w-3xl text-left bg-zinc-900 border border-red-500/30 p-6 rounded-lg font-mono text-xs text-red-400 mb-8 overflow-auto max-h-96">
                             <strong className="text-sm">Error Details:</strong>
                             <p className="mt-1 font-bold">{this.state.error.message}</p>

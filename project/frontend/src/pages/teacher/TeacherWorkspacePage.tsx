@@ -900,7 +900,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
     setTopicNormalizing(true);
     setTopicError('');
     try {
-      const token = localStorage.getItem('fb_teacher_jwt') || localStorage.getItem('jwt_token') || localStorage.getItem('token') || '';
+      const token = localStorage.getItem('fbrts_token') || localStorage.getItem('token') || '';
       const res = await fetch('/api/future-education/battle/normalize-topic', {
         method: 'POST',
         headers: { 

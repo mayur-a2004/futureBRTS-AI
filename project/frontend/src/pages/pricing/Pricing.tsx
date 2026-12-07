@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Check, Sparkles, Zap, Clock, Calendar, Globe, X, QrCode, CreditCard, Play, Smartphone } from 'lucide-react';
+import { Check, Sparkles, Zap, Clock, Calendar, Globe, X, CreditCard, Play, Smartphone } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/context/AuthContext';
 import { useNavigate } from 'react-router-dom';
@@ -14,8 +14,7 @@ const Pricing = () => {
     // UI State
     const [selectedTier, setSelectedTier] = useState<string | null>(null);
     const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
-    const [paymentStep, setPaymentStep] = useState<'select' | 'upi_qr' | 'ad_serving'>('select');
-    const [adProgress, setAdProgress] = useState(0);
+    const [paymentStep, setPaymentStep] = useState<'select'>('select');
 
     useEffect(() => {
         fetchStatus();
@@ -25,9 +24,10 @@ const Pricing = () => {
         try {
             setLoading(true);
             const token = localStorage.getItem('fbrts_token');
-            const res = await fetch('/api/economy/status', {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
+            // a visitor without a login sees the plans from the public list
+            const res = token
+                ? await fetch('/api/economy/status', { headers: { 'Authorization': `Bearer ${token}` } })
+                : await fetch('/api/economy/plans');
             const data = await res.json();
             if (data.success) {
                 setActiveGateways(data.activeGateways);
@@ -38,6 +38,7 @@ const Pricing = () => {
     };
 
     const handleSelectPlan = (tier: string) => {
+        if (!localStorage.getItem('fbrts_token')) { navigate('/login'); return; }
         setSelectedTier(tier);
         setIsPaymentModalOpen(true);
         setPaymentStep('select');
@@ -53,7 +54,7 @@ const Pricing = () => {
             });
 
             const data = await res.json();
-            if (!data.success) throw new Error(data.error);
+            if (!data.success) throw new Error(data.message || data.error);
 
             if (gatewayProvider === 'razorpay') {
                 const options = {
@@ -79,10 +80,6 @@ const Pricing = () => {
             }
             else if (gatewayProvider === 'stripe') {
                 window.location.href = data.url;
-            }
-            else if (gatewayProvider === 'phonepe' || gatewayProvider === 'gpay') {
-                window.open(data.upiUrl, '_blank');
-                setPaymentStep('upi_qr');
             }
         } catch (err: any) {
             alert("Payment failed: " + err.message);
@@ -110,38 +107,25 @@ const Pricing = () => {
         }
     };
 
-    const handleWatchAdFlow = () => {
-        setPaymentStep('ad_serving');
-        setAdProgress(0);
-        window.open('https://google.com/adsense', '_blank');
-        const interval = setInterval(() => {
-            setAdProgress(prev => {
-                if (prev >= 100) {
-                    clearInterval(interval);
-                    finalizeAdReward();
-                    return 100;
-                }
-                return prev + 10;
+    // Sponsor videos are not connected: the server answers 501 and gives no tokens.
+    const handleWatchAdFlow = async () => {
+        try {
+            const token = localStorage.getItem('fbrts_token');
+            const res = await fetch('/api/economy/reward-ad', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}` }
             });
-        }, 500);
-    };
-
-    const finalizeAdReward = async () => {
-        const token = localStorage.getItem('fbrts_token');
-        const res = await fetch('/api/economy/reward-ad', {
-            method: 'POST',
-            headers: { 'Authorization': `Bearer ${token}` }
-        });
-        const data = await res.json();
-        if (data.success) {
-            setTokenBalance(data.newBalance);
-            setIsPaymentModalOpen(false);
-            navigate('/builder');
+            const data = await res.json().catch(() => ({}));
+            if (data.success) {
+                setTokenBalance(data.newBalance);
+                setIsPaymentModalOpen(false);
+                navigate('/builder');
+            } else {
+                alert(data.message || data.error || 'Sponsor videos are not connected.');
+            }
+        } catch (e) {
+            alert('Could not reach the server.');
         }
-    };
-
-    const finalizeSubscription = async (gatewayProvider: string, txnId: string) => {
-        await verifyAndFinalize(gatewayProvider, { paymentId: txnId, tier: selectedTier });
     };
 
     const getIconForTier = (tier: string) => {
@@ -229,24 +213,7 @@ const Pricing = () => {
                                         ))
                                     )}
                                 </div>
-                            ) : paymentStep === 'upi_qr' ? (
-                                <div className="text-center space-y-8 py-4">
-                                    <div className="bg-white p-8 rounded-[40px] inline-block shadow-6xl"><QrCode size={200} className="text-black" /></div>
-                                    <p className="text-gray-400 text-sm font-bold">Scan QR or Pay on UPI App</p>
-                                    <Button onClick={() => finalizeSubscription('phonepe', `TXN_${Date.now()}`)} className="bg-emerald-600 hover:bg-emerald-500 text-white font-black w-full h-16 rounded-2xl text-xs uppercase tracking-widest">Confirm Payment Successful</Button>
-                                </div>
-                            ) : (
-                                <div className="py-12 flex flex-col items-center justify-center space-y-8">
-                                    <div className="relative w-28 h-28">
-                                        <svg className="w-full h-full transform -rotate-90">
-                                            <circle cx="56" cy="56" r="50" stroke="currentColor" strokeWidth="10" fill="transparent" className="text-white/5" />
-                                            <circle cx="56" cy="56" r="50" stroke="currentColor" strokeWidth="10" fill="transparent" strokeDasharray={314} strokeDashoffset={314 - (314 * adProgress) / 100} className="text-indigo-500 transition-all duration-300" />
-                                        </svg>
-                                        <Zap className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-10 h-10 text-white animate-pulse" />
-                                    </div>
-                                    <h3 className="text-2xl font-black text-white italic uppercase">Syncing...</h3>
-                                </div>
-                            )}
+                            ) : null}
                         </div>
                     </div>
                 </div>

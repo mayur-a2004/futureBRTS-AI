@@ -64,7 +64,7 @@ export default function Settings() {
 
     // UI State
     const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
-    const [paymentStep, setPaymentStep] = useState<'select' | 'upi_qr' | 'ad_serving'>('select');
+    const [paymentStep, setPaymentStep] = useState<'select'>('select');
     const [selectedTier, setSelectedTier] = useState<string | null>(null);
     const [adProgress, setAdProgress] = useState(0);
     const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
@@ -111,55 +111,30 @@ export default function Settings() {
         setPaymentStep('select');
     };
 
-    const handleInitiatePayment = async (gatewayProvider: string) => {
-        if (gatewayProvider === 'phonepe' || gatewayProvider === 'gpay') {
-            setPaymentStep('upi_qr');
-        } else {
-            finalizeSubscription(gatewayProvider, `TEST_TXN_${Date.now()}`);
-        }
+    // Paying happens on the pricing page (Razorpay / Stripe checkout checked by the server).
+    const handleInitiatePayment = (_gatewayProvider: string) => {
+        setIsPaymentModalOpen(false);
+        navigate('/pricing');
     };
 
-    const finalizeSubscription = async (gatewayProvider: string, txnId: string) => {
-        const token = localStorage.getItem('fbrts_token');
-        const res = await fetch('/api/economy/subscribe', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-            body: JSON.stringify({ tier: selectedTier, gatewayProvider, transactionId: txnId })
-        });
-        const data = await res.json();
-        if (data.success) {
-            setIsPaymentModalOpen(false);
-            fetchAccountData();
-        }
-    };
-
-    const handleWatchAdFlow = () => {
-        setPaymentStep('ad_serving');
-        setAdProgress(0);
-        window.open('https://google.com/adsense', '_blank');
-        const interval = setInterval(() => {
-            setAdProgress(prev => {
-                if (prev >= 100) {
-                    clearInterval(interval);
-                    finalizeAdReward();
-                    return 100;
-                }
-                return prev + 10;
+    // Sponsor videos are not connected: the server answers 501 and gives no tokens.
+    const handleWatchAdFlow = async () => {
+        try {
+            const token = localStorage.getItem('fbrts_token');
+            const res = await fetch('/api/economy/reward-ad', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}` }
             });
-        }, 500);
-    };
-
-    const finalizeAdReward = async () => {
-        const token = localStorage.getItem('fbrts_token');
-        const res = await fetch('/api/economy/reward-ad', {
-            method: 'POST',
-            headers: { 'Authorization': `Bearer ${token}` }
-        });
-        const data = await res.json();
-        if (data.success) {
-            setTokenBalance(data.newBalance);
-            setIsPaymentModalOpen(false);
-            fetchAccountData();
+            const data = await res.json().catch(() => ({}));
+            if (data.success) {
+                setTokenBalance(data.newBalance);
+                setIsPaymentModalOpen(false);
+                fetchAccountData();
+            } else {
+                alert(data.message || data.error || 'Sponsor videos are not connected.');
+            }
+        } catch (e) {
+            alert('Could not reach the server.');
         }
     };
 
@@ -569,7 +544,7 @@ export default function Settings() {
                                     {selectedTier === 'ad' ? (
                                         <button onClick={handleWatchAdFlow} className="w-full p-10 rounded-[35px] bg-indigo-600/10 border border-indigo-500/30 hover:bg-indigo-600/20 transition-all flex flex-col items-center gap-6 text-center group shadow-2xl">
                                             <div className="p-6 rounded-3xl bg-indigo-600 text-white group-hover:scale-110 transition-transform shadow-xl shadow-indigo-600/30"><Play size={40} className="fill-current" /></div>
-                                            <div><span className="block text-2xl font-black text-white italic uppercase tracking-tighter">Play Brand Video</span><span className="block text-[11px] text-indigo-400 font-black uppercase tracking-widest mt-2">+50 Energy Credits</span></div>
+                                            <div><span className="block text-2xl font-black text-white italic uppercase tracking-tighter">Play Brand Video</span></div>
                                         </button>
                                     ) : (
                                         activeGateways.map((gw) => (
@@ -582,29 +557,7 @@ export default function Settings() {
                                         ))
                                     )}
                                 </div>
-                            ) : paymentStep === 'upi_qr' ? (
-                                <div className="text-center space-y-10 py-6">
-                                    <div className="bg-white p-10 rounded-[45px] inline-block shadow-6xl border-[15px] border-white ring-1 ring-black/5 relative overflow-hidden group">
-                                        <div className="absolute inset-0 bg-indigo-500/5 group-hover:animate-pulse pointer-events-none" />
-                                        <QrCode size={220} className="text-black relative z-10" />
-                                    </div>
-                                    <div className="space-y-4 px-6">
-                                        <p className="text-[10px] text-gray-500 font-black uppercase tracking-[0.3em]">Scan with any UPI App</p>
-                                        <Button onClick={() => finalizeSubscription('upi-test', `TXN_${Date.now()}`)} className="bg-emerald-600 hover:bg-emerald-500 text-white font-black w-full h-16 rounded-[22px] text-[11px] uppercase tracking-widest italic shadow-xl shadow-emerald-600/20">Confirm Manual Sync Successful</Button>
-                                    </div>
-                                </div>
-                            ) : (
-                                <div className="py-20 flex flex-col items-center justify-center space-y-10">
-                                    <div className="relative w-36 h-36">
-                                        <svg className="w-full h-full transform -rotate-90">
-                                            <circle cx="72" cy="72" r="64" stroke="currentColor" strokeWidth="12" fill="transparent" className="text-white/5" />
-                                            <circle cx="72" cy="72" r="64" stroke="currentColor" strokeWidth="12" fill="transparent" strokeDasharray={402} strokeDashoffset={402 - (402 * adProgress) / 100} className="text-indigo-500 transition-all duration-300" />
-                                        </svg>
-                                        <Zap className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 text-white animate-pulse" />
-                                    </div>
-                                    <div className="text-center space-y-3"><h3 className="text-3xl font-black text-white italic uppercase tracking-tighter">Syncing Neural Credits</h3><p className="text-gray-500 text-[10px] uppercase tracking-[0.4em] font-black opacity-60">Memory Allocation in Progress</p></div>
-                                </div>
-                            )}
+                            ) : null}
                         </div>
                     </div>
                 </div>

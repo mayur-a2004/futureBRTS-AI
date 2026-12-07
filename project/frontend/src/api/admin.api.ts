@@ -8,7 +8,7 @@ const BASE = '/api/admin';
 
 const token = (): string => {
   try {
-    return localStorage.getItem('token') || localStorage.getItem('authToken') || '';
+    return localStorage.getItem('fbrts_token') || localStorage.getItem('token') || '';
   } catch {
     return '';
   }

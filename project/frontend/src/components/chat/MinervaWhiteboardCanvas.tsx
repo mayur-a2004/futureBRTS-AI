@@ -686,7 +686,7 @@ export const MinervaWhiteboardCanvas: React.FC<MinervaWhiteboardCanvasProps> = (
       const canvas = canvasRef.current;
       if (canvas) localStorage.setItem(SESSION_KEY, canvas.toDataURL("image/png"));
       try {
-        const token = localStorage.getItem("token");
+        const token = localStorage.getItem("fbrts_token") || localStorage.getItem("token") || "";
         await fetch("/api/v1/minerva/smartboard/save", {
           method: "POST",
           headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },

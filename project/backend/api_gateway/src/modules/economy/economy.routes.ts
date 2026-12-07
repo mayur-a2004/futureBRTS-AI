@@ -4,6 +4,7 @@ import { authMiddleware } from '../../shared/middleware/auth.middleware';
 
 const router = express.Router();
 
+router.get('/plans', economyController.getPublicPlans);
 router.get('/status', authMiddleware, economyController.getWalletStatus);
 router.post('/reward-ad', authMiddleware, economyController.rewardAdTokens);
 router.post('/checkout', authMiddleware, economyController.createCheckout);

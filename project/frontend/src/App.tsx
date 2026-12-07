@@ -17,6 +17,7 @@ const UniverseBackground = lazy(() => import('./components/ui/UniverseBackground
 
 const LandingPage = lazy(() => import('./pages/LandingPage'));
 const Pricing = lazy(() => import('./pages/pricing/Pricing'));
+const PaymentSuccess = lazy(() => import('./pages/pricing/PaymentSuccess'));
 const About = lazy(() => import('./pages/about/About'));
 const Login = lazy(() => import('./pages/auth/Login'));
 const Register = lazy(() => import('./pages/auth/Register'));
@@ -380,6 +381,7 @@ function App() {
                                                     <Route path="/landing" element={<LandingPage />} />
                                                     <Route path="/home" element={<LandingPage />} />
                                                     <Route path="/pricing" element={<Pricing />} />
+                                                    <Route path="/payment/success" element={<PaymentSuccess />} />
                                                     <Route path="/about" element={<About />} />
                                                     <Route path="/services" element={<Services />} />
                                                     <Route path="/how-it-works" element={<HowItWorks />} />

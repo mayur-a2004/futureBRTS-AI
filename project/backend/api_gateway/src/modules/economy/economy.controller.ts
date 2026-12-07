@@ -6,6 +6,7 @@ import EconomyTransaction from './transaction.model';
 import PaymentGateway from './payment-gateway.model';
 import PricingPlan from './pricing-plan.model';
 import { Invoice } from './invoice.model';
+import PaymentOrder from './payment-order.model';
 import { PaymentService } from './payment.service';
 import { readSecret } from './paymentSecrets';
 import { dailyRefreshAllowance } from '../../shared/middleware/token.middleware';
@@ -58,6 +59,17 @@ export const getWalletStatus = async (req: any, res: Response) => {
     }
 };
 
+// The plans and the switched-on gateways, for a visitor who has not logged in (no wallet, no history).
+export const getPublicPlans = async (_req: Request, res: Response) => {
+    try {
+        const activeGateways = await PaymentGateway.find({ isActive: true }).select('provider metadata.label metadata.description metadata.icon');
+        const activePlans = await PricingPlan.find({ isActive: true }).sort({ order: 1 });
+        res.json({ success: true, activeGateways, activePlans });
+    } catch (err: any) {
+        sendError(res, err, 'economy');
+    }
+};
+
 export const createCheckout = async (req: any, res: Response) => {
     try {
         const { tier, gatewayProvider } = req.body;
@@ -77,10 +89,11 @@ export const createCheckout = async (req: any, res: Response) => {
         let providerResponse: any = {};
 
         if (gatewayProvider === 'razorpay') {
-            const order = await PaymentService.createRazorpayOrder(amount);
             // the key id is public (the checkout page of Razorpay shows it); the secret is not sent
             const keyId = readSecret(gateway.config?.apiKey || '');
             if (!keyId) return res.status(501).json({ success: false, error: 'The Razorpay key id is not saved.' });
+            const order = await PaymentService.createRazorpayOrder(amount);
+            await PaymentOrder.create({ userId: user._id, provider: 'razorpay', orderRef: String(order.id), tier: plan.tier, amount });
             providerResponse = {
                 orderId: order.id,
                 key: keyId,
@@ -95,18 +108,19 @@ export const createCheckout = async (req: any, res: Response) => {
             };
         }
         else if (gatewayProvider === 'stripe') {
-            const successUrl = `${process.env.FRONTEND_URL}/payment/success?session_id={CHECKOUT_SESSION_ID}&tier=${tier}`;
+            const successUrl = `${process.env.FRONTEND_URL}/payment/success?session_id={CHECKOUT_SESSION_ID}`;
             const cancelUrl = `${process.env.FRONTEND_URL}/pricing`;
             const session = await PaymentService.createStripeSession(amount, planTitle, user.email, successUrl, cancelUrl);
+            await PaymentOrder.create({ userId: user._id, provider: 'stripe', orderRef: String(session.id), tier: plan.tier, amount });
             providerResponse = {
                 url: session.url,
                 sessionId: session.id
             };
         }
         else if (gatewayProvider === 'phonepe' || gatewayProvider === 'gpay') {
-            const reference = `FB-${user._id}-${Date.now()}`;
-            const upiData = await PaymentService.generateUPILink(amount, reference);
-            providerResponse = { ...upiData };
+            // A UPI payment counts only when the payee checks the UTR (or the bank statement);
+            // that check is not built here, so UPI is not offered.
+            return res.status(501).json({ success: false, code: 'NOT_CONFIGURED', error: 'NOT_CONFIGURED', message: 'UPI payment is not connected yet: it needs the payee to confirm each payment.' });
         }
 
         res.json({ success: true, provider: gatewayProvider, tier, ...providerResponse });
@@ -118,12 +132,26 @@ export const createCheckout = async (req: any, res: Response) => {
 
 export const verifyPayment = async (req: any, res: Response) => {
     try {
-        const { provider, tier, paymentId, orderId, signature, sessionId } = req.body;
+        const { provider, paymentId, orderId, signature, sessionId } = req.body || {};
         const user = await User.findById(req.user.id);
         if (!user) return res.status(404).json({ error: "User not found" });
 
+        if (provider === 'phonepe' || provider === 'gpay') {
+            // the payer's browser cannot confirm its own payment (this used to accept any "fb_txn_…" text)
+            return res.status(501).json({ success: false, code: 'NOT_CONFIGURED', error: 'NOT_CONFIGURED', message: 'UPI payment is not connected yet: it needs the payee to confirm each payment.' });
+        }
+        if (provider !== 'razorpay' && provider !== 'stripe') return res.status(400).json({ success: false, error: 'Unknown payment provider.' });
+
         const gateway = await PaymentGateway.findOne({ provider, isActive: true });
         if (!gateway) return res.status(400).json({ error: "Gateway inactive" });
+
+        // the order made at checkout fixes the plan; the tier in the request is not used
+        const orderRef = String(provider === 'razorpay' ? orderId || '' : sessionId || '');
+        if (!orderRef) return res.status(400).json({ success: false, error: 'The order of this payment is missing.' });
+        const order = await PaymentOrder.findOne({ provider, orderRef, userId: user._id });
+        if (!order) return res.status(404).json({ success: false, error: 'No checkout of yours has this order.' });
+        if (order.status === 'PAID') return res.status(409).json({ success: false, error: 'This payment was already counted.' });
+        const tier = order.tier;
 
         const plan = await PricingPlan.findOne({ tier });
         if (!plan) return res.status(400).json({ error: "Plan not found" });
@@ -135,26 +163,31 @@ export const verifyPayment = async (req: any, res: Response) => {
             const secret = readSecret(gateway.config?.apiSecret || '');
             if (!secret) return res.status(501).json({ success: false, error: 'The Razorpay key secret is not saved.' });
             const hmac = crypto.createHmac('sha256', secret);
-            hmac.update(orderId + "|" + paymentId);
-            const expectedSignature = hmac.digest('hex');
-            verified = expectedSignature === signature;
+            hmac.update(orderRef + "|" + String(paymentId || ''));
+            const expected = Buffer.from(hmac.digest('hex'));
+            const given = Buffer.from(String(signature || ''));
+            verified = !!paymentId && given.length === expected.length && crypto.timingSafeEqual(given, expected);
         }
         else if (provider === 'stripe') {
             const secret = readSecret(gateway.config?.apiSecret || '');
             if (!secret) return res.status(501).json({ success: false, error: 'The Stripe key secret is not saved.' });
             const stripe = new Stripe(secret, { apiVersion: '2025-01-27' as any });
-            const session = await stripe.checkout.sessions.retrieve(sessionId);
-            verified = session.payment_status === 'paid';
-        }
-        else if (provider === 'phonepe' || provider === 'gpay') {
-            // HIGH-1 FIX: Strict transaction format required. Cannot just guess "FAKE-123".
-            // In a real production setup, use PhonePe checkStatus API with X-VERIFY hash.
-            verified = paymentId && paymentId.startsWith('fb_txn_') && paymentId.length > 20;
+            const session = await stripe.checkout.sessions.retrieve(orderRef);
+            verified = session.payment_status === 'paid' && Number(session.amount_total || 0) >= Math.round(order.amount * 100);
         }
 
         if (!verified) {
             return res.status(400).json({ success: false, error: "Payment verification failed" });
         }
+
+        // one payment is counted once: PENDING → PAID in one step, before anything is given
+        const paidRef = String(provider === 'razorpay' ? paymentId : orderRef);
+        const claimed = await PaymentOrder.findOneAndUpdate(
+            { _id: order._id, status: 'PENDING' },
+            { $set: { status: 'PAID', paymentId: paidRef, paidAt: new Date() } },
+            { new: true }
+        ).catch(() => null);
+        if (!claimed) return res.status(409).json({ success: false, error: 'This payment was already counted.' });
 
         // --- SUCCESS LOGIC (DYNAMISM: Use Tokens from Plan) ---
         const bonusTokens = plan.tokens;
@@ -179,7 +212,7 @@ export const verifyPayment = async (req: any, res: Response) => {
             type: 'PURCHASE',
             amount: bonusTokens,
             description: `Pro Upgrade (${plan.name}) via ${provider}`,
-            metadata: { planTier: tier, transactionId: paymentId || sessionId, gatewayProvider: provider }
+            metadata: { planTier: tier, transactionId: paidRef, gatewayProvider: provider }
         });
 
         // 2. Generate Digital Invoice
@@ -189,13 +222,13 @@ export const verifyPayment = async (req: any, res: Response) => {
         const newInvoice = await Invoice.create({
             invoiceNumber: invoiceNum,
             userId: user._id,
-            transactionId: paymentId || sessionId || `TXN_${Date.now()}`,
+            transactionId: paidRef,
             planTier: tier,
             amount: plan.price,
             gateway: provider,
             expiresAt: expiry,
             billingDetails: {
-                name: `${user.firstName} ${user.lastName}`.trim() || 'Pro Builder',
+                name: `${user.firstName || ''} ${user.lastName || ''}`.trim(),
                 email: user.email
             }
         });
@@ -223,33 +256,14 @@ export const getTransactionHistory = async (req: any, res: Response) => {
     }
 };
 
-export const rewardAdTokens = async (req: any, res: Response) => {
-    try {
-        const user = await User.findById(req.user.id);
-        if (!user) return res.status(404).json({ error: "User not found" });
-
-        const rewardSetting = await SystemSettings.findOne({ key: 'AD_REWARD_TOKENS' });
-        const amount = rewardSetting ? Number(rewardSetting.value) : 50;
-
-        user.tokenBalance += amount;
-        user.adConsumptionCount += 1;
-        await user.save();
-
-        await EconomyTransaction.create({
-            userId: user._id,
-            type: 'AD_REWARD',
-            amount: amount,
-            description: `Energy Boost: +${amount} tokens (Ad Reward)`,
-            metadata: { type: 'ad' }
-        });
-
-        res.json({ success: true, newBalance: user.tokenBalance });
-    } catch (err: any) {
-        sendError(res, err, 'economy');
-    }
+export const rewardAdTokens = async (_req: any, res: Response) => {
+    // No ad network is connected, so no ad is shown and nothing proves one was watched.
+    // (This used to add 50 tokens on every call.)
+    return res.status(501).json({ success: false, code: 'NOT_CONFIGURED', error: 'NOT_CONFIGURED', message: 'Sponsor videos are not connected, so no tokens are given for them.' });
 };
 
 export const economyController = {
+    getPublicPlans,
     getWalletStatus,
     createCheckout,
     verifyPayment,

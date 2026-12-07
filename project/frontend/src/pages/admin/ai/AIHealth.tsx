@@ -149,8 +149,8 @@ export const AIHealth: React.FC = () => {
             trend={openProvider?.status === 'healthy' ? 'up' : 'down'}
           />
           <AdminStatCard label={t('admin.col.model')} value={openProvider?.model || '—'} change={openProvider ? { value: openProvider.active ? 100 : 0, label: openProvider.active ? 'Active' : 'Not active', positive: openProvider.active } : undefined} />
-          <AdminStatCard label={t('admin.col.callsCounted')} value={openProvider ? openProvider.requests.toLocaleString() : '—'} change={openProvider ? { value: openProvider.tokens, label: 'Tokens counted', positive: true } : undefined} />
-          <AdminStatCard label={t('admin.col.costCounted')} value={openProvider ? `$${openProvider.cost.toFixed(4)}` : '—'} change={openProvider ? { value: openProvider.requests, label: openProvider.lastCheck ? `Checked ${new Date(openProvider.lastCheck).toLocaleString()}` : 'Checked', positive: true } : undefined} />
+          <AdminStatCard label={t('admin.col.callsCounted')} value={openProvider ? (openProvider.requests ?? 0).toLocaleString() : '—'} change={openProvider ? { value: openProvider.tokens, label: 'Tokens counted', positive: true } : undefined} />
+          <AdminStatCard label={t('admin.col.costCounted')} value={openProvider ? `$${Number(openProvider.cost ?? 0).toFixed(4)}` : '—'} change={openProvider ? { value: openProvider.requests, label: openProvider.lastCheck ? `Checked ${new Date(openProvider.lastCheck).toLocaleString()}` : 'Checked', positive: true } : undefined} />
         </AdminGrid>
 
         <AdminGrid cols={2} gap={6}>
@@ -246,7 +246,7 @@ export const AIHealth: React.FC = () => {
                   { key: 'uptime24h', header: t('admin.col.uptime24h'), accessor: (p: any) => `${p.uptime24h}%` },
                   { key: 'avgLatency', header: t('admin.col.avgLatency'), accessor: (p: any) => `${p.avgLatency}ms` },
                   { key: 'errorRate', header: t('admin.col.errorRate'), accessor: (p: any) => `${p.errorRate}%` },
-                  { key: 'requestsToday', header: t('admin.col.requestsToday'), accessor: (p: any) => p.requestsToday.toLocaleString() },
+                  { key: 'requestsToday', header: t('admin.col.requestsToday'), accessor: (p: any) => (p.requestsToday ?? 0).toLocaleString() },
                   { key: 'lastCheck', header: t('admin.col.lastCheck'), accessor: (p: any) => p.lastCheckFormatted },
                   { key: 'incident', header: t('admin.col.lastIncident'), accessor: (p: any) => p.lastIncident || '—' },
                 ]}
@@ -270,7 +270,7 @@ export const AIHealth: React.FC = () => {
                   { key: 'p95Latency', header: t('admin.col.p95Latency'), accessor: (p: any) => `${p.p95Latency}ms` },
                   { key: 'errorRate', header: t('admin.col.errorRate'), accessor: (p: any) => `${p.errorRate}%` },
                   { key: 'successRate', header: t('admin.col.successRate'), accessor: (p: any) => `${p.successRate}%` },
-                  { key: 'requestsToday', header: t('admin.col.requestsToday'), accessor: (p: any) => p.requestsToday.toLocaleString() },
+                  { key: 'requestsToday', header: t('admin.col.requestsToday'), accessor: (p: any) => (p.requestsToday ?? 0).toLocaleString() },
                 ]}
                 keyAccessor="providerId"
                 selectable

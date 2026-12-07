@@ -43,6 +43,8 @@ assertSafeTestUri(TEST_URI);
 // server checks are the same. The real secrets of the .env are never used.
 export const TEST_JWT_SECRET = crypto.randomBytes(32).toString('hex');
 const TEST_INTERNAL_KEY = crypto.randomBytes(16).toString('hex');
+// a test that seals a payment key itself sets process.env.PAYMENT_ENC_KEY to this
+export const TEST_PAYMENT_KEY = crypto.randomBytes(32).toString('hex');
 
 // The environment of the server under test. The real secrets of the .env are never used.
 export const serverEnv = () => ({
@@ -54,7 +56,7 @@ export const serverEnv = () => ({
   TEST_API_DB_NAME: TEST_DB,
   JWT_SECRET: TEST_JWT_SECRET,
   SYSTEM_INTERNAL_KEY: TEST_INTERNAL_KEY,
-  PAYMENT_ENC_KEY: crypto.randomBytes(32).toString('hex'),
+  PAYMENT_ENC_KEY: TEST_PAYMENT_KEY,
   NODE_ENV: 'test',
   AI_MODE: 'off',
   // the providers are never real in a test

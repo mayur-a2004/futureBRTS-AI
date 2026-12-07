@@ -432,7 +432,7 @@ export default function SEOManager() {
         google_adsense_id: "ca-pub-3246634857996389",
         google_admob_id: "",
         meta_pixel_id: "",
-        google_analytics_id: "G-XXXXXXXXXX"
+        google_analytics_id: ""
     });
 
     // Dynamic Robots.txt, Sitemap.xml & LLMs.txt

@@ -15,8 +15,8 @@ const TokenWall: React.FC<TokenWallProps> = ({ isOpen, onClose, onActionComplete
 
     const [isWatchingAd, setIsWatchingAd] = useState(false);
     const [adConfig, setAdConfig] = useState<{ adUrl: string; rewardTokens: number }>({
-        adUrl: 'https://google.com/adsense',
-        rewardTokens: 50
+        adUrl: '',
+        rewardTokens: 0
     });
     const [adProgress, setAdProgress] = useState(0);
     const [error, setError] = useState<string | null>(null);
@@ -43,29 +43,11 @@ const TokenWall: React.FC<TokenWallProps> = ({ isOpen, onClose, onActionComplete
 
     if (!isOpen) return null;
 
+    // No ad window and no progress timer: the server decides (501 while sponsor videos are not connected).
     const handleWatchAd = async () => {
-        setIsWatchingAd(true);
-        setAdProgress(0);
         setError(null);
-
-        // Open Ad Link
-        const adWindow = window.open(adConfig.adUrl, '_blank');
-        if (!adWindow) {
-            setError("Popup blocked! Please allow popups to earn energy.");
-            setIsWatchingAd(false);
-            return;
-        }
-
-        const interval = setInterval(() => {
-            setAdProgress(prev => {
-                if (prev >= 100) {
-                    clearInterval(interval);
-                    completeAd();
-                    return 100;
-                }
-                return prev + 5;
-            });
-        }, 400); // ~8 seconds total
+        setIsWatchingAd(true);
+        await completeAd();
     };
 
     const completeAd = async () => {
@@ -81,7 +63,7 @@ const TokenWall: React.FC<TokenWallProps> = ({ isOpen, onClose, onActionComplete
                 setIsWatchingAd(false);
                 onActionComplete();
             } else {
-                setError("Ad verification failed. Please try again.");
+                setError(data.message || data.error || "Sponsor videos are not connected.");
                 setIsWatchingAd(false);
             }
         } catch (e) {
@@ -146,7 +128,7 @@ const TokenWall: React.FC<TokenWallProps> = ({ isOpen, onClose, onActionComplete
                                     </div>
                                     <div>
                                         <span className="block text-xl font-black text-white italic uppercase tracking-tighter leading-none">Watch Ad Sponsor</span>
-                                        <span className="block text-indigo-400 text-[10px] font-black uppercase tracking-widest mt-2">{adConfig.rewardTokens} Tokens Instantly</span>
+                                        <span className="block text-indigo-400 text-[10px] font-black uppercase tracking-widest mt-2">{adConfig.rewardTokens ? `${adConfig.rewardTokens} Tokens` : 'Not connected'}</span>
                                     </div>
                                 </div>
                                 <ChevronRight className="text-gray-700 group-hover:text-white group-hover:translate-x-1 transition-all relative z-10" />

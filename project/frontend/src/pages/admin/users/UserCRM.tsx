@@ -114,6 +114,7 @@ export const UserCRM: React.FC = () => {
       segment: Array.isArray(u.segments) ? u.segments : [],
       lastLogin: u.lastLoginAt ? new Date(u.lastLoginAt).toISOString() : (u.createdAt ? new Date(u.createdAt).toISOString() : ''),
       totalSpent: Number(u.totalSpent || 0),
+      totalSessions: Number(u.totalSessions || u.sessionCount || 0),
       subscription: u.subscription ?? null,
       consent: u.consent || { marketing: false, analytics: false },
     } as User)));
@@ -299,9 +300,9 @@ export const UserCRM: React.FC = () => {
                   { id: 'subscription', header: t('admin.col.subscription'), accessor: (u: User) => u.subscription ? (
                     <AdminBadge variant={u.subscription.includes('Trial') ? 'warning' : 'success'} size="xs">{u.subscription}</AdminBadge>
                   ) : <span className="text-gray-500">Free</span> },
-                  { id: 'totalSessions', header: t('admin.col.sessions'), accessor: (u: User) => u.totalSessions.toLocaleString() },
-                  { id: 'totalSpent', header: t('admin.col.ltv'), accessor: (u: User) => u.totalSpent > 0 ? `₹${u.totalSpent.toLocaleString()}` : '—' },
-                  { id: 'lastLogin', header: t('admin.col.lastLogin'), accessor: (u: User) => new Date(u.lastLogin).toLocaleString() },
+                  { id: 'totalSessions', header: t('admin.col.sessions'), accessor: (u: User) => (u.totalSessions ?? 0).toLocaleString() },
+                  { id: 'totalSpent', header: t('admin.col.ltv'), accessor: (u: User) => (u.totalSpent || 0) > 0 ? `₹${u.totalSpent.toLocaleString()}` : '—' },
+                  { id: 'lastLogin', header: t('admin.col.lastLogin'), accessor: (u: User) => u.lastLogin ? new Date(u.lastLogin).toLocaleString() : '—' },
                   { id: 'createdAt', header: t('admin.col.joined'), accessor: (u: User) => new Date(u.createdAt).toLocaleDateString() },
                   { id: 'actions', header: t('admin.col.actions'), accessor: (u: User) => (
                     <div className="flex items-center gap-2">
@@ -331,7 +332,7 @@ export const UserCRM: React.FC = () => {
                       <div className="text-xs text-gray-500">{s.description}</div>
                     </div>
                   )},
-                  { id: 'userCount', header: t('admin.col.users'), accessor: (s: Segment) => s.userCount.toLocaleString() },
+                  { id: 'userCount', header: t('admin.col.users'), accessor: (s: Segment) => (s.userCount ?? 0).toLocaleString() },
                   { id: 'rules', header: t('admin.col.rules'), accessor: (s: Segment) => (
                     <div className="flex flex-wrap gap-1">
                       {s.rules.map((rule, i) => (
@@ -450,7 +451,7 @@ export const UserCRM: React.FC = () => {
                     return <AdminBadge variant={variants[c.status] as any} dot>{c.status}</AdminBadge>;
                   }},
                   { id: 'subject', header: 'Subject/Preview', accessor: 'subject' },
-                  { id: 'sentCount', header: 'Sent', accessor: (c: Campaign) => c.sentCount.toLocaleString() },
+                  { id: 'sentCount', header: 'Sent', accessor: (c: Campaign) => (c.sentCount ?? 0).toLocaleString() },
                   { id: 'openRate', header: 'Open Rate', accessor: (c: Campaign) => c.sentCount > 0 ? `${c.openRate}%` : '—' },
                   { id: 'clickRate', header: 'Click Rate', accessor: (c: Campaign) => c.sentCount > 0 ? `${c.clickRate}%` : '—' },
                   { id: 'scheduledAt', header: 'Scheduled/Sent', accessor: (c: Campaign) => c.scheduledAt ? new Date(c.scheduledAt).toLocaleString() : c.sentAt ? new Date(c.sentAt!).toLocaleString() : '—' },

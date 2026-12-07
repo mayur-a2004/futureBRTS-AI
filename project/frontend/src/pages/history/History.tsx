@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useState, useEffect } from "react";
-import { Clock, Zap, ArrowRight, Trash2, Edit2, MessageSquare, Search, RotateCw } from "lucide-react";
+import { Clock, Zap, ArrowRight, Trash2, Edit2, MessageSquare, Search, RotateCw, Pin } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useModal } from "@/context/ModalContext";
 import { motion, AnimatePresence } from "framer-motion";
