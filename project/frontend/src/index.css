@@ -338,6 +338,15 @@
     border-color: rgba(15, 23, 42, 0.08);
 }
 
+/* the app frame (sidebar layout, mobile bars) is black in the dark theme; in the light theme its text
+   turns dark, so its background must turn light too or the pages read dark on black */
+.theme-light .bg-black,
+.theme-light [class*="bg-[#030209]"],
+.theme-light [class*="bg-[#09090b]"],
+.theme-light [class*="bg-[#0c0a21]"] {
+    background-color: #f8fafc !important;
+}
+
 .theme-light select,
 .theme-light option {
     background-color: #ffffff !important;

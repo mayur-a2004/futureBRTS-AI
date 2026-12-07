@@ -140,12 +140,28 @@ export const rulePlan = (msg: string, surface: Surface): RoutePlan => {
         const name = m.replace(/\b(share|stock|price|rate|today|aaj|ka|ki|ke|kya|hai|he|what|is|the|of|current|live|now|abhi)\b/gi, ' ').replace(/[?!.]/g, ' ').replace(/\s+/g, ' ').trim();
         return { ...plan, mode: 'market', tools: ['stock'], stock_queries: name ? [name] : [] };
     }
-    const placeIn = m.match(/\b(?:in|at|of|near|ka|ki|ke|me|mein|par)\s+([A-Z][a-zA-Z]+(?:\s[A-Z][a-zA-Z]+)?)/)?.[1] || m.match(/\b([A-Z][a-z]{2,}(?:\s[A-Z][a-z]{2,})?)\b/)?.[1] || '';
-    if (/\b(satellite|setelite|sattelite|from space|space se)\b/i.test(low)) return { ...plan, tools: placeIn ? ['satellite'] : [], place: placeIn, ask_back: placeIn ? '' : 'Which place should I show?' };
+    // a place is a capitalised name; common sentence words ("Are", "Mere", "Show") are not places
+    const notPlace = (w: string) => PLACE_STOP.has(w.split(/\s/)[0].toLowerCase());
+    const afterWord = m.match(/\b(?:in|at|of|near|ka|ki|ke|me|mein|par)\s+([A-Z][a-zA-Z]+(?:\s[A-Z][a-zA-Z]+)?)/)?.[1] || '';
+    const placeIn = (afterWord && !notPlace(afterWord) ? afterWord : '')
+        || [...m.matchAll(/\b([A-Z][a-z]{2,}(?:\s[A-Z][a-z]{2,})?)\b/g)].map(x => x[1]).map(x => notPlace(x) && x.includes(' ') ? x.split(' ')[1] : x).find(x => !notPlace(x)) || '';
+    if (/\b(satellite|setelite|sattelite|from space|space se)\b/i.test(low)) return { ...plan, tools: placeIn ? ['satellite'] : [], place: placeIn, ask_back: placeIn || TOO_SMALL_FOR_SATELLITE.test(m) ? '' : 'Which place should I show?' };
     if (/\b(earthquakes?|bhukamp|bhookamp|tremors?|wildfires?|forest fires?|cyclones?|toofan|tufan|floods?|baadh|volcano(es)?|tsunami)\b/i.test(low)) return { ...plan, tools: ['disaster'], place: placeIn };
     if (/\b(where is|kahan hai|kaha hai|kaha he|location of|address of|map of|naksha)\b/i.test(low)) return { ...plan, tools: ['map'], search_query: placeIn || m.slice(0, 80) };
     if (/\b(latest|today|current|recent|2025|2026|abhi|aaj)\b/.test(low)) plan.tools = ['web'];
     return plan;
+};
+
+const PLACE_STOP = new Set(('a an the are is was were what which who whom how why when where show tell give find please can could would should do does did any some there this that these those it i me my mine our your you we they he she ' +
+    'last latest recent current today now right live new old satellite image photo picture map location earthquake earthquakes volcano cyclone storm news hi hello ' +
+    'mere mera meri mujhe hamara hamare kya kaise kab kahan kaha kitne kitni kitna kaun abhi aaj kal ghar bhai sir madam nasa usgs google').split(' '));
+
+// things no daily 375 m satellite picture can show
+const TOO_SMALL_FOR_SATELLITE = /\b(cars?|gaadi|gaadiyan|gadi|gadiyan|vehicles?|people|persons?|aadmi|insaan|number plate|parking|ghar ke bahar)\b/i;
+
+const placeFromModel =(p: string, msg: string) => {
+    const first = p.split(/[\s,]+/)[0].toLowerCase();
+    return first && !PLACE_STOP.has(first) && msg.toLowerCase().includes(first) ? p : '';
 };
 
 // who / what / which / when / where questions with one right answer (English + Hinglish)
@@ -160,6 +176,8 @@ const normalise = (j: any, msg: string, surface: Surface): RoutePlan => {
     // a live mode always reads its source (the model sometimes names the mode but no tool)
     const need: Partial<Record<Mode, ToolName>> = { news: 'news', fx: 'fx', market: 'stock' };
     if (need[mode] && !tools.includes(need[mode]!)) tools.push(need[mode]!);
+    // the earth tools the rules found by their words (earthquake, satellite, where is) are kept: they are the real source
+    for (const t of base.tools) if (['disaster', 'satellite', 'map'].includes(t) && !tools.includes(t)) tools.unshift(t);
     if (mode === 'weather' && !tools.includes('weather') && (str(j?.place) || base.place)) tools.push('weather');
     if (mode === 'market' && !(Array.isArray(j?.stock_queries) && j.stock_queries.length) && base.stock_queries.length) j = { ...j, stock_queries: base.stock_queries };
     const fx = j?.fx && typeof j.fx === 'object' && str(j.fx.from) && str(j.fx.to) ? { from: str(j.fx.from, 3).toUpperCase(), to: str(j.fx.to, 3).toUpperCase() } : null;
@@ -170,11 +188,12 @@ const normalise = (j: any, msg: string, surface: Surface): RoutePlan => {
     return {
         mode,
         tools: [...new Set(tools)].slice(0, 4),
-        search_query: str(j?.search_query, 160) || (tools.some(t => ['web', 'wiki', 'youtube', 'arxiv'].includes(t)) ? msg.slice(0, 120) : ''),
+        search_query: str(j?.search_query, 160) || (tools.includes('map') && base.tools.includes('map') ? base.search_query : '') || (tools.some(t => ['web', 'wiki', 'youtube', 'arxiv'].includes(t)) ? msg.slice(0, 120) : ''),
         news_topic: str(j?.news_topic, 80) || (tools.includes('news') ? 'TOP' : ''),
         stock_queries: (Array.isArray(j?.stock_queries) ? j.stock_queries : []).map((s: any) => str(s, 60)).filter(Boolean).slice(0, 3),
         fx: tools.includes('fx') ? (fx || base.fx || { from: 'USD', to: 'INR' }) : fx,
-        place: str(j?.place, 60) || base.place,
+        // a place the model names must be in the message (it once turned "Are there…" into a city)
+        place: placeFromModel(str(j?.place, 60), msg) || base.place,
         // the script of the message is a fact; the model only decides between English and Hinglish
         // (a message in Latin letters gets a script language only when the user asked for it by name)
         language: base.language === 'Hindi' || base.language === 'Gujarati' ? base.language
@@ -183,7 +202,8 @@ const normalise = (j: any, msg: string, surface: Surface): RoutePlan => {
         effort: ['low', 'medium', 'high'].includes(j?.effort) ? j.effort : 'medium',
         subject: str(j?.subject, 60),
         topic: str(j?.topic, 80) || msg.slice(0, 60),
-        ask_back: str(j?.ask_back, 200) || (mode === 'weather' && !(str(j?.place) || base.place) ? 'Which city or town should I check?' : ''),
+        // "how many cars outside my house (satellite)": no address can make that possible, so nothing is asked
+        ask_back: (/satellite|setelite|sattelite|space se/i.test(msg) && TOO_SMALL_FOR_SATELLITE.test(msg) ? '' : str(j?.ask_back, 200)) || (mode === 'weather' && !(str(j?.place) || base.place) ? 'Which city or town should I check?' : ''),
         followups: (Array.isArray(j?.followups) ? j.followups : []).map((s: any) => str(s, 70)).filter(Boolean).slice(0, 3),
         source: 'model',
         calc,

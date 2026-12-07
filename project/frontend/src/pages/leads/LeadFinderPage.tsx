@@ -56,6 +56,13 @@ export default function LeadFinderPage() {
     loadList();
   }, [loadList]);
 
+  // the open search follows the list at once when the list shows it has moved on (e.g. just finished)
+  useEffect(() => {
+    if (!open) return;
+    const row = searches.find(s => s._id === open.search._id);
+    if (row && row.status !== open.search.status) openSearch(open.search._id);
+  }, [searches, open, openSearch]);
+
   // a running search is refreshed until it ends
   useEffect(() => {
     const running = searches.some(s => s.status === 'QUEUED' || s.status === 'RUNNING') || (open && ['QUEUED', 'RUNNING'].includes(open.search.status));

@@ -37,10 +37,24 @@ export interface Place { name: string; lat: number; lon: number; country: string
 export const geocode = async (place: string): Promise<Place | null> => {
     const p = String(place || '').trim();
     if (!p) return null;
-    const g = await getJson(`${base('GEOCODE_BASE_URL', 'https://geocoding-api.open-meteo.com')}/v1/search?name=${encodeURIComponent(p)}&count=1&language=en`);
+    // Open-Meteo knows towns and cities by their bare name ("Kutch, Gujarat" → "Kutch")
+    const g = await getJson(`${base('GEOCODE_BASE_URL', 'https://geocoding-api.open-meteo.com')}/v1/search?name=${encodeURIComponent(p.split(',')[0].trim())}&count=1&language=en`);
     const r = g?.results?.[0];
-    if (!r || typeof r.latitude !== 'number') return null;
-    return { name: r.name, lat: r.latitude, lon: r.longitude, country: r.country || '', admin: r.admin1 || '' };
+    if (r && typeof r.latitude === 'number') return { name: r.name, lat: r.latitude, lon: r.longitude, country: r.country || '', admin: r.admin1 || '' };
+    // regions, districts, forests, deserts, parks (Kutch, Sundarbans …) are on OpenStreetMap
+    const n = await nominatim(`search?q=${encodeURIComponent(p)}&format=jsonv2&limit=1&addressdetails=1`);
+    const o = Array.isArray(n) ? n[0] : null;
+    if (!o || !Number.isFinite(Number(o.lat))) return null;
+    return { name: String(o.name || o.display_name || p).split(',')[0], lat: Number(o.lat), lon: Number(o.lon), country: o.address?.country || '', admin: o.address?.state || '' };
+};
+
+let lastNominatim = 0;
+/** One Nominatim request; Nominatim asks for at most one request a second. */
+const nominatim = async (pathAndQuery: string) => {
+    const wait = 1100 - (Date.now() - lastNominatim);
+    if (wait > 0) await new Promise(r => setTimeout(r, wait));
+    lastNominatim = Date.now();
+    return getJson(`${base('NOMINATIM_BASE_URL', 'https://nominatim.openstreetmap.org')}/${pathAndQuery}`);
 };
 
 const km = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => {
@@ -162,20 +176,23 @@ export const satelliteTool = async (place: string, date = ''): Promise<ToolResul
 };
 
 // ── map / place ──────────────────────────────────────────────────────────────────────────────
-let lastNominatim = 0;
-/** What and where a place is (OpenStreetMap). Nominatim asks for at most one request a second. */
+/** What and where a place is (OpenStreetMap). "Rann Utsav Dhordo" not found → "Utsav Dhordo" → "Dhordo". */
 export const mapTool = async (query: string): Promise<ToolResult> => {
     const q = String(query || '').trim();
     if (!q) return { tool: 'map', ok: false, items: [], note: 'no place given' };
     return cached(`map:${q.toLowerCase()}`, 24 * 3600 * 1000, async () => {
-        const wait = 1100 - (Date.now() - lastNominatim);
-        if (wait > 0) await new Promise(r => setTimeout(r, wait));
-        lastNominatim = Date.now();
-        const j = await getJson(`${base('NOMINATIM_BASE_URL', 'https://nominatim.openstreetmap.org')}/search?q=${encodeURIComponent(q)}&format=jsonv2&limit=5&addressdetails=1&extratags=1`);
+        const words = q.split(/\s+/);
+        let j: any = null;
+        let asked = q;
+        for (let k = 0; k < Math.min(words.length, 3); k++) {
+            asked = words.slice(k).join(' ');
+            j = await nominatim(`search?q=${encodeURIComponent(asked)}&format=jsonv2&limit=5&addressdetails=1&extratags=1`);
+            if (!Array.isArray(j) || j.length) break;
+        }
         if (!Array.isArray(j)) return { tool: 'map', ok: false, items: [], note: 'OpenStreetMap did not answer' };
         if (!j.length) return { tool: 'map', ok: true, items: [], note: `"${q}" is not on OpenStreetMap` };
         const items: SourceItem[] = j.map((r: any) => ({
-            title: r.display_name,
+            title: asked === q ? r.display_name : `${r.display_name} (found as "${asked}")`,
             url: `https://www.openstreetmap.org/${r.osm_type}/${r.osm_id}`,
             source: 'OpenStreetMap',
             text: [`type: ${r.category}/${r.type}`, `coordinates: ${Number(r.lat).toFixed(5)}, ${Number(r.lon).toFixed(5)}`,

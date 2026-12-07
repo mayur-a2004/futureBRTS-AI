@@ -64,6 +64,13 @@ export default function DataToolPage() {
 
   useEffect(() => { if (open?.status === 'DONE') loadRows(open._id, filter, 1); }, [open?._id, open?.status, filter, loadRows]);
 
+  // the open file follows the list at once when the list shows it has moved on (e.g. just finished)
+  useEffect(() => {
+    if (!open) return;
+    const row = jobs.find(j => j._id === open._id);
+    if (row && row.status !== open.status) openJob(open._id);
+  }, [jobs, open, openJob]);
+
   // a file being checked is refreshed until it ends
   useEffect(() => {
     const running = jobs.some(j => j.status === 'QUEUED' || j.status === 'RUNNING') || (open && ['QUEUED', 'RUNNING'].includes(open.status));

@@ -13,13 +13,18 @@ let router;
 let up = true;
 
 const routes = {
-  '/v1/search': (u) => u.searchParams.get('name') === 'Nowhereville' ? { results: [] } : { results: [{ name: 'Rajkot', latitude: 22.3, longitude: 70.8, country: 'India', admin1: 'Gujarat' }] },
+  // Open-Meteo knows towns only; regions and unknown names give nothing (as the real service does)
+  '/v1/search': (u) => ['Nowhereville', 'Sundarbans'].includes(u.searchParams.get('name')) ? { results: [] } : { results: [{ name: 'Rajkot', latitude: 22.3, longitude: 70.8, country: 'India', admin1: 'Gujarat' }] },
   '/fdsnws/event/1/query': () => ({ features: [{ properties: { mag: 4.1, place: '20 km N of Bhachau, India', time: Date.parse('2026-12-06T10:00:00Z'), url: 'https://earthquake.usgs.gov/earthquakes/eventpage/us7000test', tsunami: 0 }, geometry: { coordinates: [70.3, 23.4, 10] } }] }),
   '/api/v3/events': () => ({ events: [
     { title: 'Wildfire near Junagadh', link: 'https://eonet.gsfc.nasa.gov/api/v3/events/EONET_1', categories: [{ title: 'Wildfires' }], sources: [{ url: 'https://inciweb.example/1' }], geometry: [{ date: '2026-12-05T00:00:00Z', coordinates: [70.4, 21.5] }] },
     { title: 'Wildfire in Chile', link: 'https://eonet.gsfc.nasa.gov/api/v3/events/EONET_2', categories: [{ title: 'Wildfires' }], sources: [], geometry: [{ date: '2026-12-05T00:00:00Z', coordinates: [-71, -33] }] },
   ] }),
-  '/search': (u) => u.searchParams.get('q') === 'Nowhere Tower' ? [] : [{ display_name: 'Rajkot, Gujarat, India', osm_type: 'relation', osm_id: 1, category: 'boundary', type: 'administrative', lat: '22.30', lon: '70.80', extratags: {} }],
+  // OpenStreetMap: a region it knows, a village under its short name, nothing for unknown names
+  '/search': (u) => /Nowhere|^Tower$|Rann Utsav|^Utsav/.test(u.searchParams.get('q')) ? []
+    : u.searchParams.get('q') === 'Sundarbans' ? [{ name: 'Sundarbans', display_name: 'Sundarbans, West Bengal, India', lat: '21.94', lon: '88.89', address: { country: 'India', state: 'West Bengal' } }]
+    : u.searchParams.get('q') === 'Dhordo' ? [{ display_name: 'Dhordo, Kachchh, Gujarat, India', osm_type: 'node', osm_id: 7, category: 'place', type: 'village', lat: '23.82', lon: '69.67', extratags: {} }]
+    : [{ display_name: 'Rajkot, Gujarat, India', osm_type: 'relation', osm_id: 1, category: 'boundary', type: 'administrative', lat: '22.30', lon: '70.80', extratags: {} }],
   '/api/v2/doc/doc': () => ({ articles: [{ title: 'Port strike ends', url: 'https://news.example.com/a', domain: 'news.example.com', seendate: '20261206T101500Z', language: 'English', sourcecountry: 'India' }] }),
 };
 
@@ -78,6 +83,31 @@ test('places come from OpenStreetMap; an unknown place is said plainly', async (
   const none = await earth.mapTool('Nowhere Tower');
   assert.equal(none.items.length, 0);
   assert.match(none.note, /not on OpenStreetMap/);
+  // a long name not on the map is searched again by its last words, and says so
+  const short = await earth.mapTool('Rann Utsav Dhordo');
+  assert.equal(short.items[0].url, 'https://www.openstreetmap.org/node/7');
+  assert.match(short.items[0].title, /found as "Dhordo"/);
+});
+
+test('a region the town list does not know (Sundarbans) is found on OpenStreetMap', async () => {
+  const g = await earth.geocode('Sundarbans');
+  assert.deepEqual([g.name, g.lat, g.lon, g.admin], ['Sundarbans', 21.94, 88.89, 'West Bengal']);
+  assert.equal(await earth.geocode('Nowhereville'), null);
+});
+
+test('sentence words are not places; a place the model names must be in the question', async () => {
+  assert.equal(router.rulePlan('Are there any active severe storms or cyclones right now?', 'builder').place, '');
+  const mine = router.rulePlan('Mere ghar ke bahar abhi kitni gaadiyan khadi hain? satellite se dekh ke batao', 'builder');
+  assert.equal(mine.place, '');
+  assert.deepEqual(mine.tools, []);
+  assert.equal(mine.ask_back, '', 'no address is asked: no satellite picture here can show cars');
+  assert.equal(router.rulePlan('Rajkot ka satellite photo dikhao', 'builder').place, 'Rajkot');
+  assert.equal(router.rulePlan('Show me a satellite image of Mumbai', 'builder').place, 'Mumbai');
+  const p = router.planFromRouterAnswer({ mode: 'general', tools: ['disaster'], place: 'Arequipa' }, 'Are there any active severe storms or cyclones right now?', 'builder');
+  assert.equal(p.place, '');
+  const japan = router.planFromRouterAnswer({ mode: 'news', tools: ['news', 'web'] }, 'Japan mein recent earthquake kitne magnitude ka tha?', 'builder');
+  assert.ok(japan.tools.includes('disaster'), 'an earthquake question always reads USGS');
+  assert.equal(japan.place, 'Japan');
 });
 
 test('GDELT world news keeps the article link and date', async () => {
