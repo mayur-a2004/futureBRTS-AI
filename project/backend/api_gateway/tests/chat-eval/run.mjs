@@ -169,6 +169,13 @@ const run = async () => {
                 ms: Date.now() - t0, answer: out.body.slice(0, 4000), suggestions: out.suggestions,
             };
         } catch (err) {
+            // the free daily AI budget is used up: stop here (nothing saved for this question), so
+            // the next run starts from it instead of filling the results with empty answers
+            if (/limit is used up|daily token limit|rate limit/i.test(String(err.message))) {
+                console.log(`STOPPED at #${q.id}: the AI budget is used up (${String(err.message).slice(0, 120)}). Run again later.`);
+                process.exitCode = 3;
+                return n - 1;
+            }
             rec = { id: q.id, cat: q.cat, surface: q.surface, q: q.q, pass: false, fails: [`error: ${err.message}`], error: true, ms: Date.now() - t0 };
         }
         done.set(q.id, rec);
