@@ -55,6 +55,8 @@ app.use(layer7WafSentinel); // L1-L7: Full WAF & Emergency Alert Sentinel (78598
 // rawBody: the exact bytes, needed to check signed ERP webhooks (contract §9.1 / §11.2)
 app.use(express.json({ limit: '10mb', verify: (req: any, _res, buf) => { req.rawBody = buf.toString('utf8'); } }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
+// MongoDB operators ("$ne", "$gt" …) never come from a request
+app.use(require('./shared/middleware/noOperators').noOperators);
 
 // P0-6: CORS allow-list (not open). Configure via FRONTEND_URL env or allow-list.
 const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173').split(',').map(s => s.trim().replace(/\/$/, '')).filter(Boolean);
@@ -626,40 +628,6 @@ app.get('/api/status', async (req, res) => {
 // 👉 Global error handler
 app.use(errorHandler);
 
-// P0-19: Seed test users for CI/Phase 0
-async function seedTestUsers() {
-    try {
-        const User = require('./modules/auth/user.model').default;
-        const bcrypt = require('bcryptjs');
-
-        const testUsers = [
-            { email: 'test_student@futurebrts.com', firstName: 'Test', lastName: 'Student', role: 'STUDENT', password: 'Test@12345' },
-            { email: 'test_teacher@futurebrts.com', firstName: 'Test', lastName: 'Teacher', role: 'TEACHER', password: 'Test@12345' },
-            { email: 'test_admin@futurebrts.com', firstName: 'Test', lastName: 'Admin', role: 'admin', password: 'Test@12345' },
-        ];
-
-        for (const u of testUsers) {
-            const existing = await User.findOne({ email: u.email });
-            if (!existing) {
-                const passwordHash = await bcrypt.hash(u.password, 10);
-                await User.create({
-                    firstName: u.firstName,
-                    lastName: u.lastName,
-                    email: u.email,
-                    passwordHash,
-                    role: u.role,
-                    status: 'active',
-                    onboardingCompleted: true,
-                    provider: 'local'
-                });
-                console.log(`🧪 [Seed] Test user created: ${u.email} (${u.role})`);
-            }
-        }
-    } catch (err: any) {
-        console.warn('⚠️ [Seed] Test users seeding error:', err.message);
-    }
-}
-
 // 👉 Server startup logic
 import { createServer } from 'http';
 import { SocketService } from './services/socket.service';
@@ -708,15 +676,6 @@ const startServer = async () => {
             await migrateAiKeysAtStart();
         } catch (keyErr: any) {
             console.warn('⚠️ [AI keys] migration skipped:', keyErr?.message);
-        }
-
-        // P0-19: Seed test users if in test mode
-        if (process.env.NODE_ENV === 'test' || process.env.SAFE_TEST_MODE === 'true') {
-            try {
-                await seedTestUsers();
-            } catch (e) {
-                console.warn('⚠️ [Seed] Test users seeding failed:', (e as Error).message);
-            }
         }
 
         initCronJobs();

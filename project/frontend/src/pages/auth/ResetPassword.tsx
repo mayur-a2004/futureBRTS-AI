@@ -98,7 +98,7 @@ export default function ResetPassword() {
                                         placeholder="••••••••"
                                         value={password}
                                         onChange={e => setPassword(e.target.value)}
-                                        minLength={8}
+                                        minLength={10}
                                     />
                                 </div>
                             </div>
@@ -114,7 +114,7 @@ export default function ResetPassword() {
                                         placeholder="••••••••"
                                         value={confirmPassword}
                                         onChange={e => setConfirmPassword(e.target.value)}
-                                        minLength={8}
+                                        minLength={10}
                                     />
                                 </div>
                             </div>

@@ -64,6 +64,7 @@ export const serverEnv = () => ({
   CURRICULUM_WATCH_MINUTES: 'off', DIKSHA_BASE_URL: 'http://127.0.0.1:9',
   RAZORPAY_KEY: '', RAZORPAY_SECRET: '',
   ERP_BASE_URL: '', ERP_SSO_CLIENT_ID: '', ERP_SSO_CLIENT_SECRET: '',
+  GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '',
 });
 
 /** The server of the gateway (the compiled one) on the test port. */
@@ -77,7 +78,7 @@ export const startServer = async () => {
   child.stdout.on('data', (d) => { out += d.toString(); });
   child.stderr.on('data', (d) => { out += d.toString(); });
 
-  const deadline = Date.now() + 45000;
+  const deadline = Date.now() + 150000;
   while (Date.now() < deadline) {
     try {
       const res = await fetch(`${BASE_URL}/api/integrations/erp/status`);

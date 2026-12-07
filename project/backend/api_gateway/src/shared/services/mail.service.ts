@@ -18,7 +18,7 @@ class MailService {
             });
             console.log('[MailService] SMTP Transporter initialized.');
         } else {
-            console.log('[MailService] SMTP_USER and SMTP_PASS not set. Falling back to console-logging mock emails.');
+            console.log('[MailService] SMTP_USER and SMTP_PASS not set: mails are not sent.');
         }
     }
 
@@ -44,11 +44,9 @@ class MailService {
                 console.error(`[MailService] Failed to send email to ${to}:`, err);
             }
         } else {
-            console.log(`\n================= MOCK EMAIL =================`);
-            console.log(`To: ${to}`);
-            console.log(`Subject: ${subject}`);
-            console.log(`HTML Body:\n${html}`);
-            console.log(`==============================================\n`);
+            // No mail server: the mail is NOT sent. Its body (reset links, verification links) is
+            // never written to the log, where anybody reading the log could use it.
+            console.warn(`[MailService] not sent (SMTP not configured): "${subject}"`);
         }
     }
 

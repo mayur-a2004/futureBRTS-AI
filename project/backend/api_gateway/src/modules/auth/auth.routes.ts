@@ -3,7 +3,7 @@
 
 import express from 'express';
 import { authController } from './auth.controller';
-import { authMiddleware } from '../../shared/middleware/auth.middleware';
+import { authMiddleware, adminMiddleware } from '../../shared/middleware/auth.middleware';
 import { loginLimiter } from '../../shared/middleware/security.shield';
 
 // Type assertion to help TypeScript with large controller file
@@ -17,9 +17,9 @@ router.post('/login', loginLimiter, authCtrl.login);
 router.post('/google', authCtrl.googleAuth);
 router.post('/google-one-tap', authCtrl.googleOneTap);
 router.post('/teacher/register', authMiddleware, authCtrl.registerTeacher);
-router.post('/teacher/login', authCtrl.loginTeacher);
-router.post('/forgot-password', authCtrl.forgotPassword);
-router.post('/reset-password', authCtrl.resetPassword);
+router.post('/teacher/login', loginLimiter, authCtrl.loginTeacher);
+router.post('/forgot-password', loginLimiter, authCtrl.forgotPassword);
+router.post('/reset-password', loginLimiter, authCtrl.resetPassword);
 
 router.get('/me', authMiddleware, authCtrl.getMe);
 router.put('/update-profile', authMiddleware, authCtrl.updateProfile);
@@ -28,8 +28,8 @@ router.put('/change-password', authMiddleware, authCtrl.changePassword);
 router.delete('/delete-account', authMiddleware, authCtrl.deleteAccount);
 router.post('/update-onboarding', authMiddleware, authCtrl.updateOnboardingStatus);
 router.get('/ui-content', authCtrl.getUIContent);
-router.post('/erp/sync-students', authCtrl.syncErpStudents);
-router.get('/erp/students', authCtrl.getErpStudents);
+router.post('/erp/sync-students', authMiddleware, adminMiddleware, authCtrl.syncErpStudents);
+router.get('/erp/students', authMiddleware, adminMiddleware, authCtrl.getErpStudents);
 
 // 📮 India Pincode, Schools & Govt UDISE+ Auto-Lookup Routes
 router.get('/pincode/:pincode', authCtrl.getPincodeDetails);

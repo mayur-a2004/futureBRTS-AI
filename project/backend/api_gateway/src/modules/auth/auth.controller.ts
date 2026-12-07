@@ -29,10 +29,22 @@ const publicUser = (user: any) => {
     return { ...rest, schoolAccountLinked: Boolean(rest.permanentBrtsId) };
 };
 
+// The password rule of the product: 10 or more characters with letters and digits.
+const passwordProblem = (password: unknown): string => {
+    const p = typeof password === 'string' ? password : '';
+    if (p.length < 10 || !/[A-Za-z]/.test(p) || !/[0-9]/.test(p)) return 'The password needs 10 or more characters, with letters and digits.';
+    return '';
+};
+
 export const authController = {
     register: async (req: Request, res: Response) => {
         try {
             const { firstName, lastName, email, password, dateOfBirth } = req.body;
+            if (typeof email !== 'string' || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+                return res.status(400).json({ success: false, error: 'Give a valid email.' });
+            }
+            const weak = passwordProblem(password);
+            if (weak) return res.status(400).json({ success: false, error: weak });
             const existingUser = await User.findOne({ email });
             if (existingUser) return res.status(400).json({ success: false, error: 'User already exists' });
 
@@ -117,37 +129,29 @@ export const authController = {
 
     googleOneTap: async (req: Request, res: Response) => {
         try {
-            const { credential, email, name, picture } = req.body;
-            let userEmail = email;
-            let userFirstName = name ? name.split(' ')[0] : 'User';
-            let userLastName = name ? name.split(' ').slice(1).join(' ') : 'Google';
-            let avatarUrl = picture || '';
-
-            if (credential && typeof credential === 'string') {
-                try {
-                    const parts = credential.split('.');
-                    if (parts.length === 3) {
-                        const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf-8'));
-                        if (payload.email) userEmail = payload.email;
-                        if (payload.given_name) userFirstName = payload.given_name;
-                        if (payload.family_name) userLastName = payload.family_name;
-                        if (payload.picture) avatarUrl = payload.picture;
-                        if (payload.name && !name) {
-                            userFirstName = payload.name.split(' ')[0];
-                            userLastName = payload.name.split(' ').slice(1).join(' ') || 'User';
-                        }
-                    }
-                } catch (e) {
-                    console.warn("One-tap token decode fallback", e);
-                }
+            // Only a Google credential whose signature Google's keys verify signs anybody in.
+            // An email or a name in the body is never trusted, and there are no made-up guest accounts.
+            const { credential } = req.body || {};
+            if (!process.env.GOOGLE_CLIENT_ID) {
+                return res.status(501).json({ success: false, code: 'NOT_CONFIGURED', error: 'Google sign-in is not connected.' });
             }
-
-            if (!userEmail || userEmail.trim() === '') {
-                const uniqueRand = Date.now() + Math.floor(Math.random() * 10000);
-                userEmail = `student_guest_${uniqueRand}@futurebrts.com`;
-                userFirstName = 'Guest';
-                userLastName = 'Student';
+            if (!credential || typeof credential !== 'string') {
+                return res.status(400).json({ success: false, error: 'Missing Google credential' });
             }
+            let payload: any;
+            try {
+                const ticket = await googleClient.verifyIdToken({ idToken: credential, audience: process.env.GOOGLE_CLIENT_ID });
+                payload = ticket.getPayload();
+            } catch {
+                return res.status(401).json({ success: false, error: 'Invalid Google credential' });
+            }
+            if (!payload?.email || payload.email_verified === false) {
+                return res.status(401).json({ success: false, error: 'Google did not confirm this email.' });
+            }
+            const userEmail = String(payload.email).toLowerCase();
+            const userFirstName = payload.given_name || (payload.name ? String(payload.name).split(' ')[0] : '');
+            const userLastName = payload.family_name || (payload.name ? String(payload.name).split(' ').slice(1).join(' ') : '');
+            const avatarUrl = payload.picture || '';
 
             let isNewUser = false;
             let user = await User.findOne({ email: userEmail });
@@ -181,10 +185,11 @@ export const authController = {
             res.json({
                 success: true,
                 token: generateToken(user),
-                user
+                user: publicUser(user)
             });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            console.error('[AUTH] one-tap failed:', err?.message);
+            res.status(500).json({ success: false, error: 'Google sign-in failed' });
         }
     },
 
@@ -251,17 +256,12 @@ export const authController = {
             const baseUrl = process.env.CLIENT_URL || 'http://localhost:5173';
             const resetUrl = `${baseUrl}/auth/reset-password?token=${resetToken}&id=${user._id}`;
 
-            // Send actual email via MailService
+            // The link goes only to the person's own mailbox: never into the answer and never into the log.
             const fullName = `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'User';
-            await mailService.sendPasswordResetEmail(user.email, fullName, resetUrl);
+            await mailService.sendPasswordResetEmail(user.email, fullName, resetUrl)
+                .catch((e: any) => console.error('[AUTH] reset mail not sent:', e?.message));
 
-            console.log(`[AUTH] Password Reset Link for ${user.email}: ${resetUrl}`);
-
-            res.json({
-                success: true,
-                message: 'Password reset link sent to your email successfully.',
-                resetUrl // Expose reset URL in JSON for instant testing & admin override
-            });
+            res.json({ success: true, message: 'If email exists, reset link sent.' });
         } catch (err: any) {
             res.status(500).json({ success: false, error: err.message });
         }
@@ -283,10 +283,15 @@ export const authController = {
             const isValid = await bcrypt.compare(token, user.resetPasswordToken);
             if (!isValid) return res.status(400).json({ success: false, error: 'Invalid token' });
 
+            const weak = passwordProblem(newPassword);
+            if (weak) return res.status(400).json({ success: false, error: weak });
+
             const passwordHash = await bcrypt.hash(newPassword, 10);
             user.passwordHash = passwordHash;
             user.resetPasswordToken = undefined;
             user.resetPasswordExpiry = undefined;
+            // every device signed in with the old password is signed out
+            user.sessionVersion = (user.sessionVersion || 0) + 1;
             await user.save();
 
             res.json({ success: true, message: 'Password reset successful.' });
@@ -348,7 +353,14 @@ export const authController = {
             if (isSchoolStudent !== undefined) user.isSchoolStudent = isSchoolStudent;
             if (avatarUrl !== undefined) user.avatarUrl = avatarUrl;
             if (avatar !== undefined) user.avatar = avatar;
-            if (role !== undefined) user.role = role;
+            // a person may only choose between student and teacher; admin is never given from a profile form
+            if (role !== undefined) {
+                const wanted = String(role).toUpperCase();
+                if (wanted !== 'STUDENT' && wanted !== 'TEACHER') {
+                    return res.status(403).json({ success: false, error: 'This role cannot be chosen here.' });
+                }
+                if (user.role !== 'admin') user.role = wanted as any;
+            }
 
             if (profile) {
                 user.profile = {
@@ -698,13 +710,16 @@ export const authController = {
 
     loginTeacher: async (req: Request, res: Response) => {
         try {
-            const { email, password } = req.body;
-            const user = await User.findOne({ email: email.toLowerCase() });
+            const { email, password } = req.body || {};
+            if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
+                return res.status(400).json({ success: false, error: 'Email and password are required' });
+            }
+            const user = await User.findOne({ email: email.toLowerCase().trim() }).select('+passwordHash');
             if (!user || !user.passwordHash || !(await bcrypt.compare(password, user.passwordHash))) {
                 return res.status(401).json({ success: false, error: 'Invalid credentials' });
             }
 
-            if (user.role !== 'teacher') {
+            if (String(user.role).toLowerCase() !== 'teacher') {
                 return res.status(403).json({ success: false, error: 'Access denied. You are not registered as a teacher.' });
             }
 
@@ -712,7 +727,7 @@ export const authController = {
                 return res.status(403).json({ success: false, error: 'Account is blocked or inactive. Contact Admin.' });
             }
 
-            res.json({ success: true, token: generateToken(user), user });
+            res.json({ success: true, token: generateToken(user), user: publicUser(user) });
         } catch (err: any) {
             res.status(500).json({ success: false, error: err.message });
         }
@@ -727,7 +742,7 @@ export const authController = {
                 return res.status(400).json({ success: false, error: 'Current password and new password are required' });
             }
 
-            const user = await User.findById(userId);
+            const user = await User.findById(userId).select('+passwordHash');
             if (!user) return res.status(404).json({ success: false, error: 'User not found' });
 
             if (user.passwordHash) {
@@ -737,6 +752,8 @@ export const authController = {
                 }
             }
 
+            const weak = passwordProblem(newPassword);
+            if (weak) return res.status(400).json({ success: false, error: weak });
             user.passwordHash = await bcrypt.hash(newPassword, 10);
             await user.save();
 

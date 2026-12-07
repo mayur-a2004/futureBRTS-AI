@@ -61,19 +61,9 @@ export const GoogleOneTapPrompt: React.FC = () => {
     }
   }, [isAuthenticated]);
 
-  const handleInstantSignup = async () => {
-    try {
-      const API_URL = (import.meta as any).env?.VITE_API_URL || 'http://localhost:7001';
-      const res = await axios.post(`${API_URL}/api/auth/google-one-tap`, {});
-      if (res.data?.success && res.data?.token) {
-        login(res.data.user, res.data.token);
-        navigate('/future-education');
-      } else {
-        navigate('/auth/register');
-      }
-    } catch (err) {
-      navigate('/auth/register');
-    }
+  // No account is made without a verified Google credential: the button opens the sign-up page.
+  const handleInstantSignup = () => {
+    navigate('/auth/register');
   };
 
   const handleOneTapCallback = async (response: any) => {

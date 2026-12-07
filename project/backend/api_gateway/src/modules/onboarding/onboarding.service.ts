@@ -3,6 +3,9 @@ import { TenantOrgModel } from '../tenant/tenant.model';
 import { TenantUserModel } from '../tenant/tenant_user.model';
 import User from '../auth/user.model';
 import { upsertSchoolToUdiseDatabase } from '../auth/school_helper';
+import crypto from 'crypto';
+
+const escapeRegex = (text: string) => String(text || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export class OnboardingService {
 
@@ -28,7 +31,7 @@ export class OnboardingService {
   static async getSchoolsByCity(city: string): Promise<any[]> {
     await this.seedDefaultSchools();
     const schools = await SchoolTenantModel.find({ 
-      city: { $regex: new RegExp(`^${city}$`, 'i') } 
+      city: { $regex: new RegExp(`^${escapeRegex(city)}$`, 'i') } 
     }).sort({ schoolName: 1 });
 
     return schools;
@@ -43,7 +46,7 @@ export class OnboardingService {
   }): Promise<any> {
     const city = params.city.trim();
     const schoolName = params.schoolName.trim();
-    const board = params.board || 'CBSE';
+    const board = params.board || '';
 
     // Generate unique tenantOrgId slug
     let slug = schoolName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
@@ -71,8 +74,8 @@ export class OnboardingService {
         orgName: schoolName,
         orgType: 'SINGLE_SCHOOL',
         city,
-        apiKey: `key_${slug}_${Date.now()}`,
-        secretKeyHash: `secret_${slug}`
+        apiKey: crypto.randomBytes(24).toString('hex'),
+        secretKeyHash: crypto.createHash('sha256').update(crypto.randomBytes(32)).digest('hex')
       });
     } catch (e) {
       // tenant org might already exist
@@ -118,11 +121,11 @@ export class OnboardingService {
     if (params.udiseCode) user.udiseCode = params.udiseCode;
     user.tenantOrgId = params.tenantOrgId;
     user.educationType = params.educationType;
-    user.board = params.board || 'CBSE';
-    user.medium = params.medium || 'English Medium';
-    user.standard = params.standard || '10';
-    user.section = params.section || 'A';
-    user.stream = params.stream || 'Science';
+    user.board = params.board || '';
+    user.medium = params.medium || '';
+    user.standard = params.standard || '';
+    user.section = params.section || '';
+    user.stream = params.stream || '';
     user.branch = params.branch || '';
     user.semester = params.semester || '';
     if (params.rollNumber) user.rollNumber = params.rollNumber;
@@ -156,9 +159,9 @@ export class OnboardingService {
 
     // 🏫 Sync student to TenantUserModel for instant Teacher Portal Class Roster visibility
     try {
-        const studentFullName = `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'Student User';
-        const cleanStd = (user.standard || '10').replace(/^class_/i, '').replace(/^CLASS-?/i, '');
-        const cleanSec = (user.section || 'A').toUpperCase();
+        const studentFullName = `${user.firstName || ''} ${user.lastName || ''}`.trim();
+        const cleanStd = (user.standard || '').replace(/^class_/i, '').replace(/^CLASS-?/i, '');
+        const cleanSec = (user.section || '').toUpperCase();
         const formatA = `${cleanStd}-${cleanSec}`; // Format A: 10-B
         const formatCompact = `${cleanStd}${cleanSec}`; // Format: 10B
         const formatLegacy = `CLASS-${cleanStd}${cleanSec}`;
@@ -237,7 +240,7 @@ export class OnboardingService {
 
     return {
       success: true,
-      message: 'Student Registration & School Mapping Complete! Auto-matched with active teachers.',
+      message: matchedTeachers.length ? 'Registration saved. Teachers of this school were found.' : 'Registration saved.',
       user: {
         id: user._id,
         firstName: user.firstName,

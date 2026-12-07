@@ -181,9 +181,11 @@ export default function Register() {
                         type="password"
                         placeholder={content.placeholders.password}
                         value={password}
+                        minLength={10}
                         onChange={(e) => setPassword(e.target.value)}
                         className="w-full px-5 py-4 md:px-6 md:py-5 bg-white/[0.03] border border-white/10 rounded-2xl text-white focus:outline-none focus:border-indigo-500/50 transition-all placeholder:text-gray-800 font-medium text-sm md:text-base"
                     />
+                    <p className="text-[10px] text-gray-500 ml-1">10 or more characters, with letters and digits.</p>
                 </div>
 
                 {error && <div className="p-4 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-500 text-xs font-bold text-center animate-pulse">{error}</div>}
