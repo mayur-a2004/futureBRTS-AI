@@ -193,7 +193,8 @@ export const emailDomainReceivesMail = async (email: string): Promise<boolean> =
     if (!domain) return false;
     if (mxCache.has(domain)) return mxCache.get(domain)!;
     let ok = false;
-    try { ok = (await dns.resolveMx(domain)).length > 0; } catch { ok = false; }
+    // a "null MX" (one record pointing at ".", RFC 7505) says the domain takes no mail
+    try { ok = (await dns.resolveMx(domain)).some(m => m.exchange && m.exchange !== '.'); } catch { ok = false; }
     mxCache.set(domain, ok);
     return ok;
 };

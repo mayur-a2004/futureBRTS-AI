@@ -1,5 +1,5 @@
 import { Outlet, Link, useLocation, useNavigate } from "react-router-dom"
-import { LayoutDashboard, Zap, LogOut, Clock, Menu, MessageSquare, Map, CheckSquare, Edit2, Check, MoreHorizontal, Trash2, Share2, Pin, Archive, FolderInput, Sparkles, PanelLeftClose, PanelLeftOpen, Settings, User, ChevronRight, ShieldCheck, FileText, GraduationCap, Award, Swords, Sun, Moon, Monitor, Smartphone, Tablet, RotateCcw, Search } from "lucide-react"
+import { LayoutDashboard, FileSpreadsheet, Zap, LogOut, Clock, Menu, MessageSquare, Map, CheckSquare, Edit2, Check, MoreHorizontal, Trash2, Share2, Pin, Archive, FolderInput, Sparkles, PanelLeftClose, PanelLeftOpen, Settings, User, ChevronRight, ShieldCheck, FileText, GraduationCap, Award, Swords, Sun, Moon, Monitor, Smartphone, Tablet, RotateCcw, Search } from "lucide-react"
 import { useAuth } from "@/context/AuthContext"
 import { useI18n } from "@/i18n"
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
@@ -478,6 +478,7 @@ export default function Layout() {
         { name: t('nav.futureEducation'), path: "/future-education", icon: <GraduationCap size={20} /> },
         { name: t('nav.builder'), path: "/builder", icon: <Zap size={20} /> },
         { name: 'Lead Finder', path: "/leads", icon: <Search size={20} /> },
+        { name: 'Data Cleaner', path: "/data-cleaner", icon: <FileSpreadsheet size={20} /> },
     ];
 
     if (!isFutureEd && user?.role === 'admin') {
