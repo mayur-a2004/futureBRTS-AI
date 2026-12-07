@@ -61,7 +61,7 @@ export class ErpSyncService {
         submittedAt: new Date(),
         aiGraded: true,
         scoreObtained: payload.scoreObtained,
-        maxScore: payload.maxScore || 10,
+        maxScore: Number(payload.maxScore) || 0,
         feedback: payload.feedback,
         teacherApproved: false
       });

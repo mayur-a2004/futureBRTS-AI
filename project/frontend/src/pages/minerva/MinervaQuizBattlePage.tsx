@@ -1144,7 +1144,7 @@ export default function MinervaQuizBattlePage() {
                 if (d.isCorrect) {
                     msg = `🎯 ${name} (Team ${teamName}) got it RIGHT! Dealt ${d.damage} damage to Team ${oppTeamName}.`;
                 } else {
-                    const suffix = d.shieldUsed ? ` (Shield Protected!)` : ` (Dealt ${d.selfDamage} self-damage to Team ${teamName} & lost ${d.xpDeducted || 10} XP!)`;
+                    const suffix = d.shieldUsed ? ` (Shield Protected!)` : ` (Dealt ${d.selfDamage} self-damage to Team ${teamName} & lost ${d.xpDeducted || 0} XP!)`;
                     msg = `❌ ${name} (Team ${teamName}) got it WRONG!${suffix}`;
                 }
                 setBattleFeed(prev => [msg, ...prev].slice(0, 15));
@@ -2897,7 +2897,7 @@ export default function MinervaQuizBattlePage() {
                                     </div>
                                 ) : (
                                     <div className="text-emerald-450 font-semibold">
-                                        🌍 Open Arena: You will get questions customized to your board (<span className="text-white font-bold">{user?.board || 'NCERT'}</span>).
+                                        🌍 Open Arena: You will get questions customized to your board (<span className="text-white font-bold">{user?.board || 'not set in your profile'}</span>).
                                     </div>
                                 )}
                             </div>

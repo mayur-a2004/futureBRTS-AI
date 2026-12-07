@@ -1,3 +1,4 @@
+import { sendError } from '../../shared/utils/sendError';
 import { Request, Response } from 'express';
 import crypto from 'crypto';
 import { mailService } from '../../shared/services/mail.service';
@@ -50,7 +51,7 @@ export const adminController = {
                 .limit(10);
             res.json({ success: true, ...data, warRoomAudits });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -63,7 +64,7 @@ export const adminController = {
                 .sort({ createdAt: -1 });
             res.json({ success: true, users });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -78,7 +79,7 @@ export const adminController = {
             const user = await User.findByIdAndUpdate(userId, { $set: updateFields }, { new: true });
             res.json({ success: true, user });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -91,7 +92,7 @@ export const adminController = {
             const plans = await PricingPlan.find().sort({ order: 1 });
             res.json({ success: true, plans });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -101,7 +102,7 @@ export const adminController = {
             const plan = await PricingPlan.findByIdAndUpdate(id, updateData, { new: true, upsert: true });
             res.json({ success: true, plan });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -266,7 +267,7 @@ export const adminController = {
                 recentNeuralEvents
             });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -326,7 +327,7 @@ export const adminController = {
             res.json({ success: true, gateway });
         } catch (err: any) {
             if (err instanceof GatewayError) {
-                return res.status(err.status).json({ success: false, error: err.message, code: err.code });
+                return res.status(err.status).json({ success: false, error: err.message, code: err.code }); // safe-error: typed GatewayError
             }
             console.error('Gateway save error:', err);
             res.status(500).json({ success: false, error: 'Something went wrong (gateway save).' });
@@ -340,7 +341,7 @@ export const adminController = {
             res.json({ success: true, ...result });
         } catch (err: any) {
             if (err instanceof GatewayError) {
-                return res.status(err.status).json({ success: false, error: err.message, code: err.code });
+                return res.status(err.status).json({ success: false, error: err.message, code: err.code }); // safe-error: typed GatewayError
             }
             console.error('Gateway test error:', err);
             res.status(500).json({ success: false, error: 'Something went wrong (gateway test).' });
@@ -366,7 +367,7 @@ export const adminController = {
             });
             res.json({ success: true, gateways: maskedGateways });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -391,7 +392,7 @@ export const adminController = {
             }
             res.json({ success: true, gateway: obj });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -403,7 +404,7 @@ export const adminController = {
                 .sort({ createdAt: -1 });
             res.json({ success: true, roadmaps });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -445,7 +446,7 @@ export const adminController = {
 
             res.json({ success: true, tasks });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -473,7 +474,7 @@ export const adminController = {
 
             res.json({ success: true, logs: transformedLogs });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -497,7 +498,7 @@ export const adminController = {
 
             res.json({ success: true, message: "Broadcast Signal Dispatched via Sockets." });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -507,7 +508,7 @@ export const adminController = {
             const transactions = await Transaction.find().populate('userId', 'firstName lastName email').sort({ createdAt: -1 });
             res.json({ success: true, transactions });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -520,7 +521,7 @@ export const adminController = {
             await User.updateMany({}, { $inc: { tokenBalance: amount } });
             res.json({ success: true, message: `Injected ${amount} tokens to all users.` });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -530,7 +531,7 @@ export const adminController = {
             const visitors = await Visitor.find().sort({ timestamp: -1 }).limit(100);
             res.json({ success: true, visitors });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -545,7 +546,7 @@ export const adminController = {
             await visitor.save();
             res.json({ success: true });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -577,7 +578,7 @@ export const adminController = {
 
             res.json({ success: true, logs });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -606,7 +607,7 @@ export const adminController = {
                 },
             });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -641,7 +642,7 @@ export const adminController = {
                 }
             });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -654,7 +655,7 @@ export const adminController = {
 
             res.json({ success: true, session });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -679,7 +680,7 @@ export const adminController = {
 
             res.json({ success: true, gateway });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -738,7 +739,7 @@ export const adminController = {
 
             res.json({ success: true, pipeline });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -751,7 +752,7 @@ export const adminController = {
                 .limit(100);
             res.json({ success: true, gaps });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -806,7 +807,7 @@ export const adminController = {
                 studentProfiles
             });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -836,7 +837,7 @@ export const adminController = {
 
             res.json({ success: true, logs });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -853,7 +854,7 @@ export const adminController = {
                 email: r.userId?.email || 'N/A',
                 userId: r.userId ? r.userId._id : null,
                 title: r.title,
-                subject: r.subject || 'General',
+                subject: r.subject || '',
                 board: r.board,
                 grade: r.grade_level,
                 progress: r.progress_percent,
@@ -865,7 +866,7 @@ export const adminController = {
 
             res.json({ success: true, roadmaps: logs });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -883,7 +884,7 @@ export const adminController = {
                 userId: t.userId ? t.userId._id : null,
                 type: t.type,
                 taskType: t.task_type,
-                topic: t.topic_title || 'General',
+                topic: t.topic_title || '',
                 subject: t.subject || 'Unknown',
                 prompt: t.prompt,
                 answer: t.student_answer,
@@ -896,7 +897,7 @@ export const adminController = {
 
             res.json({ success: true, tasks: logs });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -918,7 +919,7 @@ export const adminController = {
                 subject: b.subject,
                 standard: b.standard,
                 board: b.board,
-                topic: b.topicRaw || b.topicConcept || 'General',
+                topic: b.topicRaw || b.topicConcept || '',
                 playersCount: b.players?.length || 0,
                 players: b.players?.map((p: any) => ({
                     name: p.firstName,
@@ -934,7 +935,7 @@ export const adminController = {
 
             res.json({ success: true, battles: logs });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -966,7 +967,7 @@ export const adminController = {
 
             res.json({ success: true, projects: logs });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1040,7 +1041,7 @@ export const adminController = {
 
             res.json({ success: true, exams: [...solvedLogs, ...paperLogs], teacherStats });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1058,10 +1059,10 @@ export const adminController = {
                 userId: p.userId ? p.userId._id : null,
                 xp: p.xp || 0,
                 coins: p.coins || 0,
-                rank: p.rank || 'Bronze Scholar',
+                rank: p.rank || '',
                 schoolName: p.school_name || 'N/A',
-                board: p.board || 'CBSE',
-                standard: p.grade_level || '10',
+                board: p.board || '',
+                standard: p.grade_level || '',
                 completedRoadmaps: p.stats?.completed_roadmaps || 0,
                 xpHistory: p.xp_history || [],
                 timestamp: p.updatedAt
@@ -1069,7 +1070,7 @@ export const adminController = {
 
             res.json({ success: true, results: logs });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1094,7 +1095,7 @@ export const adminController = {
 
             res.json({ success: true, parents: logs });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1146,7 +1147,7 @@ export const adminController = {
                 totalQueries: intents.length
             });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1194,7 +1195,7 @@ export const adminController = {
                 }
             });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1210,7 +1211,7 @@ export const adminController = {
                 updatedAt: sysLock?.updatedAt || new Date()
             });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1242,7 +1243,7 @@ export const adminController = {
             });
         } catch (err: any) {
             console.error('[AdminController] toggleEmergencyLockdown error:', err);
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1288,7 +1289,7 @@ export const adminController = {
                 }
             });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1309,7 +1310,7 @@ export const adminController = {
             }
             res.json({ success: true, message: 'All sessions invalidated. User must re-login.', sessionVersion: user.sessionVersion });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1320,7 +1321,7 @@ export const adminController = {
             const users = await User.find({ isBulkSyncedFromErp: true }).select('email firstName lastName createdAt').limit(100);
             res.json({ success: true, count, users });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1337,7 +1338,7 @@ export const adminController = {
             );
             res.json({ success: true, modifiedCount: result.modifiedCount, enable: enable === true });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1483,7 +1484,7 @@ export const adminController = {
                 }
             });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1513,7 +1514,7 @@ export const adminController = {
 
             res.json({ success: true, schools });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1548,7 +1549,7 @@ export const adminController = {
                 }
             });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1571,7 +1572,7 @@ export const adminController = {
 
             res.json({ success: true, modifiedCount: result.modifiedCount, enabled: enabled === true });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1637,7 +1638,7 @@ export const adminController = {
             });
             res.json({ success: true, stats });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1655,7 +1656,7 @@ export const adminController = {
             const settings = await SystemSettings.find({ key: { $in: keys } });
             res.json({ success: true, settings });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1671,7 +1672,7 @@ export const adminController = {
             }
             res.json({ success: true });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1684,7 +1685,7 @@ export const adminController = {
             ]);
             res.json({ success: true, analytics: { ga: ga?.value, adsense: adsense?.value, pixel: pixel?.value } });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1694,7 +1695,7 @@ export const adminController = {
             const inquiries = await ContactInquiry.find().sort({ createdAt: -1 }).limit(100);
             res.json({ success: true, inquiries });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1705,7 +1706,7 @@ export const adminController = {
             const updated = await ContactInquiry.findByIdAndUpdate(req.params.id, { status, admin_notes }, { new: true });
             res.json({ success: true, inquiry: updated });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1769,7 +1770,7 @@ export const adminController = {
 
             res.json({ success: true, status });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1786,7 +1787,7 @@ export const adminController = {
                 res.json({ success: true, proof: 'PHASE0-PROOF.txt not found in project root' });
             }
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1813,7 +1814,7 @@ export const adminController = {
 
             res.json({ success: true, health });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1829,7 +1830,7 @@ export const adminController = {
             const rows = await AdminSegmentModel.find().sort({ createdAt: -1 }).limit(500);
             res.json({ success: true, segments: rows });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1854,7 +1855,7 @@ export const adminController = {
             });
             res.status(201).json({ success: true, segment: doc });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1875,7 +1876,7 @@ export const adminController = {
             if (!doc) return res.status(404).json({ success: false, error: 'NOT_FOUND', message: 'That segment does not exist.' });
             res.json({ success: true, segment: doc });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1886,7 +1887,7 @@ export const adminController = {
             if (!doc) return res.status(404).json({ success: false, error: 'NOT_FOUND', message: 'That segment does not exist.' });
             res.json({ success: true, message: 'Segment removed.' });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1896,7 +1897,7 @@ export const adminController = {
             const rows = await AdminCampaignModel.find().sort({ createdAt: -1 }).limit(500);
             res.json({ success: true, campaigns: rows });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1927,7 +1928,7 @@ export const adminController = {
             });
             res.status(201).json({ success: true, campaign: doc });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1949,7 +1950,7 @@ export const adminController = {
             if (!doc) return res.status(404).json({ success: false, error: 'NOT_FOUND', message: 'That campaign does not exist.' });
             res.json({ success: true, campaign: doc });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1960,7 +1961,7 @@ export const adminController = {
             if (!doc) return res.status(404).json({ success: false, error: 'NOT_FOUND', message: 'That campaign does not exist.' });
             res.json({ success: true, message: 'Campaign removed.' });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -1970,7 +1971,7 @@ export const adminController = {
             const rows = await AdminWorkflowModel.find().sort({ createdAt: -1 }).limit(500);
             res.json({ success: true, workflows: rows });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -2005,7 +2006,7 @@ export const adminController = {
             });
             res.status(201).json({ success: true, workflow: doc });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -2032,7 +2033,7 @@ export const adminController = {
             if (!doc) return res.status(404).json({ success: false, error: 'NOT_FOUND', message: 'That workflow does not exist.' });
             res.json({ success: true, workflow: doc });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -2043,7 +2044,7 @@ export const adminController = {
             if (!doc) return res.status(404).json({ success: false, error: 'NOT_FOUND', message: 'That workflow does not exist.' });
             res.json({ success: true, message: 'Workflow removed.' });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -2124,7 +2125,7 @@ export const adminController = {
                 },
             });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -2151,7 +2152,7 @@ export const adminController = {
             }
             res.json({ success: true, toolCalls: rows });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -2169,7 +2170,7 @@ export const adminController = {
             }));
             res.json({ success: true, sessionId: String(session._id), messages });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -2185,7 +2186,7 @@ export const adminController = {
             const mappings = Array.isArray(doc?.value) ? doc.value : [];
             res.json({ success: true, mappings });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -2215,7 +2216,7 @@ export const adminController = {
             );
             res.json({ success: true, mapping: entry });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -2260,7 +2261,7 @@ export const adminController = {
             }
             res.json({ success: true, providers: rows });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 
@@ -2414,7 +2415,7 @@ export const adminController = {
                 },
             });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'admin');
         }
     },
 

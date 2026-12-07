@@ -99,7 +99,7 @@ export const MinervaVirtualLabSuitePage: React.FC = () => {
     const [searchParams] = useSearchParams();
     const containerRef = useRef<HTMLDivElement>(null);
 
-    const urlBoard = searchParams.get('board') || (user as any)?.board || 'GSEB';
+    const urlBoard = searchParams.get('board') || (user as any)?.board || '';
     const urlMedium = searchParams.get('medium') || (user as any)?.medium || 'English';
     const urlSubject = (searchParams.get('subject') || (user as any)?.selectedSubject || 'Biology').toLowerCase();
 

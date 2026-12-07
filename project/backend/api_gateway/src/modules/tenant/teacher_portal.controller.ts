@@ -1,3 +1,4 @@
+import { sendError } from '../../shared/utils/sendError';
 import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
@@ -22,7 +23,7 @@ const noSchool = (res: Response) => res.status(403).json({ success: false, error
 // A known problem (400 / 404 / 501) keeps its status and message; anything else is a plain 500.
 const sendErr = (res: Response, err: any) => {
   const status = Number(err?.status) || 500;
-  res.status(status).json({ success: false, error: err?.code || (status === 500 ? 'SERVER_ERROR' : 'REQUEST_FAILED'), message: status === 500 ? 'Something went wrong.' : String(err?.message || '') });
+  res.status(status).json({ success: false, error: err?.code || (status === 500 ? 'SERVER_ERROR' : 'REQUEST_FAILED'), message: status === 500 ? 'Something went wrong.' : String(err?.message || '') }); // safe-error: 500 hides the text; 4xx are our own messages
 };
 
 export class TeacherPortalController {
@@ -69,15 +70,36 @@ export class TeacherPortalController {
     }
   }
 
+  // A homework worksheet from the official textbook: short-answer questions written from its pages,
+  // each naming its page and checked against it (bookQuestions.ts). No book → NO_TEXTBOOK; no AI →
+  // AI_UNAVAILABLE. Nothing is filled in from a template.
   static async aiGenerateHomework(req: Request, res: Response): Promise<void> {
     try {
-      const { board, standard, subject, chapter, topic, language } = req.body;
-      const title = `${subject} Practice Worksheet: ${chapter ? (chapter.split(':')[1] || chapter) : 'Core Concepts'} (${topic || 'General'})`;
-      const questions = `📋 OFFICIAL BOARD WORKSHEET [${(board || 'GSEB').toUpperCase()} | ${(standard || '11').toUpperCase()} | ${(language || 'ENGLISH').toUpperCase()}]\n\nSubject: ${subject}\nChapter: ${chapter}\nSub-Topic: ${topic}\n\nQ1. Explain the fundamental principles of ${topic || chapter} in detail with suitable examples.\nQ2. Solve the core numerical / theoretical problem related to ${chapter}.\nQ3. Case Study Analysis: Apply ${topic || chapter} rules to analyze real-life scenarios.\nQ4. Distinguish between key concepts discussed in ${chapter}.\nQ5. Write short notes on practical applications of ${topic || chapter}.\n\n📌 Instructions: Write neat handwritten answers in your notebook and upload photo/PDF for Vision AI Auto-Grading.`;
-      const rubric = `Award 20 points per question for showing clear steps, accurate calculations, and proper textbook terms for ${topic || chapter}.`;
-      res.json({ success: true, title, questions, rubric });
-    } catch (err: any) {
-      sendErr(res, err);
+      const str = (v: any) => String(v ?? '').trim().slice(0, 200);
+      const board = str(req.body?.board), standard = str(req.body?.standard), subject = str(req.body?.subject);
+      const chapter = str(req.body?.chapter), topic = str(req.body?.topic), language = str(req.body?.language);
+      if (!board || !standard || !subject || !(chapter || topic)) {
+        res.status(400).json({ success: false, code: 'VALIDATION_FAILED', message: 'Choose the board, class, subject and chapter first.' });
+        return;
+      }
+      const { questionsFromBook, questionErrorBody } = require('../minerva/bookQuestions');
+      let set: any;
+      try {
+        set = await questionsFromBook({ board, standard, subject, topic: topic || chapter, language: language || 'English', count: 5, type: 'SA' });
+      } catch (err: any) {
+        const known = questionErrorBody(err);
+        if (known) { res.status(known.status).json(known.body); return; }
+        throw err;
+      }
+      const qs: any[] = set.questions || [];
+      const marks = 2;
+      const cite = (q: any) => (q.page ? ` [${q.bookTitle || 'Textbook'}, page ${q.page}]` : '');
+      const title = `${subject} worksheet: ${chapter || topic}`;
+      const questions = qs.map((q, i) => `Q${i + 1}. ${q.question} (${marks} marks)${cite(q)}`).join(String.fromCharCode(10));
+      const rubric = qs.map((q, i) => `Q${i + 1}: ${q.modelAnswer || q.explanation || ''}`).join(String.fromCharCode(10));
+      res.json({ success: true, title, questions, rubric, source: set.source, note: set.note, books: set.books, questionCount: qs.length, totalMarks: qs.length * marks });
+    } catch (e) {
+      sendError(res, e, 'teacher-homework');
     }
   }
 

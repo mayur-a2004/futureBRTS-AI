@@ -733,10 +733,10 @@ Tutor Explanation: "${reply.substring(0, 500)}..."`;
     }
 
     return {
-        subject: resultJson.subject || 'general',
+        subject: resultJson.subject || '',
         topic: message.substring(0, 60),
-        grade_level: studentProfile?.grade_level || 'class_10',
-        board: studentProfile?.board || 'cbse',
+        grade_level: studentProfile?.grade_level || '',
+        board: studentProfile?.board || '',
         sensitivity_level: sensitivity,
         content_layers,
         diagram_type: resultJson.mermaid_schema ? 'dynamic_mermaid' : defaultDiagramType,
@@ -1271,8 +1271,8 @@ export const generateTopicContent = async (
     sessionLanguage?: string
 ): Promise<any> => {
     const lang = sessionLanguage || studentProfile?.language_preference || 'hinglish';
-    const board = getBoardLabel(studentProfile?.board || 'cbse');
-    const grade = getGradeLabel(studentProfile?.grade_level || 'class_10');
+    const board = getBoardLabel(studentProfile?.board || '') || 'not known';
+    const grade = getGradeLabel(studentProfile?.grade_level || '') || 'not known';
 
     const boardRegistry = getOfficialBoardRegistry(studentProfile?.board || 'gseb');
 
@@ -1418,8 +1418,8 @@ export const generateUniqueMixTasks = async (
     excludePrompts: string[]
 ): Promise<any[]> => {
     const lang = sessionLanguage || studentProfile?.language_preference || 'hinglish';
-    const board = getBoardLabel(studentProfile?.board || 'cbse');
-    const grade = getGradeLabel(studentProfile?.grade_level || 'class_10');
+    const board = getBoardLabel(studentProfile?.board || '') || 'not known';
+    const grade = getGradeLabel(studentProfile?.grade_level || '') || 'not known';
 
     const excludeString = excludePrompts.length > 0
         ? `Do NOT generate any of the following questions (they were already attempted by the student):\n${excludePrompts.map((p, idx) => `${idx + 1}. "${p}"`).join('\n')}`
@@ -2100,7 +2100,7 @@ The student has asked a general question.
 };
 
 const getDemographicConfig = (studentProfile: any): { temperature: number; maxTokens: number } => {
-    const grade = (studentProfile?.grade_level || 'class_10').toLowerCase();
+    const grade = String(studentProfile?.grade_level || '').toLowerCase();
     if (
         grade.includes('phd') || 
         grade.includes('masters') || 
@@ -2162,7 +2162,7 @@ Return ONLY a valid JSON object:
         const parsed = safeJsonParse(text);
         
         if (parsed?.topic && parsed?.analogy) {
-            const studentLevel = studentProfile?.grade_level || 'class_10';
+            const studentLevel = studentProfile?.grade_level || '';
             const language = studentProfile?.language_preference || 'hinglish';
             
             await MinervaNeuralMemory.findOneAndUpdate(

@@ -1,3 +1,4 @@
+import { sendError } from '../../shared/utils/sendError';
 import { Request, Response } from 'express';
 import User from '../auth/user.model';
 import MinervaStudySession from './models/minerva_study_session.model';
@@ -74,7 +75,7 @@ export const parentController = {
             });
         } catch (err: any) {
             logger.error('[ParentController] Get report error:', err);
-            res.status(500).json({ success: false, message: err.message });
+            sendError(res, err, 'parent');
         }
     }
 };

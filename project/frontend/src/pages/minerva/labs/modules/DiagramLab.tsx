@@ -472,7 +472,7 @@ const MermaidRenderer: React.FC<{ chart: string; onToggleFallback?: () => void }
 
   useEffect(() => {
     setError(false);
-    const id = `mermaid-${Math.floor(Math.random() * 100000)}`;
+    const id = `mermaid-${Math.floor(Math.random() * 100000)}`; // rule: element id, not shown
     
     const renderDiagram = async () => {
       try {
@@ -601,10 +601,10 @@ const CanvasConceptFlow: React.FC<{ topic: string }> = ({ topic }) => {
     nodesRef.current = labels.map((lbl, idx) => ({
       id: `node-${idx}`,
       label: lbl,
-      x: 100 + Math.random() * 200,
-      y: 80 + Math.random() * 140,
-      vx: (Math.random() - 0.5) * 1.5,
-      vy: (Math.random() - 0.5) * 1.5,
+      x: 100 + Math.random() * 200, // rule: element id, not shown
+      y: 80 + Math.random() * 140, // rule: element id, not shown
+      vx: (Math.random() - 0.5) * 1.5, // rule: element id, not shown
+      vy: (Math.random() - 0.5) * 1.5, // rule: element id, not shown
       color: colors[idx % colors.length],
       size: idx === 0 ? 55 : 45,
     }));

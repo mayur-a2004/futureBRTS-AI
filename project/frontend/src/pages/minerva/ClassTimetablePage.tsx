@@ -74,12 +74,12 @@ export const ClassTimetablePage: React.FC = () => {
         : timetableList.filter(item => (item.dayOfWeek || 'Monday').toLowerCase() === selectedDay.toLowerCase());
 
     const attRecords = attendanceData?.records || attendanceData?.summary?.records || [];
-    const attRate = attendanceData?.attendanceRate ?? (attendanceData?.summary?.attendanceRate ?? 100);
-    const totalDays = attendanceData?.totalWorkingDays ?? (attendanceData?.summary?.totalWorkingDays ?? 1);
-    const presentDays = attendanceData?.presentCount ?? (attendanceData?.summary?.presentCount ?? 1);
+    const attRate = attendanceData?.attendanceRate ?? (attendanceData?.summary?.attendanceRate ?? 0);
+    const totalDays = attendanceData?.totalWorkingDays ?? (attendanceData?.summary?.totalWorkingDays ?? 0);
+    const presentDays = attendanceData?.presentCount ?? (attendanceData?.summary?.presentCount ?? 0);
     const lateDays = attendanceData?.lateCount ?? (attendanceData?.summary?.lateCount ?? 0);
     const absentDays = attendanceData?.absentCount ?? (attendanceData?.summary?.absentCount ?? 0);
-    const todayStatus = attendanceData?.todayStatus || (attendanceData?.summary?.todayStatus || 'PRESENT');
+    const todayStatus = attendanceData?.todayStatus || (attendanceData?.summary?.todayStatus || 'NOT_MARKED');
     const teacherMarked = attendanceData?.markedByTeacherName || (attendanceData?.summary?.markedByTeacherName || '');
 
     const formatClassLabel = (cls: string) => {
@@ -232,13 +232,13 @@ export const ClassTimetablePage: React.FC = () => {
                         <div className="flex justify-between items-start mb-2">
                             <span className="text-[10px] font-black uppercase text-gray-400 tracking-wider">Attendance Rate</span>
                             <span className={`px-2 py-0.5 rounded-full border text-[9px] font-bold ${
-                                attRate >= 75 ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' : 'bg-rose-500/20 text-rose-400 border-rose-500/30'
+                                !totalDays ? 'bg-white/5 text-gray-400 border-white/10' : attRate >= 75 ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' : 'bg-rose-500/20 text-rose-400 border-rose-500/30'
                             }`}>
-                                {attRate >= 75 ? 'Eligible' : 'Warning'}
+                                {!totalDays ? 'No days yet' : attRate >= 75 ? 'Eligible' : 'Warning'}
                             </span>
                         </div>
                         <div className="text-2xl font-black text-emerald-400 font-mono">
-                            {attRate}%
+                            {totalDays ? `${attRate}%` : '—'}
                         </div>
                         <p className="text-[10px] text-gray-400 mt-1">{presentDays} / {totalDays} Days Marked ({formatClassLabel(selectedClass)})</p>
                     </div>
@@ -271,7 +271,7 @@ export const ClassTimetablePage: React.FC = () => {
                         <div className="absolute top-0 right-0 w-20 h-20 bg-amber-500/5 rounded-full blur-xl pointer-events-none" />
                         <span className="text-[10px] font-black uppercase text-gray-400 tracking-wider block mb-2">Punctuality Score</span>
                         <div className="text-2xl font-black text-amber-400 font-mono">
-                            {attRate >= 90 ? 'A+ Grade' : attRate >= 75 ? 'B Grade' : 'C Grade'}
+                            {!totalDays ? '—' : attRate >= 90 ? 'A+ Grade' : attRate >= 75 ? 'B Grade' : 'C Grade'}
                         </div>
                         <p className="text-[10px] text-gray-400 mt-1">On-Time Attendance Tracking</p>
                     </div>

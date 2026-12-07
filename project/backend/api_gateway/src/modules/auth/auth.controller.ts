@@ -1,3 +1,4 @@
+import { sendError } from '../../shared/utils/sendError';
 // 👉 Auth controller user registration, login aur social auth redirect handle karta hai
 // 👉 Isme logic JWT token generate karne ka bhi hai
 
@@ -68,7 +69,7 @@ export const authController = {
 
             res.status(201).json({ success: true, token: generateToken(user), user });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'auth');
         }
     },
 
@@ -123,7 +124,7 @@ export const authController = {
                 }
             });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'auth');
         }
     },
 
@@ -263,7 +264,7 @@ export const authController = {
 
             res.json({ success: true, message: 'If email exists, reset link sent.' });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'auth');
         }
     },
 
@@ -296,7 +297,7 @@ export const authController = {
 
             res.json({ success: true, message: 'Password reset successful.' });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'auth');
         }
     },
 
@@ -323,7 +324,7 @@ export const authController = {
                 }
             });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'auth');
         }
     },
 
@@ -465,7 +466,7 @@ export const authController = {
             await user.save();
             res.json({ success: true, user: publicUser(user) });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'auth');
         }
     },
 
@@ -478,7 +479,7 @@ export const authController = {
             await User.findByIdAndDelete(userId);
             res.json({ success: true, message: 'Your account and personal data have been permanently deleted.' });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'auth');
         }
     },
 
@@ -497,7 +498,7 @@ export const authController = {
             await user.save();
             res.json({ success: true, user: publicUser(user) });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'auth');
         }
     },
 
@@ -729,7 +730,7 @@ export const authController = {
 
             res.json({ success: true, token: generateToken(user), user: publicUser(user) });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'auth');
         }
     },
 
@@ -759,7 +760,7 @@ export const authController = {
 
             res.json({ success: true, message: 'Password changed successfully' });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'auth');
         }
     },
 
@@ -793,7 +794,7 @@ export const authController = {
                 return res.status(444).json({ success: false, error: 'Pincode not found in India Post Database' });
             }
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'auth');
         }
     },
 
@@ -875,7 +876,7 @@ export const authController = {
                 schools
             });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'auth');
         }
     },
 
@@ -938,9 +939,9 @@ export const authController = {
                             district: s.district,
                             city: s.city,
                             pincode: s.pincode,
-                            board: s.board || 'GSEB',
-                            category: s.category || 'Higher Secondary',
-                            managementType: s.managementType || 'Private Unaided',
+                            board: s.board || '',
+                            category: s.category || '',
+                            managementType: s.managementType || '',
                             fullAddress: s.fullAddress
                         });
                     }
@@ -1003,7 +1004,7 @@ export const authController = {
                 schools: results
             });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'auth');
         }
     },
 
@@ -1014,7 +1015,7 @@ export const authController = {
             const result = await erpStudentSyncService.syncAllStudentsFromErp();
             res.json({ success: true, ...result });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'auth');
         }
     },
 
@@ -1023,7 +1024,7 @@ export const authController = {
             const students = await User.find({ isSchoolStudent: true }).select('-passwordHash -resetPasswordToken -resetPasswordExpiry');
             res.json({ success: true, count: students.length, students });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'auth');
         }
     },
 
@@ -1036,7 +1037,7 @@ export const authController = {
             res.json(result);
         } catch (err: any) {
             console.error("Update Student Profile Error:", err);
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'auth');
         }
     }
 };

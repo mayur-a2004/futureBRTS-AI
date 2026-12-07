@@ -111,7 +111,7 @@ export const chatFeedback = {
 
 /** One answer shape for the feedback routes. */
 export const sendFeedbackError = (res: any, err: any) => {
-    if (err instanceof FeedbackError) return res.status(err.status).json({ success: false, error: err.code, message: err.message });
+    if (err instanceof FeedbackError) return res.status(err.status).json({ success: false, error: err.code, message: err.message }); // safe-error: typed user-facing error
     const ref = Math.random().toString(36).slice(2, 10);
     console.error(`[chat feedback] failed (ref ${ref}):`, err?.message || err);
     return res.status(500).json({ success: false, error: 'SERVER_ERROR', message: `Something went wrong (ref ${ref})` });

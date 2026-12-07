@@ -30,7 +30,7 @@ const MermaidViewer = ({ chart }: { chart: string }) => {
         if (ref.current && chart) {
             try {
                 // H1 & L1: Safer ID for mermaid to prevent collisions + Memoize prevents re-render wiping
-                const safeId = `mermaid-${Math.random().toString(36).substr(2, 9)}`;
+                const safeId = `mermaid-${Math.random().toString(36).substr(2, 9)}`; // rule: element id, not shown
                 mermaid.render(safeId, chart).then(({ svg }) => {
                     if (ref.current) ref.current.innerHTML = svg;
                 }).catch(e => console.error("Mermaid render error:", e));

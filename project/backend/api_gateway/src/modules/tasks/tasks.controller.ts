@@ -1,3 +1,4 @@
+import { sendError } from '../../shared/utils/sendError';
 import { Request, Response } from 'express';
 import Task from '../roadmap/task.model';
 const Session = require('../builder/session.model').default;
@@ -20,7 +21,7 @@ export const tasksController = {
             const tasks = await Task.find(filter).sort({ dayNumber: 1, createdAt: 1 });
             res.json({ success: true, tasks });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'tasks');
         }
     },
 
@@ -55,7 +56,7 @@ export const tasksController = {
                 todayTasks
             });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'tasks');
         }
     },
 
@@ -105,7 +106,7 @@ export const tasksController = {
 
             res.json({ success: true, task });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'tasks');
         }
     },
 
@@ -243,7 +244,7 @@ export const tasksController = {
 
         } catch (err: any) {
             console.error("Verification Controller Error:", err);
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'tasks');
         }
     },
 
@@ -253,7 +254,7 @@ export const tasksController = {
             const translatedText = await openaiService.translateContent(text, targetLanguage);
             res.json({ success: true, translatedText });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'tasks');
         }
     },
 
@@ -281,7 +282,7 @@ export const tasksController = {
             return await roadmapController.convertToTasks(req, res);
 
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'tasks');
         }
     },
 
@@ -313,7 +314,7 @@ export const tasksController = {
             await task.save();
             res.json({ success: true, task });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'tasks');
         }
     }
 };

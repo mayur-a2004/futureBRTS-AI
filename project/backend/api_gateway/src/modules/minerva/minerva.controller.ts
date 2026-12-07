@@ -328,7 +328,7 @@ export const minervaController = {
             });
         } catch (err: any) {
             console.error('[Minerva Parent Update Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -374,8 +374,9 @@ export const minervaController = {
                 </html>
             `);
         } catch (err: any) {
-            console.error('[Minerva Parent Verify Error]', err);
-            return res.status(500).send(`<h2>Verification failed: ${err.message}</h2>`);
+            const { errorAnswer } = require('../../shared/utils/sendError');
+            const msg = String(errorAnswer(err, 'parent-verify').body.message).replace(/[<>&]/g, '');
+            return res.status(500).send(`<h2>Verification failed.</h2><p>${msg}</p>`);
         }
     },
 
@@ -410,7 +411,7 @@ export const minervaController = {
             return res.json({ success: true, message: 'Verification email resent successfully.' });
         } catch (err: any) {
             console.error('[Minerva Parent Resend Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -921,7 +922,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
             const profile = await getOrCreateProfile(userId);
             return res.json({ success: true, profile });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -960,7 +961,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
 
             return res.json({ success: true, profile });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -978,7 +979,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
                 .lean();
             return res.json({ success: true, sessions });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -1003,7 +1004,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
 
             return res.json({ success: true, session, nodes });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -1305,7 +1306,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
 
         } catch (err: any) {
             console.error('[Minerva Learn Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -1464,7 +1465,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
 
         } catch (err: any) {
             console.error('[Minerva Task Submit Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -1497,7 +1498,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
             });
 
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -1669,7 +1670,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
                 },
             });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -1686,7 +1687,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
                 .lean();
             return res.json({ success: true, exams });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -1829,7 +1830,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
 
         } catch (err: any) {
             console.error('[Minerva Exam Submit Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -1849,7 +1850,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
 
             return res.json({ success: true, messages: messages.reverse() });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -2140,7 +2141,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
             });
 
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -2186,7 +2187,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
                 level: user?.level
             });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -2271,7 +2272,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
 
         } catch (err: any) {
             console.error('[Minerva File Upload Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -2287,7 +2288,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
                 .lean();
             return res.json({ success: true, sessions });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -2307,7 +2308,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
             });
             return res.json({ success: true, session });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -2337,7 +2338,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
 
             return res.json({ success: true, messages });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -2371,7 +2372,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
 
             return res.json({ success: true, session });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -2398,7 +2399,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
 
             return res.json({ success: true, message: 'Chat session deleted successfully' });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -2428,7 +2429,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
 
             return res.json({ success: true, session: updatedSession });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -2444,7 +2445,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
                 .lean();
             return res.json({ success: true, tasks });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -2516,7 +2517,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
             return res.json({ success: true, task });
         } catch (err: any) {
             console.error('[Minerva Task Create Custom Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -2569,7 +2570,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
             return res.json({ success: true, material, docId: savedDoc._id });
         } catch (err: any) {
             console.error('[Minerva E-Builder Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -2584,7 +2585,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
             return res.json({ success: true, history });
         } catch (err: any) {
             console.error('[Minerva E-Builder History Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -2602,7 +2603,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
             return res.json({ success: true, translated: translatedText });
         } catch (err: any) {
             console.error('[Minerva Translation Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -2633,7 +2634,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
             return res.json({ success: true, node });
         } catch (err: any) {
             console.error('[Minerva Update Node Priority Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -2713,7 +2714,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
 
         } catch (err: any) {
             console.error('[Minerva Lab Sketchfab Search Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -2734,7 +2735,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
 
         } catch (err: any) {
             console.error('[Minerva Lab Sketchfab Search List Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -2755,7 +2756,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
 
         } catch (err: any) {
             console.error('[Minerva Lab YouTube Search List Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -2774,7 +2775,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
             return res.json({ success: true, due_nodes: dueNodes });
         } catch (err: any) {
             console.error('[getDueReviews Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -2878,7 +2879,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
             });
         } catch (err: any) {
             console.error('[regenerateNodeContent Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -2897,7 +2898,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
             return res.json({ success: true, leaderboard: users });
         } catch (err: any) {
             console.error('[getLeaderboard Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -2978,7 +2979,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
             doc.end();
         } catch (err: any) {
             console.error('[generateCertificate Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -3106,7 +3107,7 @@ Guidelines:
             return res.json({ success: true, ...parsed });
         } catch (err: any) {
             console.error('[Minerva Viva Evaluate Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -3169,7 +3170,7 @@ Guidelines:
             });
         } catch (err: any) {
             console.error('[reportProctoringViolation Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -3185,7 +3186,7 @@ Guidelines:
             await MinervaTask.deleteMany({ session_id: id });
             return res.json({ success: true, message: 'Roadmap course deleted successfully' });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -3197,7 +3198,7 @@ Guidelines:
             if (!task) return res.status(404).json({ success: false, error: 'Task not found' });
             return res.json({ success: true, message: 'Task deleted successfully' });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -3209,7 +3210,7 @@ Guidelines:
             if (!mat) return res.status(404).json({ success: false, error: 'Material not found' });
             return res.json({ success: true, message: 'Material deleted successfully' });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -3221,7 +3222,7 @@ Guidelines:
             if (!exam) return res.status(404).json({ success: false, error: 'Exam not found' });
             return res.json({ success: true, message: 'Exam deleted successfully' });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -3293,7 +3294,7 @@ Guidelines:
             const session = new MinervaSmartBoardSession({
                 userId,
                 title,
-                subject: subject || 'General',
+                subject: subject || '',
                 steps,
                 customStrokes: customStrokes || '',
                 studentNotes: studentNotes || ''
@@ -3302,7 +3303,7 @@ Guidelines:
             await session.save();
             return res.json({ success: true, message: 'Smart Board session saved to MongoDB successfully', session });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -3312,7 +3313,7 @@ Guidelines:
             const sessions = await MinervaSmartBoardSession.find({ userId }).sort({ createdAt: -1 }).limit(30);
             return res.json({ success: true, sessions });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -3424,7 +3425,7 @@ Guidelines:
                 chapters: []
             });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -3480,7 +3481,7 @@ Guidelines:
 
         } catch (err: any) {
             console.error('[Minerva getLabModule Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -3596,7 +3597,7 @@ Return JSON with: { flashcards: [{ id, front, back, category, difficulty }] }`;
 
         } catch (err: any) {
             console.error('[Minerva generateContentOnDemand Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     },
 
@@ -3668,7 +3669,7 @@ Format: Clear headings, bullet points, professional tone.`;
 
         } catch (err: any) {
             console.error('[Minerva generateInsightsNarrative Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'minerva');
         }
     }
 };

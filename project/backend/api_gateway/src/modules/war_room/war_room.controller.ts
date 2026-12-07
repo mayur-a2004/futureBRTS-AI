@@ -1,3 +1,4 @@
+import { sendError } from '../../shared/utils/sendError';
 import { Request, Response } from 'express';
 import { fetchPublicPage, UnsafeUrlError } from '../../shared/services/files/safeFetch';
 import WarRoomAudit from './war_room.model';
@@ -23,7 +24,7 @@ export const warRoomController = {
 
             res.json({ success: true, audit });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'war_room');
         }
     },
 
@@ -32,7 +33,7 @@ export const warRoomController = {
             const audits = await WarRoomAudit.find({ userId: req.user.id }).sort({ createdAt: -1 });
             res.json({ success: true, audits });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'war_room');
         }
     },
 

@@ -14,11 +14,11 @@ export const upsertSchoolToUdiseDatabase = async (data: {
 
     try {
         const sName = data.schoolName.trim();
-        const city = (data.city || 'Ahmedabad').replace(/\s*\([^)]*\)/g, '').trim();
+        const city = (data.city || '').replace(/\s*\([^)]*\)/g, '').trim();
         const district = (data.district || city).replace(/\s*\([^)]*\)/g, '').trim();
-        const state = data.state || 'Gujarat';
-        const fullAddress = data.fullAddress || `${sName}, ${city}, ${state}`;
-        const board = data.board || 'GSEB';
+        const state = data.state || '';
+        const fullAddress = data.fullAddress || [sName, city, state].filter(Boolean).join(', ');
+        const board = data.board || '';
 
         // The UDISE code comes from the government (11 digits). It is NEVER made up here:
         // before, a hash of the school name was turned into a code that looked official and was

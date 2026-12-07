@@ -238,9 +238,9 @@ export async function handleHomeworkAICheckRequested(event: any): Promise<void> 
                     subject: assignment.subjectName,
                     chapter: assignment.chapterTitle,
                     topic: '', // Would need to extract from assignment
-                    board: studentUser.board || 'CBSE',
-                    medium: studentUser.medium || 'english',
-                    class: studentUser.grade || '10',
+                    board: studentUser.board || '',
+                    medium: studentUser.medium || '',
+                    class: studentUser.grade || '',
                     language: studentUser.languagePreference || 'english',
                     assignedBy: requestedBy,
                     assignmentId,

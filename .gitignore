@@ -94,3 +94,4 @@ scratch/
 
 # Chat eval run output (results, logs)
 project/backend/api_gateway/tests/chat-eval/out/
+.admin_token

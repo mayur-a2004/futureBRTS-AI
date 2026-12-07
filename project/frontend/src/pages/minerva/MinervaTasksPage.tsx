@@ -52,7 +52,7 @@ const MinervaTasksPage: React.FC = () => {
     const [teacherAssignments, setTeacherAssignments] = useState<any[]>([]);
     const [teacherTimetable, setTeacherTimetable] = useState<any[]>([]);
     const [submittingTeacherHw, setSubmittingTeacherHw] = useState<any | null>(null);
-    const [notebookImageUrl, setNotebookImageUrl] = useState('https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=60');
+    const [notebookImageUrl, setNotebookImageUrl] = useState('');
     const [notebookFileType, setNotebookFileType] = useState<'IMAGE' | 'PDF'>('IMAGE');
     const [isSubmittingHw, setIsSubmittingHw] = useState(false);
     const [visionAiResult, setVisionAiResult] = useState<any | null>(null);
@@ -306,7 +306,7 @@ const MinervaTasksPage: React.FC = () => {
                         }`}>
                             {task.is_homework ? 'Homework' : 'Self-Study Task'}
                         </span>
-                        <span className="text-[10px] text-gray-400 font-medium">Subject: {task.subject || 'General'}</span>
+                        <span className="text-[10px] text-gray-400 font-medium">Subject: {task.subject || '—'}</span>
                     </div>
                     <div className="flex items-center gap-2">
                         <div className="text-[10px] text-indigo-300 font-bold">
@@ -978,11 +978,11 @@ const MinervaTasksPage: React.FC = () => {
                                                                         <Clock size={12} /> Due: {new Date(hw.dueDate).toLocaleDateString()}
                                                                     </span>
                                                                     <span className="text-xs text-emerald-400 font-mono bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
-                                                                        Max Score: {hw.maxScore || 100}
+                                                                        Max Score: {hw.maxScore || '—'}
                                                                     </span>
                                                                     {existingSub && (
                                                                         <span className="text-xs text-emerald-300 font-mono bg-emerald-500/20 px-3 py-0.5 rounded-full border border-emerald-500/40 flex items-center gap-1 font-bold">
-                                                                            <CheckCircle2 size={12} /> SUBMITTED & GRADED ({existingSub.scoreObtained || existingSub.score || 95}/{hw.maxScore || 100})
+                                                                            <CheckCircle2 size={12} /> SUBMITTED & GRADED ({existingSub.scoreObtained ?? existingSub.score ?? '—'}/{hw.maxScore ?? '—'})
                                                                         </span>
                                                                     )}
                                                                 </div>
@@ -1023,7 +1023,7 @@ const MinervaTasksPage: React.FC = () => {
                                                                             <CheckCircle2 size={15} /> View AI Report & Grade
                                                                         </button>
                                                                         <button
-                                                                            onClick={() => { setSubmittingTeacherHw(hw); setNotebookImageUrl('https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=60'); }}
+                                                                            onClick={() => { setSubmittingTeacherHw(hw); setNotebookImageUrl(''); }}
                                                                             className="px-3 py-3 bg-white/5 hover:bg-white/10 text-gray-300 border border-white/10 rounded-2xl text-xs font-bold transition-all flex items-center justify-center gap-1"
                                                                             title="Resubmit solution photo/PDF"
                                                                         >
@@ -1032,7 +1032,7 @@ const MinervaTasksPage: React.FC = () => {
                                                                     </div>
                                                                 ) : (
                                                                     <button
-                                                                        onClick={() => { setSubmittingTeacherHw(hw); setNotebookImageUrl('https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=60'); }}
+                                                                        onClick={() => { setSubmittingTeacherHw(hw); setNotebookImageUrl(''); }}
                                                                         className="px-5 py-3 bg-gradient-to-r from-indigo-500 via-purple-600 to-pink-600 hover:opacity-95 text-white rounded-2xl text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-xl shadow-indigo-500/25 active:scale-95"
                                                                     >
                                                                         <Upload size={15} /> Sync & Submit Homework
@@ -1162,7 +1162,7 @@ const MinervaTasksPage: React.FC = () => {
                                         <CheckCircle2 size={16} /> Vision AI Graded & Submitted!
                                     </span>
                                     <span className="text-lg font-black font-mono text-emerald-300">
-                                        {visionAiResult.scoreObtained} / {visionAiResult.maxScore || 10}
+                                        {visionAiResult.scoreObtained} / {visionAiResult.maxScore || '—'}
                                     </span>
                                 </div>
                                 <p className="text-xs text-gray-200 leading-relaxed font-mono bg-black/40 p-3 rounded-xl border border-white/5">
@@ -1219,7 +1219,7 @@ const MinervaTasksPage: React.FC = () => {
                                                     alt="Solution Notebook Page" 
                                                     className="w-12 h-12 object-cover rounded-xl border border-white/10 shrink-0" 
                                                     onError={(e) => {
-                                                        (e.currentTarget as any).src = 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=60';
+                                                        (e.currentTarget as any).style.display = 'none';
                                                     }}
                                                 />
                                             )}
@@ -1492,7 +1492,7 @@ const MinervaTasksPage: React.FC = () => {
                                             alt="Student Notebook Page" 
                                             className="max-h-[400px] w-auto object-contain rounded-xl shadow-xl"
                                             onError={(e) => {
-                                                (e.currentTarget as any).src = 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=60';
+                                                (e.currentTarget as any).style.display = 'none';
                                             }}
                                         />
                                     )}
@@ -1505,13 +1505,13 @@ const MinervaTasksPage: React.FC = () => {
                                     <div className="flex justify-between items-center">
                                         <span className="text-xs font-black uppercase tracking-wider text-emerald-400">Score Awarded</span>
                                         <span className="text-2xl font-black font-mono text-emerald-300">
-                                            {viewSubmissionReportModal.submission.scoreObtained || viewSubmissionReportModal.submission.score || 95} / {viewSubmissionReportModal.assignment.maxScore || 100}
+                                            {viewSubmissionReportModal.submission.scoreObtained ?? viewSubmissionReportModal.submission.score ?? '—'} / {viewSubmissionReportModal.assignment.maxScore || '—'}
                                         </span>
                                     </div>
                                     <div className="w-full bg-black/40 h-2 rounded-full overflow-hidden border border-white/10">
                                         <div 
                                             className="bg-gradient-to-r from-emerald-500 to-teal-400 h-full rounded-full transition-all duration-500" 
-                                            style={{ width: `${Math.min(100, Math.round(((viewSubmissionReportModal.submission.scoreObtained || 95) / (viewSubmissionReportModal.assignment.maxScore || 100)) * 100))}%` }}
+                                            style={{ width: `${Math.min(100, Math.round(((Number(viewSubmissionReportModal.submission.scoreObtained) || 0) / (viewSubmissionReportModal.assignment.maxScore || 100)) * 100))}%` }}
                                         />
                                     </div>
                                 </div>

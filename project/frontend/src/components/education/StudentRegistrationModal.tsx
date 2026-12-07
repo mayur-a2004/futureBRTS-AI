@@ -42,7 +42,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     // Step 4 State: Standard, Section, Stream
     const [standard, setStandard] = useState(user?.standard || '10');
     const [section, setSection] = useState(user?.section || 'A');
-    const [stream, setStream] = useState(user?.stream || 'Science');
+    const [stream, setStream] = useState(user?.stream || '');
     const [rollNumber, setRollNumber] = useState(user?.rollNumber || '');
     const [enrollmentNo, setEnrollmentNo] = useState(user?.enrollmentNo || '');
     const [grNumber, setGrNumber] = useState(user?.grNumber || '');
@@ -438,7 +438,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                                     >
                                         {schoolsList.map((s) => (
                                             <option key={s.tenantOrgId} value={s.tenantOrgId}>
-                                                {s.schoolName} ({s.board || 'CBSE'})
+                                                {s.schoolName}{s.board ? ` (${s.board})` : ''}
                                             </option>
                                         ))}
                                         <option value="OTHER_CUSTOM">➕ Other / Add New School Manually</option>

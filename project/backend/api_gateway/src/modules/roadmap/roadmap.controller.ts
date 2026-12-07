@@ -1,3 +1,4 @@
+import { sendError } from '../../shared/utils/sendError';
 import { Request, Response } from 'express';
 import Roadmap from './roadmap.model';
 import Task from './task.model';
@@ -405,7 +406,7 @@ export const roadmapController = {
 
             res.json({ success: true, roadmaps: enrichedRoadmaps });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'roadmap');
         }
     },
 
@@ -576,7 +577,7 @@ export const roadmapController = {
             });
         } catch (error: any) {
             console.error("Task Conversion Error:", error);
-            res.status(500).json({ success: false, error: error.message });
+            sendError(res, error, 'roadmap');
         }
     },
 };

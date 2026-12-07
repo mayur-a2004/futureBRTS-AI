@@ -12,7 +12,7 @@ export interface AdminSwitchProps extends InputProps {
 
 export const AdminSwitch = forwardRef<HTMLInputElement, AdminSwitchProps>(
   ({ label, description, size = 'md', disabled = false, id, className, ...props }, ref) => {
-    const switchId = id || `switch-${Math.random().toString(36).substr(2, 9)}`;
+    const switchId = id || `switch-${Math.random().toString(36).substr(2, 9)}`; // rule: element id, not shown
 
     const sizeStyles = {
       xs: 'w-6 h-4',

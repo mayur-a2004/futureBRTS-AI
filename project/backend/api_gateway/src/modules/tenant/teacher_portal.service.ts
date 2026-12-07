@@ -929,7 +929,7 @@ export class TeacherPortalService {
 
       return {
         _id: t._id,
-        name: `${t.firstName || ''} ${t.lastName || ''}`.trim() || t.email || 'Faculty Teacher',
+        name: `${t.firstName || ''} ${t.lastName || ''}`.trim() || t.email || '',
         email: t.email || '',
         schoolName: t.teacherDetails?.schoolName || t.schoolName || query.schoolName || '',
         subject: finalSubject,

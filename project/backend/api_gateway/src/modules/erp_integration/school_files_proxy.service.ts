@@ -1,3 +1,4 @@
+import { sendError } from '../../shared/utils/sendError';
 import express from 'express';
 import { Request, Response } from 'express';
 import axios from 'axios';
@@ -120,7 +121,7 @@ router.get('/school/files/download', authMiddleware, async (req: Request, res: R
     } catch (err: any) {
         console.error('[SchoolFilesProxy] Error:', err.message);
         if (!res.headersSent) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'school_files_proxy');
         }
     }
 });
@@ -208,7 +209,7 @@ router.get('/school/files/submission/:submissionId/:fileIndex', authMiddleware, 
     } catch (err: any) {
         console.error('[SchoolFilesProxy] Error:', err.message);
         if (!res.headersSent) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'school_files_proxy');
         }
     }
 });
@@ -283,7 +284,7 @@ router.get('/school/files/material/:resourceId', authMiddleware, async (req: Req
     } catch (err: any) {
         console.error('[SchoolFilesProxy] Error:', err.message);
         if (!res.headersSent) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'school_files_proxy');
         }
     }
 });

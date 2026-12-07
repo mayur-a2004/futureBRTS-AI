@@ -1,3 +1,4 @@
+import { sendError } from '../../shared/utils/sendError';
 import { Request, Response } from 'express';
 import ChatSummary from './summary.model';
 import Session from './session.model';
@@ -32,7 +33,7 @@ export const summaryController = {
             res.json({ success: true, summary: startSummary });
 
         } catch (error: any) {
-            res.status(500).json({ success: false, error: error.message });
+            sendError(res, error, 'summary');
         }
     },
 
@@ -46,7 +47,7 @@ export const summaryController = {
             );
             res.json({ success: true, summary: updated });
         } catch (error: any) {
-            res.status(500).json({ success: false, error: error.message });
+            sendError(res, error, 'summary');
         }
     }
 };

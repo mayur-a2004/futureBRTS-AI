@@ -3,6 +3,7 @@
     "version": "1.0.0",
     "main": "dist/server.js",
     "scripts": {
+        "check:clean": "node ../../scripts/check-clean.mjs",
         "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
         "build": "tsc",
         "start": "node dist/server.js",

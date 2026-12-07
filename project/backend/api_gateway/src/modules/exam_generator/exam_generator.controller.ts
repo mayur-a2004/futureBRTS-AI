@@ -1,3 +1,4 @@
+import { sendError } from '../../shared/utils/sendError';
 import { Request, Response } from 'express';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -530,7 +531,7 @@ Instructions:
             success(res, "Exam paper generated successfully", { exam: newExam });
         } catch (err: any) {
             console.error("Exam Generator Error:", err);
-            error(res, err.message, "SERVER_ERROR");
+            sendError(res, err, 'exam-generator');
         }
     },
     
@@ -539,7 +540,7 @@ Instructions:
             const exams = await ExamPaper.find().sort({ createdAt: -1 });
             success(res, "Exams retrieved", { exams });
         } catch(err: any) {
-            error(res, err.message, "SERVER_ERROR");
+            sendError(res, err, 'exam-generator');
         }
     },
     
@@ -680,7 +681,7 @@ Instructions:
             doc.end();
         } catch (err: any) {
             console.error("PDF Export Error:", err);
-            res.status(500).json({ status: 'error', message: err.message });
+            sendError(res, err, 'exam_generator');
         }
     },
     
@@ -710,7 +711,7 @@ Instructions:
             success(res, "Exam paper updated successfully", { exam });
         } catch (err: any) {
             console.error("Exam Update Error:", err);
-            error(res, err.message, "SERVER_ERROR");
+            sendError(res, err, 'exam-generator');
         }
     }
 };

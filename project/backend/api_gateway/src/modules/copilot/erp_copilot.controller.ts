@@ -1,3 +1,4 @@
+import { sendError } from '../../shared/utils/sendError';
 // 🎮 ERP Copilot API Controller & Route Handlers
 import { Request, Response, Router } from 'express';
 import { federatedQueryEngine } from './federated_query_engine';
@@ -31,7 +32,7 @@ copilotRouter.post('/query', async (req: Request, res: Response) => {
     return res.status(200).json(result);
   } catch (error: any) {
     console.error('❌ [CopilotController] Query Error:', error.message);
-    return res.status(500).json({ success: false, error: error.message });
+    return sendError(res, error, 'erp_copilot');
   }
 });
 
@@ -52,7 +53,7 @@ copilotRouter.post('/signed-upload-token', async (req: Request, res: Response) =
     return res.status(200).json({ success: true, ...uploadPreset });
   } catch (error: any) {
     console.error('❌ [CopilotController] Signed Token Error:', error.message);
-    if (error?.code === 'NOT_CONFIGURED') return res.status(501).json({ success: false, error: 'NOT_CONFIGURED', message: error.message });
+    if (error?.code === 'NOT_CONFIGURED') return res.status(501).json({ success: false, error: 'NOT_CONFIGURED', message: error.message }); // safe-error: typed user-facing error
     return res.status(500).json({ success: false, error: 'Something went wrong' });
   }
 });
@@ -67,6 +68,6 @@ copilotRouter.post('/resolve-passport', async (req: Request, res: Response) => {
     return res.status(200).json(result);
   } catch (error: any) {
     console.error('❌ [CopilotController] Passport Resolution Error:', error.message);
-    return res.status(500).json({ success: false, error: error.message });
+    return sendError(res, error, 'erp_copilot');
   }
 });

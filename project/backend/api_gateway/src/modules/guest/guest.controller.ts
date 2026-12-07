@@ -1,3 +1,4 @@
+import { sendError } from '../../shared/utils/sendError';
 import { Request, Response } from 'express';
 import { openaiService } from '../../shared/services/openai.service';
 import { readAttachment, attachmentBlock } from '../../shared/services/files/readFile';
@@ -61,7 +62,7 @@ export const guestController = {
             res.json({ success: true, response, processedAttachments });
         } catch (err: any) {
             console.error("Guest Chat Error:", err);
-            res.status(err?.status || 500).json({ success: false, code: err?.code, error: err.message });
+            sendError(res, err, 'guest');
         }
     }
 };

@@ -20,7 +20,7 @@ import { LIVE_SOURCE_SETTINGS, LiveSourceSetting, testLiveSource } from '../../s
 
 const fail = (res: Response, err: any, what: string) => {
     if (err instanceof SealingNotConfiguredError) {
-        return res.status(501).json({ success: false, error: 'NOT_CONFIGURED', message: err.message });
+        return res.status(501).json({ success: false, error: 'NOT_CONFIGURED', message: err.message }); // safe-error: typed user-facing error
     }
     const ref = Math.random().toString(36).slice(2, 10);
     console.error(`[AI settings] ${what} failed (ref ${ref}):`, err?.message || err);

@@ -1,3 +1,4 @@
+import { sendError, errorAnswer } from '../../shared/utils/sendError';
 import { Request, Response } from 'express';
 import Session from './session.model';
 import User from '../auth/user.model';
@@ -114,7 +115,7 @@ export const builderController = {
             const user = await User.findById(userId).select('tokenBalance').catch(() => null);
             res.status(201).json({ success: true, session, tokenBalance: user?.tokenBalance || 950 });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'builder');
         }
     },
 
@@ -131,7 +132,7 @@ export const builderController = {
             const sessions = await Session.find(filter).sort({ isPinned: -1, updatedAt: -1 });
             res.json({ success: true, sessions });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'builder');
         }
     },
 
@@ -152,7 +153,7 @@ export const builderController = {
             if (!session) return res.status(404).json({ success: false, error: 'Session not found' });
             res.json({ success: true, session });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'builder');
         }
     },
 
@@ -473,7 +474,7 @@ Provide 15 complex technical questions and high-level enterprise answers.
             });
         } catch (err: any) {
             console.error("[Builder] Critical Error in addMessage:", err);
-            res.status(err?.status || 500).json({ success: false, code: err?.code, error: err.message });
+            sendError(res, err, 'builder');
         }
     },
 
@@ -979,11 +980,11 @@ INSTRUCTIONS:
         } catch (err: any) {
             console.error("[Builder Stream] Critical Error in addMessageStream:", err);
             try {
-                res.write(`data: ${JSON.stringify({ type: 'error', message: err.message })}\n\n`);
+                res.write(`data: ${JSON.stringify({ type: 'error', message: errorAnswer(err, 'builder-stream').body.message })}\n\n`);
                 res.end();
             } catch (e) {
                 if (!res.headersSent) {
-                    res.status(500).json({ success: false, error: err.message });
+                    sendError(res, err, 'builder');
                 }
             }
         }
@@ -1001,7 +1002,7 @@ INSTRUCTIONS:
             if (!session) return res.status(404).json({ success: false, error: 'Session not found' });
             res.json({ success: true, session });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'builder');
         }
     },
 
@@ -1012,7 +1013,7 @@ INSTRUCTIONS:
             if (!session) return res.status(404).json({ success: false, error: 'Session not found' });
             res.json({ success: true, message: 'Session deleted successfully' });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'builder');
         }
     },
 
@@ -1025,7 +1026,7 @@ INSTRUCTIONS:
             await session.save();
             res.json({ success: true, isPinned: session.isPinned });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'builder');
         }
     },
 
@@ -1066,7 +1067,7 @@ INSTRUCTIONS:
                 }
             });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'builder');
         }
     },
 

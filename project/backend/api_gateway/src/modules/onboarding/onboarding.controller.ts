@@ -1,3 +1,4 @@
+import { sendError } from '../../shared/utils/sendError';
 import { Request, Response } from 'express';
 import { OnboardingService } from './onboarding.service';
 
@@ -9,7 +10,7 @@ export class OnboardingController {
       const cities = await OnboardingService.getCities();
       res.json({ success: true, cities });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message || 'Could not fetch cities' });
+      sendError(res, err, 'onboarding');
     }
   }
 
@@ -20,7 +21,7 @@ export class OnboardingController {
       const schools = await OnboardingService.getSchoolsByCity(city);
       res.json({ success: true, city, schools });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message || 'Could not fetch schools for city' });
+      sendError(res, err, 'onboarding');
     }
   }
 
@@ -42,7 +43,7 @@ export class OnboardingController {
 
       res.json({ success: true, message: 'Custom School Registered Successfully', school });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message || 'Could not register custom school' });
+      sendError(res, err, 'onboarding');
     }
   }
 
@@ -94,7 +95,7 @@ export class OnboardingController {
 
       res.json(result);
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message || 'Could not complete student registration' });
+      sendError(res, err, 'onboarding');
     }
   }
 
@@ -110,16 +111,16 @@ export class OnboardingController {
           city: user.city || '',
           schoolName: user.schoolName || '',
           tenantOrgId: user.tenantOrgId || '',
-          educationType: user.educationType || 'k12',
-          board: user.board || 'CBSE',
-          standard: user.standard || '10',
-          section: user.section || 'A',
-          stream: user.stream || 'Science',
+          educationType: user.educationType || '',
+          board: user.board || '',
+          standard: user.standard || '',
+          section: user.section || '',
+          stream: user.stream || '',
           onboardingCompleted: !!user.onboardingCompleted
         } : null
       });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message || 'Could not check status' });
+      sendError(res, err, 'onboarding');
     }
   }
 }

@@ -25,7 +25,7 @@ export class StudentKnowledgeGraphService {
             if (!graphNode) {
                 graphNode = new MinervaStudentKnowledgeGraph({
                     userId: userObjectId,
-                    subject: params.subject || 'General',
+                    subject: params.subject || '',
                     topic: params.topic,
                     subtopic: params.subtopic || '',
                     masteryScore: params.isCorrect ? 60 : 40,

@@ -1,0 +1,6 @@
+#!/bin/sh
+# BRTS: no new fake data, raw error text, live-site URLs or keys (project/scripts/check-clean.mjs)
+node project/scripts/check-clean.mjs || {
+  echo "pre-commit: check-clean failed. Fix the lines above (do not raise the baseline)." >&2
+  exit 1
+}

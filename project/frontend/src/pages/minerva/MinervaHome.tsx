@@ -43,7 +43,7 @@ const MermaidChatRenderer: React.FC<{ chart: string }> = ({ chart }) => {
 
   useEffect(() => {
     setError(false);
-    const id = `mermaid-chat-${Math.floor(Math.random() * 100000)}`;
+    const id = `mermaid-chat-${Math.floor(Math.random() * 100000)}`; // rule: element id, not shown
     
     const renderDiagram = async () => {
       try {

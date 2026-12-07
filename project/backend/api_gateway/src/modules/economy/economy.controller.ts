@@ -1,3 +1,4 @@
+import { sendError } from '../../shared/utils/sendError';
 import { Request, Response } from 'express';
 import User from '../auth/user.model';
 import SystemSettings from '../admin/settings.model';
@@ -53,7 +54,7 @@ export const getWalletStatus = async (req: any, res: Response) => {
             invoices
         });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        sendError(res, err, 'economy');
     }
 };
 
@@ -111,7 +112,7 @@ export const createCheckout = async (req: any, res: Response) => {
         res.json({ success: true, provider: gatewayProvider, tier, ...providerResponse });
     } catch (err: any) {
         console.error("Checkout Error:", err);
-        res.status(500).json({ success: false, error: err.message });
+        sendError(res, err, 'economy');
     }
 };
 
@@ -209,7 +210,7 @@ export const verifyPayment = async (req: any, res: Response) => {
 
     } catch (err: any) {
         console.error("Verification Error:", err);
-        res.status(500).json({ success: false, error: err.message });
+        sendError(res, err, 'economy');
     }
 };
 
@@ -218,7 +219,7 @@ export const getTransactionHistory = async (req: any, res: Response) => {
         const invoices = await Invoice.find({ userId: req.user.id }).sort({ issuedAt: -1 });
         res.json({ success: true, invoices });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        sendError(res, err, 'economy');
     }
 };
 
@@ -244,7 +245,7 @@ export const rewardAdTokens = async (req: any, res: Response) => {
 
         res.json({ success: true, newBalance: user.tokenBalance });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        sendError(res, err, 'economy');
     }
 };
 

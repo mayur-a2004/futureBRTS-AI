@@ -1831,7 +1831,7 @@ const MinervaExamListPage: React.FC = () => {
                                                                     <div className="flex items-start justify-between gap-3">
                                                                         <div className="flex-1">
                                                                             <span className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider block mb-1">
-                                                                                Question {q.question_number} • {q.topic || 'General'}
+                                                                                Question {q.question_number}{q.topic ? ` • ${q.topic}` : ''}
                                                                             </span>
                                                                             <p className="text-xs font-bold text-white leading-relaxed">
                                                                                 {q.question}
@@ -2014,7 +2014,7 @@ const MinervaExamListPage: React.FC = () => {
                                                             {(exam.status === 'submitted' || exam.isCustom) ? (
                                                                 <>
                                                                     <CheckCircle size={10} />
-                                                                    <span>Graded: {exam.percentage || 100}% Score</span>
+                                                                    <span>Graded: {exam.percentage ?? '—'}% Score</span>
                                                                 </>
                                                             ) : (
                                                                 <>

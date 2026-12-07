@@ -78,7 +78,7 @@ export const StudentWorkspacePage: React.FC = () => {
   const [assignments, setAssignments] = useState<any[]>([]);
   const [timetableList, setTimetableList] = useState<any[]>([]);
   const [submittingHw, setSubmittingHw] = useState<any | null>(null);
-  const [uploadImageUrl, setUploadImageUrl] = useState('https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=60');
+  const [uploadImageUrl, setUploadImageUrl] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedResult, setSubmittedResult] = useState<any | null>(null);
 
@@ -181,7 +181,7 @@ export const StudentWorkspacePage: React.FC = () => {
         studentId,
         studentName,
         imageUrl: uploadImageUrl,
-        subject: submittingHw.subject || 'Mathematics'
+        subject: submittingHw.subject || ''
       });
       if (res.data && res.data.submission) {
         setSubmittedResult(res.data.submission);
@@ -201,7 +201,7 @@ export const StudentWorkspacePage: React.FC = () => {
     try {
       const res = await axios.post('/api/v1/tutor/chat', {
         message: `[Homework Doubt on "${activeDoubtHw.title}" (${activeDoubtHw.subject})]: ${doubtQuery}`,
-        subject: activeDoubtHw.subject || 'General',
+        subject: activeDoubtHw.subject || '',
         standard: rawStandard,
         board: regBoard
       });
@@ -732,7 +732,7 @@ export const StudentWorkspacePage: React.FC = () => {
                         <h3 className="text-lg font-black text-white mt-2">{hw.title}</h3>
                       </div>
                       <span className="text-xs font-mono font-bold text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-xl border border-emerald-500/20">
-                        Max Marks: {hw.maxScore || 100}
+                        Max Marks: {hw.maxScore || '—'}
                       </span>
                     </div>
 
@@ -890,7 +890,7 @@ export const StudentWorkspacePage: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <h4 className="text-sm font-black text-emerald-400">✅ Vision AI Auto-Grading Complete!</h4>
                     <span className="text-lg font-black text-white font-mono bg-emerald-500/20 px-3 py-1 rounded-xl border border-emerald-500/30">
-                      Score: {submittedResult.scoreObtained}/{submittedResult.maxScore || 100} ({submittedResult.percentageGrade || 95}%)
+                      Score: {submittedResult.scoreObtained ?? '—'}/{submittedResult.maxScore ?? '—'}{submittedResult.percentageGrade != null ? ` (${submittedResult.percentageGrade}%)` : ''}
                     </span>
                   </div>
 
@@ -1090,7 +1090,7 @@ export const StudentWorkspacePage: React.FC = () => {
                   <span className="text-white font-mono text-xs font-bold">{activeJoinedRoom.roomCode}</span>
                 </div>
                 <h4 className="text-base font-black text-white">{activeJoinedRoom.title || activeJoinedRoom.subject}</h4>
-                <p className="text-xs text-gray-300">Status: {activeJoinedRoom.status || 'WAITING_FOR_HOST'}. Hosted by {activeJoinedRoom.teacherName || 'Faculty Teacher'}.</p>
+                <p className="text-xs text-gray-300">Status: {activeJoinedRoom.status || 'WAITING_FOR_HOST'}. Hosted by {activeJoinedRoom.teacherName || '—'}.</p>
               </div>
             )}
           </div>

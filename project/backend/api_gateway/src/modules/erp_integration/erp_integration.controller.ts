@@ -1,3 +1,4 @@
+import { sendError } from '../../shared/utils/sendError';
 import { Request, Response } from 'express';
 import * as crypto from 'crypto';
 import * as jwt from 'jsonwebtoken';
@@ -61,7 +62,7 @@ export const erpIntegrationController: Record<string, (req: Request, res: Respon
                 }
             });
         } catch (err: any) {
-            res.status(500).json({ success: false, error: err.message });
+            sendError(res, err, 'erp_integration');
         }
     },
 
@@ -494,7 +495,7 @@ erpIntegrationController.proxyToMinervaChat = async (req: Request, res: Response
         };
         await minervaController.chat(mockReq, mockRes);
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        sendError(res, err, 'erp_integration');
     }
 };
 
@@ -508,7 +509,7 @@ erpIntegrationController.proxyToGenerateMaterial = async (req: Request, res: Res
         };
         await minervaController.generateContentOnDemand(mockReq, mockRes);
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        sendError(res, err, 'erp_integration');
     }
 };
 
@@ -522,7 +523,7 @@ erpIntegrationController.proxyToLabModule = async (req: Request, res: Response) 
         };
         await minervaController.getLabModule(mockReq, mockRes);
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        sendError(res, err, 'erp_integration');
     }
 };
 
@@ -561,7 +562,7 @@ erpIntegrationController.proxyToReports = async (req: Request, res: Response) =>
         };
         await minervaController.generateContentOnDemand(mockReq, mockRes);
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        sendError(res, err, 'erp_integration');
     }
 };
 
@@ -569,20 +570,25 @@ erpIntegrationController.proxyToCopilot = async (req: Request, res: Response) =>
     try {
         const { federatedQueryEngine } = await import('../copilot/federated_query_engine');
         const { prompt, context } = req.body;
-        const tenantId = context?.schoolId || context?.tenantId || 'SCH-0001';
-        const userRole = context?.userRole || 'PRINCIPAL';
+        // the calling ERP names the school and the role; nothing is assumed when it does not
+        const tenantId = String(context?.schoolId || context?.tenantId || '');
+        const ROLES = ['TEACHER', 'PRINCIPAL', 'SUPER_ADMIN', 'ACCOUNTS', 'STAFF'] as const;
+        const userRole = ROLES.find(r => r === String(context?.userRole || '').toUpperCase());
         const studentId = context?.studentId;
+        if (!tenantId || !userRole || !String(prompt || '').trim()) {
+            return res.status(400).json({ success: false, code: 'VALIDATION_FAILED', message: 'context.schoolId, a known context.userRole and prompt are required.' });
+        }
 
         const result = await federatedQueryEngine.executeQuery({
             userRole,
             tenantId,
-            prompt: prompt || 'Show 360 dossier',
+            prompt: String(prompt),
             studentId
         });
 
         return res.json({ success: true, data: result });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        sendError(res, err, 'erp_integration');
     }
 };
 
@@ -596,6 +602,6 @@ erpIntegrationController.proxyToInsights = async (req: Request, res: Response) =
         };
         await minervaController.generateInsightsNarrative(mockReq, mockRes);
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        sendError(res, err, 'erp_integration');
     }
 };

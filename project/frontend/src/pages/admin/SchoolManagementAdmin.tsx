@@ -1008,11 +1008,8 @@ export const SchoolManagementAdmin: React.FC = () => {
               {codeTab === 'widget' && `<!-- 🤖 Future Education AI Assistant Floating Widget for School ERP -->
 <!-- Paste this single line inside any School ERP HTML <body> tag -->
 
-<script 
-  src="${window.location.origin}/sdk/future-ai.js" 
-  data-tenant="${embedModalTenant.orgId}" 
-  data-api-key="${embedModalTenant.apiKey || 'YOUR_API_KEY'}">
-</script>`}
+<!-- Opens the BRTS guest chat in a frame; no key goes into the page -->
+<script src="${window.location.origin}/sdk/future-ai.js" data-gateway="${window.location.origin}"></script>`}
 
               {codeTab === 'nodejs' && `const axios = require('axios');
 
@@ -1155,7 +1152,7 @@ echo $response;`}
                 <div>
                   <label className="text-xs font-bold text-gray-300 block mb-1">{t('adm.star.tier')}</label>
                   <select
-                    value={editTenant.starRating || 5}
+                    value={editTenant.starRating || 0}
                     onChange={(e) => setEditTenant({ ...editTenant, starRating: Number(e.target.value) })}
                     className="w-full bg-zinc-900 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-amber-400 font-bold"
                   >

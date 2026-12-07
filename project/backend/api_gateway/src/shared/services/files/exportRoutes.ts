@@ -18,7 +18,7 @@ const send = (res: any, out: { buffer: Buffer; mime: string; ext: string }, titl
 };
 
 const fail = (res: any, err: any) => {
-    if (err instanceof ExportError) return res.status(err.status).json({ success: false, code: err.code, message: err.message });
+    if (err instanceof ExportError) return res.status(err.status).json({ success: false, code: err.code, message: err.message }); // safe-error: typed user-facing error
     const ref = Math.random().toString(36).slice(2, 10);
     console.error(`[export] ref ${ref}`, err);
     return res.status(500).json({ success: false, message: `Something went wrong (ref ${ref})` });

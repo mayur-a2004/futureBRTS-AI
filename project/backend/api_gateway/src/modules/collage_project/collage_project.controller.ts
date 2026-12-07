@@ -1,3 +1,4 @@
+import { sendError } from '../../shared/utils/sendError';
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import CollageProject from './collage_project.model';
@@ -105,7 +106,7 @@ export const collageProjectController = {
             });
 
             success(res, "Autonomous project building initiated", { project });
-        } catch (err: any) { error(res, err.message, "CREATE_FAILED"); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
     discoveryChat: async (req: Request, res: Response) => {
         try {
@@ -196,7 +197,7 @@ NEVER wrap JSON in markdown.`;
             }
 
             success(res, "Discovery agent responded", { question, isComplete, document });
-        } catch (err: any) { error(res, err.message, "DISCOVERY_ERROR"); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
     getProject: async (req: Request, res: Response) => {
         try {
@@ -206,13 +207,13 @@ NEVER wrap JSON in markdown.`;
             // GENERATING but no build running in this server: it stopped (e.g. a restart) and can be started again
             const buildInterrupted = project.status === 'GENERATING' && !multiAgentService.isBuildRunning(String(project._id));
             success(res, "Project retrieved", { project: { ...project, buildInterrupted } });
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
     listProjects: async (req: Request, res: Response) => {
         try {
             const projects = await CollageProject.find({ userId: (req as any).user.id }).sort({ createdAt: -1 });
             success(res, "Projects listed", { projects });
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
     getUserProjects: async (req: Request, res: Response) => {
         // Alias for listProjects to stay compatible with old routes
@@ -244,7 +245,7 @@ NEVER wrap JSON in markdown.`;
             await ProjectBuildStatus.deleteMany({ projectId });
 
             success(res, "Project and all associated data purged.");
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
 
     // BUILD PIPELINE
@@ -276,7 +277,7 @@ NEVER wrap JSON in markdown.`;
 
             multiAgentService.startProjectBuild(project).catch(console.error);
             success(res, "Autonomous build pipeline started", { project_id: project._id });
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
     approveManifest: async (req: Request, res: Response) => {
         // Alias for buildProject to stay compatible with old routes
@@ -292,7 +293,7 @@ NEVER wrap JSON in markdown.`;
             // GENERATING but not running in this server = the build stopped (e.g. a server restart)
             const interrupted = project.status === 'GENERATING' && !multiAgentService.isBuildRunning(String(project._id));
             success(res, "Current build status", { status: interrupted ? 'INTERRUPTED' : (status?.status || 'PENDING'), canRestart: interrupted });
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
 
     // BLUEPRINT
@@ -307,7 +308,7 @@ NEVER wrap JSON in markdown.`;
             multiAgentService.generateBlueprintOnly(req.params.id).catch(console.error);
 
             success(res, "Autonomous Blueprint synthesis initialized on background thread.");
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
     getBlueprint: async (req: Request, res: Response) => {
         try {
@@ -315,7 +316,7 @@ NEVER wrap JSON in markdown.`;
             const project = await CollageProject.findOne({ _id: req.params.id, userId });
             if (!project?.blueprint) return error(res, "Blueprint not yet synthesized or unauthorized.", "NOT_FOUND");
             success(res, "Blueprint retrieved", { blueprint: project.blueprint });
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
 
     // CHAT & FEATURES
@@ -330,7 +331,7 @@ NEVER wrap JSON in markdown.`;
 
             multiAgentService.handleChatUpdate(project, message).catch(console.error);
             success(res, "Instruction received by Feature Injection Engine");
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
     handleProjectChat: async (req: Request, res: Response) => {
         // Alias for compatibility
@@ -345,7 +346,7 @@ NEVER wrap JSON in markdown.`;
 
             const history = await ProjectMessage.find({ projectId: objectId }).sort({ createdAt: 1 });
             success(res, "Chat history retrieved", { history });
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
     getProjectVersions: async (req: Request, res: Response) => {
         try {
@@ -356,7 +357,7 @@ NEVER wrap JSON in markdown.`;
 
             const versions = await ProjectVersion.find({ projectId: objectId }).sort({ createdAt: -1 });
             success(res, "Version history retrieved", { versions });
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
 
     // DOMAIN & SYNERGY (Missing from new version but used by UI)
@@ -372,7 +373,7 @@ NEVER wrap JSON in markdown.`;
             }
             const domains = await EducationDomain.find({ isActive: true });
             success(res, "Domains retrieved", { domains });
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
     searchDomains: async (req: Request, res: Response) => {
         try {
@@ -385,7 +386,7 @@ NEVER wrap JSON in markdown.`;
                 ]
             });
             success(res, "Search results", { domains });
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
     getSynergyAdvice: async (req: Request, res: Response) => {
         try {
@@ -399,7 +400,7 @@ NEVER wrap JSON in markdown.`;
             const advice = await multiAgentService.callAI(prompt, 'synergy_engine');
 
             success(res, "Synergy intelligence retrieved.", { advice: advice || "Ensure multi-agent coordination remains memory efficient." });
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
     recallMemory: async (req: Request, res: Response) => {
         try {
@@ -419,7 +420,7 @@ NEVER wrap JSON in markdown.`;
             }
 
             success(res, "Context memory recalled", { context: parsedContext });
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
     // The student edits the title and the requirements of their own project. The status, the build
     // steps and the files are set by the server only (the old update-status let the browser set them).
@@ -448,7 +449,7 @@ NEVER wrap JSON in markdown.`;
             set.updatedAt = new Date();
             const updated = await CollageProject.findOneAndUpdate({ _id: project._id, userId }, { $set: set }, { new: true }).lean();
             success(res, "Project saved", { project: updated });
-        } catch (err: any) { error(res, 'Something went wrong.'); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
 
     // DUPLICATE REMOVED BY CLEANUP (C1)
@@ -504,7 +505,7 @@ NEVER wrap JSON in markdown.`;
 
             await archive.finalize();
             await zipFinished;
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
 
     downloadPdf: async (req: Request, res: Response) => {
@@ -547,7 +548,7 @@ NEVER wrap JSON in markdown.`;
                 });
             }
             doc.end();
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
 
     downloadPpt: async (req: Request, res: Response) => {
@@ -608,7 +609,7 @@ NEVER wrap JSON in markdown.`;
             res.setHeader('Content-disposition', `attachment; filename="Vision_Deck_${req.params.id}.pptx"`);
             res.setHeader('Content-type', 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
             res.send(stream);
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
 
     downloadTestReport: async (req: Request, res: Response) => {
@@ -623,7 +624,7 @@ NEVER wrap JSON in markdown.`;
             res.setHeader('Content-Type', 'application/pdf');
             res.setHeader('Content-Disposition', `attachment; filename="test-plan_${project._id}.pdf"`);
             fs.createReadStream(file).pipe(res);
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
 
     downloadWord: async (req: Request, res: Response) => {
@@ -695,7 +696,7 @@ NEVER wrap JSON in markdown.`;
             res.setHeader('Content-disposition', `attachment; filename="Software_Doc_${req.params.id}.docx"`);
             res.setHeader('Content-type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
             res.send(buffer);
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
 
     getProjectFiles: async (req: Request, res: Response) => {
@@ -707,7 +708,7 @@ NEVER wrap JSON in markdown.`;
 
             const files = await ProjectFile.find({ projectId: objectId }).select('filePath module createdAt');
             success(res, "Project files retrieved", { files });
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
 
     getFileContent: async (req: Request, res: Response) => {
@@ -723,7 +724,7 @@ NEVER wrap JSON in markdown.`;
             const file = await ProjectFile.findOne({ projectId: objectId, filePath });
             if (!file) return error(res, "File not found", "NOT_FOUND");
             success(res, "File content retrieved", { content: file.fileContent });
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
     getProjectTasks: async (req: Request, res: Response) => {
         try {
@@ -735,7 +736,7 @@ NEVER wrap JSON in markdown.`;
             const ProjectTask = (await import('./project_task.model')).default;
             const tasks = await ProjectTask.find({ projectId: objectId }).sort({ priority: 1, createdAt: 1 });
             success(res, "Task ledger retrieved", { tasks });
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
     getSystemLogs: async (req: Request, res: Response) => {
         try {
@@ -768,7 +769,7 @@ NEVER wrap JSON in markdown.`;
                 };
             });
             success(res, "System logs retrieved", { logs: formattedLogs });
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
 
     // ============================================================
@@ -795,7 +796,7 @@ NEVER wrap JSON in markdown.`;
             multiAgentServiceModule.multiAgentService.runPostBuildIteration(req.params.id, userChangeRequest).catch(e => {
                 console.error("Post Build Iteration Error", e);
             });
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     },
 
     getProjectRegistry: async (req: Request, res: Response) => {
@@ -810,6 +811,6 @@ NEVER wrap JSON in markdown.`;
             const registry = await FileRegistry.find({ projectId: objectId }).sort({ createdAt: 1 });
             
             success(res, "Omega File Registry retrieved", { registry });
-        } catch (err: any) { error(res, err.message); }
+        } catch (err: any) { sendError(res, err, 'collage-project'); }
     }
 };

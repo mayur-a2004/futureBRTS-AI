@@ -25,7 +25,8 @@ export const errorAnswer = (err: any, where = 'request'): { status: number; body
     }
     const ref = crypto.randomBytes(4).toString('hex');
     logger.error(`[${where}] ref ${ref}: ${err?.stack || err}`);
-    return { status: 500, body: { success: false, message: `Something went wrong (ref ${ref})` } };
+    const message = `Something went wrong (ref ${ref})`;
+    return { status: 500, body: { success: false, message, error: message } };
 };
 
 export const sendError = (res: any, err: any, where = 'request') => {

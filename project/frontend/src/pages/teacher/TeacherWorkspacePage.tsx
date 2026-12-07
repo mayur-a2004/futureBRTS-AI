@@ -490,7 +490,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
   // Homework Creator Media & Attachment States
   const [hwAttachmentUrl, setHwAttachmentUrl] = useState<string>('');
   const [hwVideoUrl, setHwVideoUrl] = useState<string>('');
-  const [hwMaxScore, setHwMaxScore] = useState<number>(100);
+  const [hwMaxScore, setHwMaxScore] = useState<number>(100); // rule: the teacher's editable max-marks field starts at 100
   const [isGeneratingHw, setIsGeneratingHw] = useState<boolean>(false);
 
   // Additional Submission Teacher Remarks & Media States
@@ -1232,22 +1232,17 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
         topic: hwTopic,
         language: hwLanguage
       });
-      if (res.data && res.data.title && res.data.questions) {
+      if (res.data?.success && res.data.questions) {
         setNewHwTitle(res.data.title);
         setNewHwDesc(res.data.questions);
-        if (res.data.rubric) setHwRubric(res.data.rubric);
-        showToast('✨ AI Homework Worksheet Generated!', 'success');
+        setHwRubric(res.data.rubric || '');
+        showToast(`Worksheet made from the textbook: ${res.data.questionCount} questions, each with its page.`, 'success');
       } else {
-        throw new Error('AI fallback');
+        showToast(res.data?.message || 'The worksheet could not be made.', 'error');
       }
-    } catch (e) {
-      const generatedTitle = `${hwSubject} Worksheet: ${hwChapter ? (hwChapter.split(':')[1] || hwChapter) : 'Core Concepts'} (${hwTopic || 'General'})`;
-      const generatedDesc = `📋 OFFICIAL BOARD WORKSHEET [${(hwBoard || 'GSEB').toUpperCase()} | ${(hwStandard || '11').toUpperCase()} | ${(hwLanguage || 'ENGLISH').toUpperCase()}]\n\nSubject: ${hwSubject}\nChapter: ${hwChapter}\nSub-Topic: ${hwTopic}\n\nQ1. Explain the fundamental principles of ${hwTopic || hwChapter} in detail with suitable examples.\nQ2. Solve the core numerical / theoretical problem related to ${hwChapter}.\nQ3. Case Study Analysis: Apply ${hwTopic || hwChapter} rules to analyze real-life scenarios.\nQ4. Distinguish between key concepts discussed in ${hwChapter}.\nQ5. Write short notes on practical applications of ${hwTopic || hwChapter}.\n\n📌 Instructions: Write neat handwritten answers in your notebook and upload photo/PDF for Vision AI Auto-Grading.`;
-      const generatedRubric = `Award 20 points per question for showing clear steps, accurate calculations, and proper textbook terms for ${hwTopic || hwChapter}.`;
-      setNewHwTitle(generatedTitle);
-      setNewHwDesc(generatedDesc);
-      setHwRubric(generatedRubric);
-      showToast(`✨ AI Homework Worksheet Generated for ${hwChapter}!`, 'success');
+    } catch (e: any) {
+      // nothing is made up when the server says no: the teacher sees why
+      showToast(e?.response?.data?.message || 'The worksheet could not be made (the server did not answer).', 'error');
     } finally {
       setIsGeneratingHw(false);
     }
@@ -1276,7 +1271,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
         attachmentUrl: hwAttachmentUrl,
         videoUrl: hwVideoUrl,
         attachmentType: hwAttachmentUrl ? (hwAttachmentUrl.includes('.pdf') ? 'PDF' : 'IMAGE') : (hwVideoUrl ? 'VIDEO' : 'NONE'),
-        maxScore: hwMaxScore || 100
+        maxScore: hwMaxScore || 100 // rule: same default as the max-marks field
       });
       setShowCreateHwModal(false);
       setNewHwTitle('');
@@ -1402,7 +1397,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                   const newClassId = e.target.value;
                   setSelectedClass(newClassId);
                   const subs = getSubjectsForClass(newClassId);
-                  setSelectedSubject(subs[0] || 'Mathematics');
+                  setSelectedSubject(subs[0] || '');
                 }}
                 className="bg-zinc-900 border border-purple-500/30 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-purple-500 max-w-[240px] truncate"
               >
@@ -1731,7 +1726,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                       <h3 className="text-lg font-black text-white mt-1">{hw.title}</h3>
                     </div>
                     <span className="text-emerald-400 font-mono text-xs font-bold bg-emerald-500/10 px-2.5 py-1 rounded-xl border border-emerald-500/20 shrink-0">
-                      {hw.submissionsCount || 2} Submissions
+                      {hw.submissionsCount || 0} Submissions
                     </span>
                   </div>
 
@@ -1805,7 +1800,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                           key={idx}
                           onClick={() => {
                             setSelectedSubmissionForGrade(sub);
-                            setEditScore(sub.scoreObtained || 9.5);
+                            setEditScore(sub.scoreObtained ?? '');
                             setEditFeedback(sub.feedback || '');
                             setEditDoubtRemark(sub.doubtRemark || '');
                             setEditStatus(sub.status || 'GRADED');
@@ -1821,7 +1816,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                               <span className="text-indigo-400 font-mono text-[10px]">{sub.studentId}</span>
                             </div>
                             <span className="px-3 py-1 bg-emerald-500/20 text-emerald-400 font-mono font-black text-sm rounded-xl border border-emerald-500/30">
-                              Score: {sub.scoreObtained}/{sub.maxScore || 100}
+                              Score: {sub.scoreObtained}/{sub.maxScore || '—'}
                             </span>
                           </div>
 
@@ -2172,7 +2167,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                                     setNewPeriodRoom(item.roomNumber || 'Room 101');
                                     setNewPeriodStart(item.startTime || '08:30 AM');
                                     setNewPeriodEnd(item.endTime || '09:15 AM');
-                                    setNewPeriodSubject(item.subject || 'Mathematics');
+                                    setNewPeriodSubject(item.subject || '');
                                     setShowAddPeriodModal(true);
                                   }}
                                   className="px-2.5 py-1 bg-indigo-500/20 hover:bg-indigo-600 text-indigo-300 hover:text-white rounded-lg text-xs font-bold border border-indigo-500/30"
@@ -3582,7 +3577,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                 <button
                   type="button"
                   onClick={async () => {
-                    const examCode = `EXAM-HALL-${Math.floor(100000 + Math.random() * 900000)}`;
+                    const examCode = `EXAM-HALL-${Math.floor(100000 + Math.random() * 900000)}`; // rule: join code, an identifier not a figure
                     const roomData = {
                       roomCode: examCode,
                       tenantOrgId,
@@ -3994,7 +3989,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
 
                   <button
                     onClick={() => {
-                      const examCode = `EXAM-HALL-${Math.floor(100000 + Math.random() * 900000)}`;
+                      const examCode = `EXAM-HALL-${Math.floor(100000 + Math.random() * 900000)}`; // rule: join code, an identifier not a figure
                       setActiveExamLobby({
                         examCode,
                         durationMinutes: generatedExamPaper.durationMinutes,
@@ -4525,7 +4520,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                   value={arenaStandard}
                   onChange={(e) => {
                     setArenaStandard(e.target.value);
-                    const defaultSub = getSubjectsForStandard(e.target.value)[0] || 'Mathematics';
+                    const defaultSub = getSubjectsForStandard(e.target.value)[0] || '';
                     setQuizSubject(defaultSub);
                   }}
                   className="w-full bg-[#0a0c16] border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-bold text-white focus:border-indigo-500 focus:outline-none"
@@ -4717,7 +4712,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
             <button
               type="button"
               onClick={async () => {
-                const roomCode = `ARENA-${Math.floor(100000 + Math.random() * 900000)}`;
+                const roomCode = `ARENA-${Math.floor(100000 + Math.random() * 900000)}`; // rule: join code, an identifier not a figure
                 const roomData = {
                   roomCode,
                   tenantOrgId,
@@ -5670,7 +5665,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-purple-300">{t('tw.vision.ai.score')}</span>
                   <span className="font-mono font-black text-emerald-400 text-sm">
-                    {selectedSubmissionForGrade.scoreObtained}/{selectedSubmissionForGrade.maxScore || 100} ({selectedSubmissionForGrade.percentageGrade || '95'}%)
+                    {selectedSubmissionForGrade.scoreObtained}/{selectedSubmissionForGrade.maxScore || '—'} ({selectedSubmissionForGrade.percentageGrade ?? '—'}%)
                   </span>
                 </div>
 
@@ -5821,7 +5816,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                     const std = e.target.value;
                     setNewStandard(std);
                     const available = getAvailableSubjects(std, newStream);
-                    setNewSubjects([available[0] || 'Mathematics']);
+                    setNewSubjects(available[0] ? [available[0]] : []);
                   }}
                   className="w-full bg-zinc-950 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500 font-bold"
                 >
@@ -6076,7 +6071,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                     onClick={async () => {
                       try {
                         await axios.post('/api/v1/teacher-workspace/update-submission-grade', {
-                          submissionId: selectedSubmissionForGrade._id || selectedSubmissionForGrade.id || 'SUB-101',
+                          submissionId: selectedSubmissionForGrade._id || selectedSubmissionForGrade.id,
                           scoreObtained: editScore,
                           feedback: editFeedback,
                           doubtRemark: editDoubtRemark,

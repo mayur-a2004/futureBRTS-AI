@@ -52,18 +52,18 @@ export default function Profile() {
   const [formData, setFormData] = useState({
     // Student Personal
     fullName: "",
-    gender: "MALE",
+    gender: "",
     dateOfBirth: "",
-    bloodGroup: "O+",
-    category: "GENERAL",
-    nationality: "Indian",
+    bloodGroup: "",
+    category: "",
+    nationality: "",
     house: "",
 
     // Academic Details
     standard: "",
     section: "",
     rollNumber: "",
-    board: "CBSE",
+    board: "",
     medium: "",
     stream: "",
     schoolName: "",
@@ -95,18 +95,18 @@ export default function Profile() {
       const addr = p.residentialAddress || {};
 
       setFormData({
-        fullName: e.fullName || user.fullName || `${user.firstName || ""} ${user.lastName || ""}`.trim() || "Student",
-        gender: e.gender || "MALE",
+        fullName: e.fullName || user.fullName || `${user.firstName || ""} ${user.lastName || ""}`.trim(),
+        gender: e.gender || "",
         dateOfBirth: e.dateOfBirth ? e.dateOfBirth.split("T")[0] : "",
-        bloodGroup: e.bloodGroup || "O+",
-        category: e.category || "GENERAL",
-        nationality: e.nationality || "Indian",
+        bloodGroup: e.bloodGroup || "",
+        category: e.category || "",
+        nationality: e.nationality || "",
         house: e.house || "",
 
         standard: e.currentClassId || user.standard || "",
         section: e.currentSectionId || user.section || "",
         rollNumber: String(e.rollNumber || user.rollNumber || ""),
-        board: e.board || user.board || "CBSE",
+        board: e.board || user.board || "",
         medium: e.medium || user.medium || "",
         stream: e.stream || user.stream || "",
         schoolName: e.schoolName || user.schoolName || "",
@@ -265,9 +265,8 @@ export default function Profile() {
                 <span className="text-[11px] font-black tracking-widest text-indigo-400 uppercase">
                   School ERP Academic Roster
                 </span>
-                <span className="inline-flex items-center gap-1 text-[10px] bg-emerald-500/10 text-emerald-400 px-2.5 py-0.5 rounded-full border border-emerald-500/20 font-bold">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  LIVE TWO-WAY SYNC
+                <span data-testid="profile-erp-link" className={`inline-flex items-center gap-1 text-[10px] px-2.5 py-0.5 rounded-full border font-bold ${erp.studentId ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-white/5 text-gray-400 border-white/10'}`}>
+                  {erp.studentId ? 'LINKED TO YOUR SCHOOL' : 'NOT LINKED TO A SCHOOL'}
                 </span>
               </div>
               <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
@@ -353,11 +352,11 @@ export default function Profile() {
                   {formData.fullName}
                 </h2>
                 <span className="text-[10px] bg-indigo-500/20 text-indigo-300 font-extrabold uppercase px-2.5 py-0.5 rounded-full border border-indigo-500/30">
-                  {erp.lifecycleStatus || "ACTIVE STUDENT"}
+                  {erp.lifecycleStatus || "—"}
                 </span>
               </div>
               <p className="text-xs text-gray-400 font-medium">
-                Official Student ID: <span className="text-indigo-400 font-bold">{erp.studentId || "STU-REGISTERED"}</span> • Permanent BRTS ID: <span className="text-gray-300 font-mono">{erp.permanentBrtsId || "BRTS-USER-786219"}</span>
+                Official Student ID: <span className="text-indigo-400 font-bold">{erp.studentId || "—"}</span> • Permanent BRTS ID: <span className="text-gray-300 font-mono">{erp.permanentBrtsId || "—"}</span>
               </p>
               <div className="flex flex-wrap items-center gap-2 text-xs text-gray-300 pt-1">
                 <span className="inline-flex items-center gap-1.5 bg-white/5 px-3 py-1 rounded-lg border border-white/5 font-semibold">
@@ -381,25 +380,25 @@ export default function Profile() {
             <div className="bg-white/5 border border-white/10 rounded-2xl p-4 text-center min-w-[110px]">
               <span className="block text-[10px] font-black uppercase text-gray-400 tracking-wider">Attendance</span>
               <span className="text-2xl font-black text-emerald-400 leading-none mt-1 block">
-                {erp.attendancePercent || 95}%
+                {erp.attendancePercent != null ? `${erp.attendancePercent}%` : "—"}
               </span>
               <span className="text-[10px] text-emerald-500 font-bold mt-1 inline-block">
-                Status: {erp.lastStatus || "PRESENT"}
+                Status: {erp.lastStatus || "—"}
               </span>
             </div>
             <div className="bg-white/5 border border-white/10 rounded-2xl p-4 text-center min-w-[110px]">
               <span className="block text-[10px] font-black uppercase text-gray-400 tracking-wider">Academic Year</span>
               <span className="text-lg font-black text-indigo-400 leading-none mt-1 block">
-                {erp.academicYearId || "AY-2026-27"}
+                {erp.academicYearId || "—"}
               </span>
               <span className="text-[10px] text-gray-400 font-bold mt-1 inline-block">
-                Type: {erp.admissionType || "TRANSFER"}
+                Type: {erp.admissionType || "—"}
               </span>
             </div>
             <div className="bg-white/5 border border-white/10 rounded-2xl p-4 text-center min-w-[110px]">
               <span className="block text-[10px] font-black uppercase text-gray-400 tracking-wider">House</span>
               <span className="text-lg font-black text-purple-400 leading-none mt-1 block">
-                {formData.house.split(" ")[0] || "Aryabhata"}
+                {formData.house.split(" ")[0] || "—"}
               </span>
               <span className="text-[10px] text-gray-400 font-bold mt-1 inline-block">
                 Blood: {formData.bloodGroup}
@@ -498,7 +497,7 @@ export default function Profile() {
                   {formatDate(formData.dateOfBirth)} <span className="text-xs text-indigo-400">{getAge(formData.dateOfBirth)}</span>
                 </p>
               )}
-              <span className="text-[10px] text-gray-500 block">Verified against Birth Certificate</span>
+              <span className="text-[10px] text-gray-500 block">As given in your school record</span>
             </div>
 
             {/* Card: Gender & Blood Group */}
@@ -513,6 +512,7 @@ export default function Profile() {
                     onChange={(e) => handleChange("gender", e.target.value)}
                     className="bg-white/5 border border-white/20 rounded-xl px-3 py-2.5 text-sm text-white font-bold focus:outline-none focus:border-indigo-500"
                   >
+                    <option value="">Select</option>
                     <option value="MALE" className="bg-gray-900">MALE</option>
                     <option value="FEMALE" className="bg-gray-900">FEMALE</option>
                     <option value="OTHER" className="bg-gray-900">OTHER</option>
@@ -522,6 +522,7 @@ export default function Profile() {
                     onChange={(e) => handleChange("bloodGroup", e.target.value)}
                     className="bg-white/5 border border-white/20 rounded-xl px-3 py-2.5 text-sm text-white font-bold focus:outline-none focus:border-indigo-500"
                   >
+                    <option value="">Select</option>
                     {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((b) => (
                       <option key={b} value={b} className="bg-gray-900">{b}</option>
                     ))}
@@ -547,6 +548,7 @@ export default function Profile() {
                     onChange={(e) => handleChange("category", e.target.value)}
                     className="bg-white/5 border border-white/20 rounded-xl px-3 py-2.5 text-sm text-white font-bold focus:outline-none focus:border-indigo-500"
                   >
+                    <option value="">Select</option>
                     {["GENERAL", "OBC", "SC", "ST", "EWS"].map((c) => (
                       <option key={c} value={c} className="bg-gray-900">{c}</option>
                     ))}
@@ -572,9 +574,9 @@ export default function Profile() {
                 <Shield size={14} className="text-emerald-400" /> Aadhaar Identification (Masked)
               </span>
               <p className="text-lg font-mono font-bold text-emerald-400 tracking-wider">
-                {erp.aadhaarNumberMasked || "9821-4455-8890"}
+                {erp.aadhaarNumberMasked || "—"}
               </p>
-              <span className="text-[10px] text-gray-500 block">Encrypted under Indian UIDAI Aadhaar Privacy Laws</span>
+              <span className="text-[10px] text-gray-500 block">Masked number from your school record</span>
             </div>
 
             {/* Card: Permanent Education Number (PEN) */}
@@ -583,7 +585,7 @@ export default function Profile() {
                 <Fingerprint size={14} className="text-purple-400" /> Permanent Education No (PEN)
               </span>
               <p className="text-lg font-mono font-bold text-purple-300">
-                {erp.penNumber || "PEN-2026-990142"}
+                {erp.penNumber || "—"}
               </p>
               <span className="text-[10px] text-gray-500 block">Ministry of Education (Govt of India) National PEN</span>
             </div>
@@ -602,7 +604,7 @@ export default function Profile() {
                 />
               ) : (
                 <p className="text-lg font-bold text-white">
-                  {formData.house} • <span className="text-xs text-gray-400 font-mono">RFID: {erp.biometricCardId || "RFID-0679"}</span>
+                  {formData.house} • <span className="text-xs text-gray-400 font-mono">RFID: {erp.biometricCardId || "—"}</span>
                 </p>
               )}
               <span className="text-[10px] text-gray-500 block">Gate entry and campus RFID tag ID</span>
@@ -683,6 +685,7 @@ export default function Profile() {
                       onChange={(e) => handleChange("board", e.target.value)}
                       className="w-full bg-white/5 border border-white/20 rounded-xl px-3 py-2 text-xs text-white font-bold focus:outline-none focus:border-indigo-500"
                     >
+                      <option value="">Select</option>
                       {["CBSE", "GSEB", "ICSE", "IB"].map((b) => (
                         <option key={b} value={b} className="bg-gray-900">{b}</option>
                       ))}
@@ -713,7 +716,7 @@ export default function Profile() {
                   <BookOpen size={16} className="text-indigo-400" /> Enrolled Subjects in Official Curriculum
                 </span>
                 <span className="text-[10px] bg-indigo-500/10 text-indigo-400 px-3 py-1 rounded-full border border-indigo-500/20 font-bold">
-                  {erp.aiLearningContext?.enrolledSubjectCodes?.length || 5} Subjects Mapped
+                  {erp.aiLearningContext?.enrolledSubjectCodes?.length || 0} Subjects Mapped
                 </span>
               </div>
               <div className="flex flex-wrap gap-2.5">
@@ -772,7 +775,7 @@ export default function Profile() {
                       className="w-full bg-white/5 border border-white/20 rounded-xl px-3.5 py-2.5 text-sm text-white font-bold focus:outline-none focus:border-indigo-500"
                     />
                   ) : (
-                    <p className="text-base font-bold text-white capitalize">{formData.fatherName || "Sanjaybhai Savaliya"}</p>
+                    <p className="text-base font-bold text-white capitalize">{formData.fatherName || "Not Provided"}</p>
                   )}
                 </div>
 
@@ -793,7 +796,7 @@ export default function Profile() {
                       className="inline-flex items-center gap-2 text-base font-bold text-indigo-400 hover:underline"
                     >
                       <Phone size={14} />
-                      {formData.fatherPhone || "+91 98250 11223"}
+                      {formData.fatherPhone || "—"}
                     </a>
                   )}
                 </div>
@@ -812,7 +815,7 @@ export default function Profile() {
                   ) : (
                     <p className="text-sm font-semibold text-gray-300 flex items-center gap-1.5">
                       <Briefcase size={14} className="text-gray-400" />
-                      {formData.fatherOccupation || "Senior Software Architect"}
+                      {formData.fatherOccupation || "—"}
                     </p>
                   )}
                 </div>
@@ -844,7 +847,7 @@ export default function Profile() {
                       className="w-full bg-white/5 border border-white/20 rounded-xl px-3.5 py-2.5 text-sm text-white font-bold focus:outline-none focus:border-indigo-500"
                     />
                   ) : (
-                    <p className="text-base font-bold text-white capitalize">{formData.motherName || "Sunita K. Patel"}</p>
+                    <p className="text-base font-bold text-white capitalize">{formData.motherName || "Not Provided"}</p>
                   )}
                 </div>
 
@@ -865,7 +868,7 @@ export default function Profile() {
                       className="inline-flex items-center gap-2 text-base font-bold text-purple-400 hover:underline"
                     >
                       <Phone size={14} />
-                      {formData.motherPhone || "+91 98250 11224"}
+                      {formData.motherPhone || "—"}
                     </a>
                   )}
                 </div>
@@ -884,7 +887,7 @@ export default function Profile() {
                   ) : (
                     <p className="text-sm font-semibold text-gray-300 flex items-center gap-1.5">
                       <Briefcase size={14} className="text-gray-400" />
-                      {formData.motherOccupation || "Assistant Professor"}
+                      {formData.motherOccupation || "—"}
                     </p>
                   )}
                 </div>
@@ -950,7 +953,7 @@ export default function Profile() {
                     />
                   ) : (
                     <p className="text-sm font-medium text-gray-200 leading-relaxed">
-                      {formData.street || "42, Sunrise Bungalows, Near Infocity, Sector 7"}
+                      {formData.street || "Not Provided"}
                     </p>
                   )}
                 </div>
@@ -1083,52 +1086,17 @@ export default function Profile() {
                     <FileText size={18} className="text-indigo-400" /> Official Registration Certificates & Documents
                   </h3>
                   <p className="text-xs text-gray-400 mt-0.5">
-                    Verified original documents deposited during student admission
+                    Documents your school's ERP has on file for you
                   </p>
                 </div>
                 <span className="text-[10px] bg-emerald-500/10 text-emerald-400 px-3 py-1 rounded-full border border-emerald-500/20 font-bold">
-                  {erp.documents?.length || 5} Documents in School Vault
+                  {erp.documents?.length || 0} Documents in School Vault
                 </span>
               </div>
 
+              {!erp.documents?.length && <p data-testid="profile-no-documents" className="text-xs text-gray-400">No documents from your school yet.</p>}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
-                {(erp.documents?.length ? erp.documents : [
-                  {
-                    code: "BIRTH_CERTIFICATE",
-                    name: "Municipal Birth Certificate",
-                    fileName: "birth_certificate_mayur.pdf",
-                    status: "VERIFIED",
-                    fileUrl: "https://images.unsplash.com/photo-1568667256549-094345857637?w=800&auto=format&fit=crop&q=80"
-                  },
-                  {
-                    code: "MARKSHEET",
-                    name: "Previous Class 10 Marksheet",
-                    fileName: "class10_marksheet_92pct.pdf",
-                    status: "VERIFIED",
-                    fileUrl: "https://images.unsplash.com/photo-1586281380349-632531db7ed4?w=800&auto=format&fit=crop&q=80"
-                  },
-                  {
-                    code: "AADHAAR_CARD",
-                    name: "Student Aadhaar Card (Masked)",
-                    fileName: "aadhaar_card_masked.jpg",
-                    status: "VERIFIED",
-                    fileUrl: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800&auto=format&fit=crop&q=80"
-                  },
-                  {
-                    code: "GOVT_AFFILIATION",
-                    name: "School Transfer / Migration Cert",
-                    fileName: "cbse_migration_cert.pdf",
-                    status: "VERIFIED",
-                    fileUrl: "https://images.unsplash.com/photo-1544717305-2782549b5136?w=800&auto=format&fit=crop&q=80"
-                  },
-                  {
-                    code: "PASSPORT_PHOTO",
-                    name: "Official Student Passport Photo",
-                    fileName: "passport_photo.png",
-                    status: "VERIFIED",
-                    fileUrl: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=800&auto=format&fit=crop&q=80"
-                  }
-                ]).map((doc: any, i: number) => (
+                {(erp.documents || []).map((doc: any, i: number) => (
                   <div
                     key={i}
                     className="p-5 rounded-2xl bg-white/5 border border-white/5 hover:border-indigo-500/40 transition-all flex flex-col justify-between space-y-4 group"
@@ -1144,7 +1112,7 @@ export default function Profile() {
                             : "bg-amber-500/10 text-amber-400 border-amber-500/20"
                         }`}
                       >
-                        {doc.status || "VERIFIED"}
+                        {doc.status || "PENDING"}
                       </span>
                     </div>
 
@@ -1153,7 +1121,7 @@ export default function Profile() {
                         {doc.name || doc.code}
                       </h4>
                       <p className="text-[11px] text-gray-500 font-mono mt-1 truncate">
-                        {doc.fileName || "document_certificate.pdf"}
+                        {doc.fileName || "—"}
                       </p>
                     </div>
 

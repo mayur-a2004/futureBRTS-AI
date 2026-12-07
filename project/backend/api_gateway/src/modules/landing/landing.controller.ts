@@ -1,3 +1,4 @@
+import { sendError } from '../../shared/utils/sendError';
 // 👉 Ye controller landing page ke requests handle karta hai
 // 👉 Isme intent save karne aur page data dene ka logic hai
 
@@ -115,7 +116,7 @@ export const landingController = {
             res.json({ success: true, value });
 
         } catch (err: any) {
-            res.json({ success: false, error: err.message });
+            sendError(res, err, 'landing');
         }
     },
 
