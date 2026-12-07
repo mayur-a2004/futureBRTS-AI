@@ -405,8 +405,8 @@ Provide:
     },
 
     async parsePdf(buffer: Buffer): Promise<any> {
-        const pdfParse = await import('pdf-parse');
-        const data = await pdfParse.default(buffer);
+        const { parsePdf } = await import('../../../shared/services/files/readFile');
+        const data = await parsePdf(buffer);
 
         // Extract questions from PDF text
         const text = data.text;

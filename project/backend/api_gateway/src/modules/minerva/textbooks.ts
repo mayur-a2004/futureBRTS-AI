@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { Textbook, TextbookPage } from './models/textbook.model';
 import type { ToolResult } from '../../shared/services/chat/tools';
+import { pdfPages } from '../../shared/services/files/readFile';
 
 // Official textbooks for Minerva: the admin uploads a book (or one chapter) as a PDF from the
 // official site; the server keeps the text of every page. When a student asks, the matching pages
@@ -24,39 +25,6 @@ export const isOfficialUrl = (u: string) => {
 const text = (v: any, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const MAX_PAGES = 800;
 
-/** Reads the text of each page of a PDF, in order. */
-const pdfPages = async (buffer: Buffer): Promise<string[]> => {
-    // the inner file: the package's index runs a self-test when loaded on its own
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const pdf = require('pdf-parse/lib/pdf-parse.js');
-    // the bundled pdf.js misreads a Node Buffer (often "bad XRef entry"); a plain Uint8Array copy
-    // of the bytes is read correctly
-    const own = () => { const u = new Uint8Array(buffer.length); u.set(buffer); return u; };
-    let pages: string[] = [];
-    try { await read(pdf, own(), pages, 'v1.10.100'); } catch {
-        pages = [];
-        await read(pdf, own(), pages, 'v2.0.550');   // the newer bundled pdf.js
-    }
-    return pages;
-};
-
-const read = (pdf: any, data: Uint8Array, pages: string[], version: string) =>
-    pdf(data, {
-        version,
-        max: MAX_PAGES,
-        pagerender: async (pageData: any) => {
-            const content = await pageData.getTextContent({ normalizeWhitespace: true, disableCombineTextItems: false });
-            let lastY: number | undefined;
-            let out = '';
-            for (const item of content.items) {
-                const y = item.transform?.[5];
-                out += lastY === undefined || y === lastY ? item.str : `\n${item.str}`;
-                lastY = y;
-            }
-            pages.push(out);
-            return out;
-        },
-    });
 
 // A page is readable when most of its characters are letters of a real script. Old Hindi/Gujarati
 // PDFs with legacy fonts give Latin garbage or private-use characters; those are refused (no OCR here).

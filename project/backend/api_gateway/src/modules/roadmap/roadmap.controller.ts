@@ -8,6 +8,14 @@ import User from '../auth/user.model';
 import { OnboardingProfile } from '../onboarding/onboarding.model';
 import axios from 'axios';
 import { EconomyService } from '../economy/economy.service';
+import { mediaLanguageEngine } from '../minerva/services/media_language_engine.service';
+
+// The AI cannot know real video addresses (it invents video ids), so a step gets a YouTube SEARCH
+// link for its words; real videos come only from the YouTube API (searchYouTube) when a key is set.
+const youtubeSearchLink = (words?: string) => {
+    const q = String(words || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    return q ? `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}` : '';
+};
 
 export const roadmapController = {
     // Generate Roadmap from Session (Summary Driven)
@@ -207,47 +215,22 @@ export const roadmapController = {
             const evolutionContext = previousRoadmap ? JSON.stringify(previousRoadmap.steps) : null;
 
             console.info(`⚡ STARTING ROADMAP GEN: Session ${sessionId}, User ${userId} [Evolution Mode: ${!!existingRoadmap}]`);
+            // the roadmap is written by the AI from the chat (the old Python "neural engine" path never worked)
+            // 🧠 ADAPTIVE HEALING: Fetch detected skill gaps to inject into the evolved roadmap
+            let gapContext = "None";
             try {
-                const WORKER_URL = process.env.PYTHON_WORKER_URL || 'http://127.0.0.1:8000';
+                const SkillGap = require('../analytics/skill.gap.model').default;
+                const detectedGaps = await SkillGap.find({ userId, status: 'detected' });
+                gapContext = detectedGaps.map((g: any) => `${g.skillName} (Intensity: ${g.gapIntensity}%)`).join(', ') || "None";
+            } catch (e) { console.warn("SkillGaps not available"); }
 
-                // CALLING THE PYTHON AUTHORITY
-                console.info("⚡ Dispatching to Python Worker...");
-                const workerRes = await axios.post(`${WORKER_URL}/execute`, {
-                    job_id: `roadmap-${Date.now()}`,
-                    command: "generate deep roadmap",
-                    prompt: contextString,
-                    session_id: sessionId,
-                    metadata: { existing_roadmap: evolutionContext }
-                }, { timeout: 180000 }); // 🛡️ 3m Alpha Timeout for deep roadmaps
+            const evolutionContextString = `${contextString}\n\n[DETECTED SKILL GAPS TO HEAL]: ${gapContext}`;
 
-                if (workerRes.data && workerRes.data.status === 'completed' && workerRes.data.result) {
-                    deepData = workerRes.data.result;
-                    steps = deepData.steps || [];
-                    roadmapTitle = deepData.title || roadmapTitle;
-                    roadmapDescription = deepData.description || roadmapDescription;
-                    neuralScore = deepData.neural_verification?.accuracy_score || 0;
-                } else {
-                    throw new Error(workerRes.data.error || "Neural Engine Timeout");
-                }
-            } catch (workerErr: any) {
-                console.error("Neural Engine Failed, attempting lightweight AI fallback...", workerErr.message);
-
-                // 🧠 ADAPTIVE HEALING: Fetch detected skill gaps to inject into the evolved roadmap
-                let gapContext = "None";
-                try {
-                    const SkillGap = require('../analytics/skill.gap.model').default;
-                    const detectedGaps = await SkillGap.find({ userId, status: 'detected' });
-                    gapContext = detectedGaps.map((g: any) => `${g.skillName} (Intensity: ${g.gapIntensity}%)`).join(', ') || "None";
-                } catch (e) { console.warn("SkillGaps not available"); }
-
-                const evolutionContextString = `${contextString}\n\n[DETECTED SKILL GAPS TO HEAL]: ${gapContext}`;
-
-                // Last Resort Fallback
-                const aiResult = await openaiService.generateRoadmapJSON(evolutionContextString, previousRoadmap, persona);
-                steps = aiResult.steps || [];
-                roadmapTitle = aiResult.title || roadmapTitle;
-                roadmapDescription = aiResult.description || roadmapDescription;
-            }
+            // Last Resort Fallback
+            const aiResult = await openaiService.generateRoadmapJSON(evolutionContextString, previousRoadmap, persona);
+            steps = aiResult.steps || [];
+            roadmapTitle = aiResult.title || roadmapTitle;
+            roadmapDescription = aiResult.description || roadmapDescription;
 
             // 3. Apply Locking & Resilient Mapping (Unlocked by default)
             const finalSteps = steps.map((step: any, index: number) => {
@@ -264,7 +247,7 @@ export const roadmapController = {
                         who: ms.who || '',
                         difficulty_level: ms.difficulty_level || 1,
                         timeEstimate: ms.timeEstimate || ms.suggestedTime || '40 mins',
-                        youtubeLink: ms.youtubeLink || '',
+                        youtubeLink: youtubeSearchLink(ms.youtubeQuery || ms.title),
                         isCompleted: ms.isCompleted || false,
                         innerTopics: (ms.innerTopics || []).map((it: any) => ({
                             title: it.title,
@@ -311,7 +294,7 @@ export const roadmapController = {
                             who: ms.who,
                             difficulty_level: ms.difficulty_level,
                             timeEstimate: ms.timeEstimate,
-                            youtubeLink: ms.youtubeLink || (oldMs ? oldMs.youtubeLink : ''),
+                            youtubeLink: ms.youtubeLink,
                             isCompleted: oldMs ? oldMs.isCompleted : (ms.isCompleted || false),
                             innerTopics: ms.innerTopics
                         };
@@ -333,7 +316,7 @@ export const roadmapController = {
                     };
                 });
 
-                existingRoadmap.neuralScore = neuralScore || 85;
+                existingRoadmap.neuralScore = neuralScore; // no check gives a score: 0, never an invented one
                 roadmap = await existingRoadmap.save();
             } else {
                 roadmap = await Roadmap.create({
@@ -347,7 +330,7 @@ export const roadmapController = {
                         isLocked: false,
                         state: 'UNLOCKED'
                     })),
-                    neuralScore: neuralScore || 90,
+                    neuralScore,
                     status: 'active'
                 });
             }
@@ -520,61 +503,24 @@ export const roadmapController = {
                     const generatedTasks = generatedTasksData.tasks || [];
                     const newlyCreated = await Promise.all(generatedTasks.map(async (t: any) => {
                         const shouldLock = step.isLocked || t.dayNumber > 1;
-                        let finalResources = t.learningResources || [];
-
-                        // 🎬 YouTube & Study Asset Consolidation
-                        const stepMicroMatch = step.microSteps?.find((ms: any) => ms.title.includes(t.title) || t.title.includes(ms.title));
-
-                        if (stepMicroMatch && stepMicroMatch.youtubeLink && stepMicroMatch.youtubeLink.includes('watch?v=')) {
-                            // PRIORITIZE DIRECT AI LINK
+                        // Learning links: never an address written by the AI (it invents video ids and
+                        // lesson pages). Real videos come from the YouTube API when a key is set in the
+                        // admin panel; otherwise a YouTube search for the task's words, shown as a search.
+                        let finalResources: any[] = [];
+                        const videoQuery = `${t.title} ${roadmapTitle}`.replace(/\s+/g, ' ').trim().slice(0, 120);
+                        const videos = await mediaLanguageEngine.searchYouTube(videoQuery, 'english', 2).catch(() => []);
+                        if (videos.length) {
+                            finalResources = videos.map((v: any) => ({
+                                type: 'youtube', title: v.title, url: `https://www.youtube.com/watch?v=${v.videoId}`,
+                                metadata: { is_direct_match: true, channel: v.channelTitle },
+                            }));
+                        } else {
                             finalResources.push({
                                 type: 'youtube',
-                                title: `${t.title} — Expert Tutorial`,
-                                url: stepMicroMatch.youtubeLink
+                                title: `${t.title} — search on YouTube`,
+                                url: youtubeSearchLink(`${t.title} ${roadmapTitle} tutorial`),
+                                metadata: { is_direct_match: false, is_search: true },
                             });
-                        }
-
-                        // Add Study Links (W3Schools, GFG, etc.)
-                        if (stepMicroMatch && stepMicroMatch.studyLinks) {
-                            stepMicroMatch.studyLinks.forEach((sl: any) => {
-                                finalResources.push({
-                                    type: 'article',
-                                    title: `${sl.site} — Official Lesson`,
-                                    url: sl.url
-                                });
-                            });
-                        }
-
-                        // If no direct link, try Worker, then fallback
-                        if (finalResources.length === 0) {
-                            try {
-                                const WORKER_URL = process.env.PYTHON_WORKER_URL || 'http://127.0.0.1:8000';
-                                const ytRes = await axios.post(`${WORKER_URL}/execute`, {
-                                    job_id: `yt-sync-${Date.now()}`,
-                                    command: "discover_assets",
-                                    metadata: { topic: t.title, context: `${roadmapTitle} ${step.title}` }
-                                }, { timeout: 15000 });
-
-                                if (ytRes.data?.result?.assets?.length > 0) {
-                                    finalResources = ytRes.data.result.assets.map((a: any) => ({
-                                        type: 'youtube', title: a.title, url: a.url,
-                                        metadata: { is_direct_match: true }
-                                    }));
-                                    console.info(`[YT] ✅ ${finalResources.length} assets found for: ${t.title}`);
-                                } else {
-                                    throw new Error('No assets returned');
-                                }
-                            } catch (ytErr) {
-                                // ℹ️ Fallback: YouTube search URL (always works, user can choose)
-                                const searchQuery = encodeURIComponent(`${t.title} ${roadmapTitle} tutorial`);
-                                finalResources.push({
-                                    type: 'youtube',
-                                    title: `${t.title} — YouTube Search`,
-                                    url: `https://www.youtube.com/results?search_query=${searchQuery}`,
-                                    metadata: { is_direct_match: false, is_search: true }
-                                });
-                                console.warn(`[YT] Worker unavailable, using search URL for: ${t.title}`);
-                            }
                         }
 
                         // Mapping to updated Task Model with Execution Labs and Level derivation

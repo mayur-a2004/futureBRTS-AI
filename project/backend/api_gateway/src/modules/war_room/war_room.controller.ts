@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { fetchPublicPage, UnsafeUrlError } from '../../shared/services/files/safeFetch';
 import WarRoomAudit from './war_room.model';
 import axios from 'axios';
 import { openaiService } from '../../shared/services/openai.service';
@@ -40,16 +41,16 @@ export const warRoomController = {
             const audit = await WarRoomAudit.findById(auditId);
             if (!audit) return;
 
-            // 1. Scraping & Research via Python Worker
-            const workerUrl = `${process.env.PYTHON_WORKER_URL || 'http://127.0.0.1:8000'}/execute`;
-            const researchRes = await axios.post(workerUrl, {
-                job_id: `war-room-${audit._id}`,
-                command: `research: ${audit.url}`,
-                metadata: { url: audit.url }
-            });
-
-            const rawNodes = researchRes.data?.intelligence_nodes || [];
-            const researchSummary = researchRes.data?.extracted_text || "";
+            // 1. Read the public page of the site (safely: public addresses only, honest client name).
+            //    Nothing else is invented about it: if it cannot be read, the analysis says so.
+            const rawNodes: any[] = [];
+            let researchSummary = '';
+            try {
+                const page = await fetchPublicPage(String(audit.url || ''), 12000);
+                researchSummary = `Title: ${page.title}\nHeading: ${page.heading}\nDescription: ${page.description}\nText: ${page.text}`;
+            } catch (pageErr: any) {
+                researchSummary = `The page could not be read (${pageErr instanceof UnsafeUrlError ? pageErr.message : 'the site did not answer'}). Do not invent anything about the site.`;
+            }
 
             // 2. Strategic Analysis via AI (TITAN MASTER POWER MODE)
             const analysisPrompt = [

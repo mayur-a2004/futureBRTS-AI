@@ -118,8 +118,7 @@ NEURAL INFERENCE PROTOCOLS:
     - **PROJECT**: Focus on Scalable Architecture, Boilerplates, and Production Deployment.
     - **RESEARCH**: Focus on benchmarks, whitepapers, and SOTA models.
 3. **DIRECT RESOURCE INTEGRATION**:
-    - **NO SEARCH PAGES**: Provide direct YouTube links to high-quality tutorials.
-    - **AUTHORITY LINKS**: Include direct lesson links from W3Schools, GeeksforGeeks, or MDN.
+    - **NO LINKS**: Never write a web address. For each micro step give "youtubeQuery": the exact words to search on YouTube. The server finds the real videos.
 4. **EXECUTIVE CLARITY**: Frame every milestone with professional authority. Focus on "Production Readiness", "Industry Standards", and "Mastery Milestones".
 
 [SMART ROADMAP EVOLUTION & MERGING PROTOCOL - MANDATORY]
@@ -150,10 +149,7 @@ OUTPUT SCHEMA (STRICT JSON):
                     "why": "Criticality.",
                     "how": "Implementation path.",
                     "who": "Project Manager/Lead",
-                    "youtubeLink": "DIRECT_VIDEO_URL (NO SEARCH PAGES)",
-                    "studyLinks": [
-                       { "site": "W3Schools | GeeksforGeeks", "url": "DIRECT_LESSON_URL" }
-                    ],
+                    "youtubeQuery": "words to search on YouTube (never a link)",
                     "timeEstimate": "e.g., 40 mins",
                     "innerTopics": [
                         { "title": "Precision Point", "what": "Internal logic", "why": "Criticality", "how": "Implementation path", "who": "Target Role" }
@@ -210,7 +206,7 @@ Objective: Convert a single Roadmap Step into 1-3 intense "Mission Days".
 
 EXECUTION PROTOCOLS:
 1. **MISSION ORIENTED**: Every task is a 'Mission', not an exercise. Use industrial context (e.g., "Deploying High-Availability Auth").
-2. **RESOURCE PRECISION**: Use the studyLinks and youtubeLinks provided in the roadmap. Do NOT be generic.
+2. **NO LINKS**: Never write a web address; the server adds the learning videos. Be specific in the task itself.
 3. **HUMAN VIVA**: Verification must feel like a senior developer's review. Questions should be scenario-based (e.g., 'If your user-token expires mid-request, how do you handle it in your current setup?').
 4. **BUSINESS SYNERGY**: If the purpose is BUSINESS, add 'Strategy Wisdom' about cost-saving and market timing.
 5. **DEEP INTEGRATION**: Provide detailed custom definitions for 'what', 'why', 'how', 'who', 'objective', 'input', 'output', and 'validationRule'. Do NOT use generic placeholders like "Project Brief" or "Feature Deployment". Tailor them fully to the specific task mission.
@@ -1628,12 +1624,6 @@ export const openaiService = {
             return { tasks: [] };
         }
     },
-
-    generateArtifact: async (type: 'PDF' | 'PPT' | 'DOC', content: any) => {
-        // HIGH-2 FIX: Real frontend route for document generation instead of mock-storage
-        return `${process.env.FRONTEND_URL || 'http://localhost:5173'}/project/artifacts/${type.toLowerCase()}`;
-    },
-
 
     gradeStudentSubmission: async (taskTitle: string, submission: string) => {
         try {

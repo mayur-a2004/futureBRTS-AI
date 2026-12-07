@@ -3,6 +3,7 @@ import { builderController } from './builder.controller';
 import { summaryController } from './summary.controller';
 import { authMiddleware, guestOrAuthMiddleware } from '../../shared/middleware/auth.middleware';
 import { tokenGuard } from '../../shared/middleware/token.middleware';
+import { exportBuilderAnswer } from '../../shared/services/files/exportRoutes';
 
 const router = express.Router();
 
@@ -18,6 +19,7 @@ router.put('/session/:id/pin', authMiddleware, builderController.togglePinSessio
 router.post('/session/:id/message', guestOrAuthMiddleware, builderController.addMessage);
 router.post('/session/:id/message/stream', guestOrAuthMiddleware, builderController.addMessageStream);
 router.post('/message/:messageId/feedback', authMiddleware, builderController.logMessageFeedback);
+router.get('/message/:messageId/export', authMiddleware, exportBuilderAnswer); // the answer as PDF / Word / Excel
 router.put('/session/:id', authMiddleware, builderController.renameSession);
 router.get('/search-doc', builderController.searchDocLink);
 

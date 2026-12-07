@@ -137,9 +137,9 @@ async function readXlsx(filePath: string): Promise<DocumentReadResult> {
  */
 async function readPdf(filePath: string): Promise<DocumentReadResult> {
     try {
-        const pdfParse = (await import('pdf-parse')).default;
+        const { parsePdf } = await import('../../shared/services/files/readFile');
         const buffer = fs.readFileSync(filePath);
-        const data = await pdfParse(buffer);
+        const data = await parsePdf(buffer);
 
         return {
             text: data.text,

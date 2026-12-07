@@ -4,7 +4,7 @@ import { getProviderResponse } from '../../../shared/services/openai.service';
 import axios from 'axios';
 import * as crypto from 'crypto';
 import * as cheerio from 'cheerio';
-import pdfParse from 'pdf-parse';
+import { parsePdf } from '../../../shared/services/files/readFile';
 
 /**
  * Official Curriculum Sync Service (Track W)
@@ -416,7 +416,7 @@ export const curriculumSyncService = {
     },
 
     async extractFromPdf(pdfBuffer: Buffer, source: CurriculumSourceConfig): Promise<ExtractedCurriculum> {
-        const data = await pdfParse(pdfBuffer);
+        const data = await parsePdf(pdfBuffer);
         const text = data.text;
 
         // Simple chapter detection from PDF text

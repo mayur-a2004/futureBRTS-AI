@@ -117,7 +117,7 @@ class FinancialTickerService {
 
             const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(resolved.symbol)}?interval=1d`;
             const res = await fetch(url, {
-                headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) FutureBuilderTicker/2.0' },
+                headers: { 'User-Agent': 'FutureBuilderAI/1.0 (education assistant; reads public data feeds)' },
                 signal: controller.signal
             });
             clearTimeout(timer);

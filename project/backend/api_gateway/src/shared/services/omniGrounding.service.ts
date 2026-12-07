@@ -148,7 +148,7 @@ class OmniGroundingService {
             const timer = setTimeout(() => controller.abort(), 5000);
 
             const res = await fetch('https://pib.gov.in/RssMain.aspx?ModId=6', {
-                headers: { 'User-Agent': 'Mozilla/5.0' },
+                headers: { 'User-Agent': 'FutureBuilderAI/1.0 (education assistant; reads public data feeds)' },
                 signal: controller.signal
             });
             clearTimeout(timer);

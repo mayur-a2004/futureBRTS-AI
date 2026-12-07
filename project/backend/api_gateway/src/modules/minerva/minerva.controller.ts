@@ -38,57 +38,24 @@ import {
 } from './minerva.service';
 
 // ─────────────────────────────────────────────────────────────────
-// HELPER: Resolve real YouTube video ID from search query
+// HELPER: a YouTube link for a search. A real video (its own title and channel) comes only from the
+// YouTube Data API (key in the admin panel); the YouTube search page is not scraped, and an address,
+// title or channel written by the AI is never used. Without a video: a search link, said as such.
 // ─────────────────────────────────────────────────────────────────
-const resolveYoutubeVideoId = async (searchQuery: string, excludeIds: Set<string> = new Set()): Promise<string | null> => {
+const youtubeLinkFor = async (query: string, lang: string, used: Set<string>) => {
+    const q = String(query || '').replace(/\s+/g, ' ').trim().slice(0, 150);
     try {
-        const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(searchQuery)}`;
-        const fetch = (await import('node-fetch')).default;
-        const response = await fetch(url, {
-            headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36',
-                'Accept-Language': 'en-US,en;q=0.9'
-            }
-        });
-        const html = await response.text();
-        
-        // Match ytInitialData JSON
-        const jsonRegex = /var ytInitialData = ({.*?});/;
-        const match = html.match(jsonRegex);
-        
-        if (match && match[1]) {
-            try {
-                const data = JSON.parse(match[1]);
-                const contents = data.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents?.[0]?.itemSectionRenderer?.contents;
-                
-                if (contents && Array.isArray(contents)) {
-                    for (const contentItem of contents) {
-                        const video = contentItem.videoRenderer;
-                        if (video && video.videoId) {
-                            const videoId = video.videoId;
-                            // Exclude Rickroll and previously picked videos
-                            if (videoId !== 'dQw4w9WgXcQ' && !excludeIds.has(videoId)) {
-                                return videoId;
-                            }
-                        }
-                    }
-                }
-            } catch (_) {}
-        }
-        
-        // Regex fallback: match specific videoId fields inside JSON strings in the HTML
-        const videoIdRegex = /"videoId":"([a-zA-Z0-9_-]{11})"/g;
-        let m;
-        while ((m = videoIdRegex.exec(html)) !== null) {
-            const id = m[1];
-            if (id !== 'dQw4w9WgXcQ' && !excludeIds.has(id)) {
-                return id;
-            }
+        const { mediaLanguageEngine } = await import('./services/media_language_engine.service');
+        const videos = await mediaLanguageEngine.searchYouTube(q, lang || 'english', 5);
+        const v = videos.find(x => x.videoId && !used.has(x.videoId));
+        if (v) {
+            used.add(v.videoId);
+            return { title: v.title, url: `https://www.youtube.com/watch?v=${v.videoId}`, channel: v.channelTitle || '', lang, isSearch: false };
         }
     } catch (e) {
-        console.error("[YouTube Resolver Error]", e);
+        console.error('[YouTube] search failed', (e as any)?.message);
     }
-    return null;
+    return { title: `Search on YouTube: ${q}`, url: `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`, channel: '', lang, isSearch: true };
 };
 
 const ensureYoutubeLinks = async (node: any): Promise<any[]> => {
@@ -106,25 +73,15 @@ const ensureYoutubeLinks = async (node: any): Promise<any[]> => {
         }
     }
 
-    const fallbackConfigs = [
-        { title: `${topicTitle} Full Concept Explanation (Hindi)`, lang: 'hindi', query: `${topicTitle} ${subject} explanation in hindi` },
-        { title: `${topicTitle} Complete Tutorial & Examples (English)`, lang: 'english', query: `${topicTitle} ${subject} detailed tutorial english` },
-        { title: `${topicTitle} One Shot Masterclass (Hinglish)`, lang: 'hinglish', query: `${topicTitle} ${subject} one shot explanation hinglish` },
+    const searches = [
+        { lang: 'hindi', query: `${topicTitle} ${subject} explanation in hindi` },
+        { lang: 'english', query: `${topicTitle} ${subject} explanation` },
+        { lang: 'hinglish', query: `${topicTitle} ${subject} explanation hinglish` },
     ];
 
-    for (const cfg of fallbackConfigs) {
+    for (const s of searches) {
         if (links.length >= 3) break;
-        const resolvedId = await resolveYoutubeVideoId(cfg.query, usedVideoIds);
-        if (resolvedId) usedVideoIds.add(resolvedId);
-
-        links.push({
-            title: cfg.title,
-            url: resolvedId
-                ? `https://www.youtube.com/watch?v=${resolvedId}`
-                : `https://www.youtube.com/results?search_query=${encodeURIComponent(cfg.query)}`,
-            channel: 'YouTube Educator',
-            lang: cfg.lang
-        });
+        links.push(await youtubeLinkFor(s.query, s.lang, usedVideoIds));
     }
 
     if (node._id) {
@@ -1293,37 +1250,11 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
                 youtubeLinks = [];
 
                 for (const item of rawYoutubeVideos) {
-                    if (typeof item === 'object' && (item.title || item.query)) {
-                        const title = item.title || item.query;
-                        const lang = item.lang || defaultLang;
-                        const queryToSearch = item.query || `${title} ${lang} explanation`;
-                        const resolvedId = await resolveYoutubeVideoId(queryToSearch, usedVideoIds);
-                        if (resolvedId) usedVideoIds.add(resolvedId);
-
-                        youtubeLinks.push({
-                            title: title,
-                            url: resolvedId 
-                                ? `https://www.youtube.com/watch?v=${resolvedId}` 
-                                : (item.url && !item.url.includes('REAL_') && !item.url.includes('dQw4w9WgXcQ') 
-                                    ? item.url 
-                                    : `https://www.youtube.com/results?search_query=${encodeURIComponent(queryToSearch)}`),
-                            channel: item.channel || 'YouTube',
-                            lang: lang
-                        });
-                    } else {
-                        const q = String(item);
-                        const resolvedId = await resolveYoutubeVideoId(`${q} explanation`, usedVideoIds);
-                        if (resolvedId) usedVideoIds.add(resolvedId);
-
-                        youtubeLinks.push({
-                            title: q,
-                            url: resolvedId 
-                                ? `https://www.youtube.com/watch?v=${resolvedId}` 
-                                : `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`,
-                            channel: 'YouTube',
-                            lang: defaultLang
-                        });
-                    }
+                    // only the AI's search words are used; its titles, addresses and channels are not
+                    const words = typeof item === 'object' ? String(item.query || item.title || '') : String(item);
+                    const lang = (typeof item === 'object' && item.lang) || defaultLang;
+                    if (!words.trim()) continue;
+                    youtubeLinks.push(await youtubeLinkFor(`${words} explanation`, lang, usedVideoIds));
                 }
 
                 await MinervaKnowledgeNode.findByIdAndUpdate(id, { youtube_links: youtubeLinks });
@@ -2400,7 +2331,7 @@ ${ans.correction ? `- *Ideal Correction:* ${ans.correction}` : ''}`;
     uploadFile: async (req: Request | any, res: Response) => {
         try {
             const fs = require('fs');
-            const pdf = require('pdf-parse');
+            const { parsePdf } = await import('../../shared/services/files/readFile');
             const Tesseract = require('tesseract.js');
 
             if (!req.file) {
@@ -2415,7 +2346,7 @@ ${ans.correction ? `- *Ideal Correction:* ${ans.correction}` : ''}`;
 
             if (ext === 'pdf') {
                 const dataBuffer = fs.readFileSync(filePath);
-                const parsed = await pdf(dataBuffer);
+                const parsed = await parsePdf(dataBuffer);
                 extractedText = parsed.text || '';
             } else if (['png', 'jpg', 'jpeg', 'webp'].includes(ext || '')) {
                 // Fetch profile to get language preferences
@@ -2872,37 +2803,11 @@ ${ans.correction ? `- *Ideal Correction:* ${ans.correction}` : ''}`;
                 }
             }
 
-            // Fallback: Scrape YouTube search page HTML to extract the first video ID
-            try {
-                const fetch = (await import('node-fetch')).default;
-                const searchPageUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
-                const response = await fetch(searchPageUrl, {
-                    headers: {
-                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36',
-                        'Accept-Language': 'en-US,en;q=0.9'
-                    }
-                });
-                const html = await response.text();
-                const matches = html.match(/"videoId":"([a-zA-Z0-9_-]{11})"/);
-                if (matches && matches[1]) {
-                    const firstVideoId = matches[1];
-                    return res.json({
-                        success: true,
-                        video_id: firstVideoId,
-                        title: query,
-                        channel: 'YouTube Video',
-                        thumbnail: `https://img.youtube.com/vi/${firstVideoId}/hqdefault.jpg`,
-                    });
-                }
-            } catch (scrapeErr) {
-                console.error('[YouTube Scrape Fallback Error]', scrapeErr);
-            }
-
             return res.json({
                 success: true,
                 video_id: null,
                 search_url: `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`,
-                message: 'YouTube API key not configured and scrape fallback failed',
+                message: 'No video found (a YouTube API key in the admin panel is needed for videos); here is a YouTube search.',
             });
 
         } catch (err: any) {

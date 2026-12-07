@@ -114,40 +114,19 @@ export const collageProjectController = {
 
             const { multiAgentService } = await import('./multi_agent.service');
             
-            // 🌐 DEEP RESEARCH & WEB SCRAPER INTEGRATION
+            // a public web page the user pasted is read safely (public addresses only, honest client name);
+            // a page that cannot be read is said plainly, never guessed from its address
             let webContext = "";
-            const urlRegex = /(https?:\/\/[^\s]+)/g;
-            const urls = message ? message.match(urlRegex) : [];
-            
-            if (urls && urls.length > 0) {
-                const axios = require('axios');
-                const cheerio = require('cheerio');
-                try {
-                    for (const url of urls) {
-                        const response = await axios.get(url, { 
-                            timeout: 10000, 
-                            headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36' } 
-                        });
-                        const html = response.data;
-                        const $ = cheerio.load(html);
-                        
-                        // Clean up unnecessary tags
-                        $('script, style, noscript, iframe, img, svg, video, path').remove();
-                        
-                        const title = $('title').text() || $('meta[property="og:title"]').attr('content') || '';
-                        const metaDesc = $('meta[name="description"]').attr('content') || $('meta[property="og:description"]').attr('content') || '';
-                        const siteName = $('meta[property="og:site_name"]').attr('content') || '';
-                        const author = $('meta[name="author"]').attr('content') || '';
-                        let textContent = $('body').text().replace(/\s+/g, ' ').trim();
-                        
-                        // Truncate to prevent token overflow
-                        if (textContent.length > 8000) textContent = textContent.substring(0, 8000) + '...';
-                        
-                        webContext += `\n[LIVE_WEB_CONTEXT for ${url}]\nPlatform/Site: ${siteName}\nAuthor: ${author}\nTitle: ${title}\nDescription: ${metaDesc}\nContent Excerpt: ${textContent}\n`;
+            const urls: string[] = message ? (String(message).match(/https?:\/\/[^\s<>"')\]]+/g) || []).slice(0, 3) : [];
+            if (urls.length) {
+                const { fetchPublicPage, UnsafeUrlError } = await import('../../shared/services/files/safeFetch');
+                for (const url of urls) {
+                    try {
+                        const page = await fetchPublicPage(url);
+                        webContext += `\n[WEB PAGE ${page.url}]\nTitle: ${page.title}\nDescription: ${page.description}\nContent: ${page.text}\n`;
+                    } catch (e: any) {
+                        webContext += `\n[WEB PAGE ${url}] could not be read (${e instanceof UnsafeUrlError ? e.message : 'the site did not answer'}). Do not guess what it says.\n`;
                     }
-                } catch (e: any) {
-                    console.error("Web Scraper Error:", e.message);
-                    webContext += `\n[LIVE_WEB_CONTEXT for ${urls.join(', ')}]\nFailed to fetch live URL content. The website might have bot-protection. Proceed based on URL string inference.\n`;
                 }
             }
 

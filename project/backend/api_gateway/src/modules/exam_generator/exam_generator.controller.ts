@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import * as fs from 'fs';
 import * as path from 'path';
-const pdfParse = require('pdf-parse');
+import { parsePdf } from '../../shared/services/files/readFile';
 const Tesseract = require('tesseract.js');
 import { getProviderResponse } from '../../shared/services/openai.service';
 import ExamPaper from '../../models/exam_paper.model';
@@ -161,7 +161,7 @@ export const examGeneratorController = {
                 try {
                     if (pdfFile.mimetype === 'application/pdf') {
                         const dataBuffer = fs.readFileSync(pdfFile.path);
-                        const parsedPdf = await pdfParse(dataBuffer);
+                        const parsedPdf = await parsePdf(dataBuffer);
                         
                         // Enforce page count limit of max 20 pages
                         if (parsedPdf.numpages > 20) {
@@ -212,7 +212,7 @@ export const examGeneratorController = {
                 try {
                     if (referenceFile.mimetype === 'application/pdf') {
                         const refBuffer = fs.readFileSync(referenceFile.path);
-                        const parsedRef = await pdfParse(refBuffer);
+                        const parsedRef = await parsePdf(refBuffer);
                         referenceText = parsedRef.text.trim();
                     } else if (referenceFile.mimetype.startsWith('image/')) {
                         console.log("Starting OCR for reference image (eng+hin+guj)...");

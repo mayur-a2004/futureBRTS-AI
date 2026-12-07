@@ -225,7 +225,7 @@ class BusinessHackerService {
                 const timer = setTimeout(() => controller.abort(), ms);
                 try {
                     const res = await fetch(url, {
-                        headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) FutureBuilderLiveNews/3.0" },
+                        headers: { "User-Agent": "FutureBuilderAI/1.0 (education assistant; reads public data feeds)" },
                         signal: controller.signal
                     });
                     clearTimeout(timer);

@@ -1,6 +1,7 @@
 // Trigger reload 2
 import express from 'express';
 import { minervaController } from './minerva.controller';
+import { exportMinervaAnswer } from '../../shared/services/files/exportRoutes';
 import { authMiddleware, guestOrAuthMiddleware } from '../../shared/middleware/auth.middleware';
 
 import multer from 'multer';
@@ -53,6 +54,7 @@ router.post('/study-time/add', authMiddleware, minervaController.addStudyTime);
 // ─── CHAT (Main entry point - Guest Allowed) ───
 router.post('/chat', guestOrAuthMiddleware, minervaController.chat);
 router.post('/chat/message/:messageId/feedback', authMiddleware, minervaController.logMessageFeedback);
+router.get('/chat/message/:messageId/export', authMiddleware, exportMinervaAnswer); // the answer as PDF / Word / Excel
 router.get('/chat/history', authMiddleware, minervaController.getChatHistory);
 router.get('/chat/sessions', authMiddleware, minervaController.getChatSessions);
 router.post('/chat/session', authMiddleware, minervaController.createChatSession);

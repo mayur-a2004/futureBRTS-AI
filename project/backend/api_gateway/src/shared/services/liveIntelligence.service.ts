@@ -134,16 +134,10 @@ class LiveIntelligenceService {
       }
     }
 
-    // Provider 5: DuckDuckGo HTML Scrape (Free, no key needed - fallback)
-    if (results.length === 0) {
-      try {
-        const ddgResults = await this.searchDuckDuckGo(query, { count: Math.min(count, 10) });
-        results.push(...ddgResults);
-        providerUsed = 'duckduckgo';
-      } catch (e: any) {
-        console.warn('[LiveIntelligence] DuckDuckGo failed:', e.message);
-        error = 'All search providers failed';
-      }
+    // No search engine page is scraped (that breaks the sites' terms). Without a search key the
+    // caller is told plainly that web search is not connected.
+    if (results.length === 0 && providerUsed === 'none') {
+      error = 'Web search is not connected: add a Brave Search key or a SearXNG address in the admin panel.';
     }
 
     // Deduplicate by URL
@@ -303,38 +297,6 @@ class LiveIntelligenceService {
     }));
   }
 
-  private async searchDuckDuckGo(query: string, options: { count: number }): Promise<SearchResult[]> {
-    const url = 'https://html.duckduckgo.com/html/';
-
-    const response = await axios.post(url, new URLSearchParams({ q: query }), {
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-      },
-      timeout: 10000
-    });
-
-    const cheerio = (await import('cheerio')).default;
-    const $ = cheerio.load(response.data);
-    const results: SearchResult[] = [];
-
-    $('.result__snippet').each((i, el) => {
-      if (i >= options.count) return false;
-      const $el = $(el);
-      const $link = $el.prev('.result__url').find('a').first();
-      const $title = $el.prev('.result__title').find('a').first();
-
-      results.push({
-        title: $title.text().trim(),
-        url: $link.attr('href') || $title.attr('href') || '',
-        snippet: $el.text().trim(),
-        source: 'duckduckgo'
-      });
-    });
-
-    return results;
-  }
-
   // ──────────────────────────────────────────────────────────────
   // HELPER METHODS
   // ──────────────────────────────────────────────────────────────
@@ -480,7 +442,7 @@ class LiveIntelligenceService {
     try {
       // Try Yahoo Finance (unofficial)
       const response = await axios.get(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}`, {
-        headers: { 'User-Agent': 'Mozilla/5.0' },
+        headers: { 'User-Agent': 'FutureBuilderAI/1.0 (education assistant; reads public data feeds)' },
         timeout: 5000
       });
       const chart = response.data.chart?.result?.[0];

@@ -3055,7 +3055,7 @@ Return ONLY valid JSON (no markdown):
 
     const runMultiSearch = async (keywords: string[]): Promise<void> => {
         const fetch = (await import('node-fetch')).default;
-        const HEADERS = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' };
+        const HEADERS = { 'User-Agent': 'FutureBuilderAI/1.0 (education assistant; reads public data feeds)' };
 
         const promises = keywords.map(async (keyword) => {
             // Search by likes (most popular)
@@ -3291,7 +3291,7 @@ export const searchSketchfabModelsList = async (query: string): Promise<any[]> =
 
     try {
         const fetch = (await import('node-fetch')).default;
-        const HEADERS = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' };
+        const HEADERS = { 'User-Agent': 'FutureBuilderAI/1.0 (education assistant; reads public data feeds)' };
         
         // No category/education filter — search ALL of Sketchfab for exactly what user typed
         // isEmbeddable=true ensures returned models can actually be loaded in the iframe viewer
@@ -3380,98 +3380,25 @@ export const searchSketchfabModelsList = async (query: string): Promise<any[]> =
     return [];
 };
 
+// Educational videos for a search, from the YouTube Data API (key in the admin panel). The YouTube
+// search page is not scraped; without a key the list is empty and the screen offers a search link.
 export const searchYoutubeVideosList = async (query: string): Promise<any[]> => {
+    const cleanQuery = String(query || '').trim();
+    if (!cleanQuery) return [];
     try {
-        const cleanQuery = query.trim();
-        if (!cleanQuery) return [];
-
-        // Append educational keywords to guarantee educational lessons rather than random videos
-        let finalQuery = cleanQuery;
-        const lowerQ = finalQuery.toLowerCase();
-        if (!lowerQ.includes('animation') && !lowerQ.includes('explanation') && !lowerQ.includes('lecture') && !lowerQ.includes('tutorial') && !lowerQ.includes('lesson') && !lowerQ.includes('class')) {
-            finalQuery = `${finalQuery} educational explanation animation lesson`;
-        }
-
-        const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(finalQuery)}`;
-        const fetch = (await import('node-fetch')).default;
-        const response = await fetch(url, {
-            headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36',
-                'Accept-Language': 'en-US,en;q=0.9'
-            }
-        });
-        const html = await response.text();
-        const videos: any[] = [];
-        
-        // Match ytInitialData JSON
-        const jsonRegex = /var ytInitialData = ({.*?});/;
-        const match = html.match(jsonRegex);
-        
-        if (match && match[1]) {
-            try {
-                const data = JSON.parse(match[1]);
-                const contents = data.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents?.[0]?.itemSectionRenderer?.contents;
-                
-                if (contents && Array.isArray(contents)) {
-                    for (const contentItem of contents) {
-                        const video = contentItem.videoRenderer;
-                        if (video && video.videoId) {
-                            const videoId = video.videoId;
-                            const title = video.title?.runs?.[0]?.text || 'Educational Video';
-                            const channel = video.ownerText?.runs?.[0]?.text || 'YouTube Creator';
-                            const duration = video.lengthText?.simpleText || '';
-                            const views = video.viewCountText?.simpleText || '';
-                            
-                            // Educational relevance check
-                            const titleLower = title.toLowerCase();
-                            const channelLower = channel.toLowerCase();
-                            
-                            // Check if title or channel contains educational terms
-                            const eduTerms = ['education', 'educational', 'animation', 'explanation', 'lesson', 'lecture', 'tutorial', 'class', 'learn', 'academy', 'study', 'school', 'science', 'math', 'concept', 'explain', 'visual', 'animated', 'ncert', 'cbse'];
-                            const isEdu = eduTerms.some(term => titleLower.includes(term) || channelLower.includes(term));
-                            
-                            if (videoId !== 'dQw4w9WgXcQ' && isEdu) {
-                                videos.push({
-                                    id: videoId,
-                                    title,
-                                    channel,
-                                    duration,
-                                    views,
-                                    url: `https://www.youtube.com/watch?v=${videoId}`,
-                                    thumbnail: `https://img.youtube.com/vi/${videoId}/mqdefault.jpg`
-                                });
-                            }
-                        }
-                    }
-                }
-            } catch (_) {}
-        }
-        
-        // Regex fallback if JSON fails or filters too aggressively
-        if (videos.length === 0) {
-            const videoIdRegex = /"videoId":"([a-zA-Z0-9_-]{11})"/g;
-            let m;
-            const seen = new Set();
-            while ((m = videoIdRegex.exec(html)) !== null && videos.length < 12) {
-                const id = m[1];
-                if (id !== 'dQw4w9WgXcQ' && !seen.has(id)) {
-                    seen.add(id);
-                    videos.push({
-                        id,
-                        title: 'Educational Lesson',
-                        channel: 'YouTube Video',
-                        duration: '',
-                        views: '',
-                        url: `https://www.youtube.com/watch?v=${id}`,
-                        thumbnail: `https://img.youtube.com/vi/${id}/mqdefault.jpg`
-                    });
-                }
-            }
-        }
-        
-        return videos;
+        const { mediaLanguageEngine } = await import('./services/media_language_engine.service');
+        const videos = await mediaLanguageEngine.searchYouTube(cleanQuery, 'english', 12);
+        return videos.map(v => ({
+            id: v.videoId,
+            title: v.title,
+            channel: v.channelTitle,
+            duration: v.duration || '',
+            views: v.viewCount ? String(v.viewCount) : '',
+            url: `https://www.youtube.com/watch?v=${v.videoId}`,
+            thumbnail: v.thumbnail || '',
+        }));
     } catch (e) {
-        console.error("[YouTube search list error]", e);
+        console.error('[YouTube search list error]', (e as any)?.message);
         return [];
     }
 };

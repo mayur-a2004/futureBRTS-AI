@@ -6,7 +6,9 @@ import { openaiService, getProviderResponse } from '../../shared/services/openai
 import Roadmap from '../roadmap/roadmap.model';
 import Task from '../roadmap/task.model';
 import { LandingIntent } from '../onboarding/landing.intent.model';
-import { pythonService } from '../../shared/services/python.service';
+import { readAttachment, attachmentBlock } from '../../shared/services/files/readFile';
+import { fetchPublicPage, UnsafeUrlError } from '../../shared/services/files/safeFetch';
+import { webTool } from '../../shared/services/chat/tools';
 import { chatFeedback, sendFeedbackError } from '../analytics/chatFeedback';
 import IntelligenceNode from './intelligence.model';
 import axios from 'axios';
@@ -15,6 +17,45 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import CollageProject from '../collage_project/collage_project.model';
+
+// ── Files attached to a chat message ───────────────────────────────────────────────────────────
+// Read here (PDF, Word, Excel, slides, text, images, audio / video speech). The file is kept in the
+// server's private storage (no public link); the AI gets the text read, or plainly that it could
+// not be read. The picture of an image goes to the vision model.
+const MAX_ATTACHMENT_BYTES = 30 * 1024 * 1024;
+const MAX_ATTACHMENTS = 5;
+
+const readChatAttachments = async (attachments: any) => {
+    const saved: any[] = [];
+    let text = '';
+    let imageDataUrl = '';
+    if (!Array.isArray(attachments)) return { saved, text, imageDataUrl };
+    const storageDir = path.join(__dirname, '../../../../storage/files');
+    if (!fs.existsSync(storageDir)) fs.mkdirSync(storageDir, { recursive: true });
+
+    for (const file of attachments.slice(0, MAX_ATTACHMENTS)) {
+        const name = String(file?.name || 'file').replace(/[\\/\r\n]/g, '_').slice(0, 200);
+        const preview = typeof file?.preview === 'string' ? file.preview : '';
+        const b64 = preview.includes('base64,') ? preview.split('base64,')[1] : preview;
+        if (!b64) { text += `\n[FILE: ${name} — no content was received.]\n`; continue; }
+        const buffer = Buffer.from(b64, 'base64');
+        if (buffer.length > MAX_ATTACHMENT_BYTES) { text += `\n[FILE: ${name} — larger than 30 MB, not read.]\n`; continue; }
+
+        const fileId = crypto.randomUUID();
+        const ext = (name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10) || 'bin';
+        const storagePath = path.join(storageDir, `${fileId}.${ext}`);
+        try { fs.writeFileSync(storagePath, buffer); } catch { /* reading goes on even if it is not kept */ }
+
+        const r = await readAttachment(buffer, name, String(file?.type || ''));
+        text += attachmentBlock(name, r);
+        if (r.imageDataUrl && !imageDataUrl) imageDataUrl = r.imageDataUrl;
+        saved.push({
+            file_id: fileId, type: r.kind, name, original_name: name, storage_path: storagePath,
+            mime_type: String(file?.type || ''), status: r.ok ? 'processed' : 'not_read', note: r.note,
+        });
+    }
+    return { saved, text, imageDataUrl };
+};
 
 export const builderController = {
     // ❤️ Message Feedback Logic
@@ -158,84 +199,14 @@ export const builderController = {
                 } as any;
             }
 
-            const processedAttachments: any[] = [];
-            let attachmentContext = "";
-            const storageDir = path.join(__dirname, '../../../../storage/files');
-            if (!fs.existsSync(storageDir)) {
-                fs.mkdirSync(storageDir, { recursive: true });
-            }
-
-            if (attachments && Array.isArray(attachments)) {
-                for (const file of attachments) {
-                    try {
-                        const fileId = crypto.randomUUID();
-                        const extension = file.name.split('.').pop() || 'bin';
-                        const fileName = `${fileId}.${extension}`;
-                        const filePath = path.join(storageDir, fileName);
-
-                        let bufferData = '';
-                        if (file.preview && typeof file.preview === 'string' && file.preview.includes('base64,')) {
-                            bufferData = file.preview.split('base64,')[1];
-                        } else {
-                            bufferData = file.preview || '';
-                        }
-
-                        if (bufferData) {
-                            fs.writeFileSync(filePath, Buffer.from(bufferData, 'base64'));
-                            const analysis = await pythonService.processAttachment(filePath, file.type, file.name, content);
-
-                            let status = 'uploaded';
-                            if (analysis.status === 'SUCCESS') {
-                                status = 'processed';
-                                const summary = analysis.summary || "Processed successfully.";
-                                const fullText = analysis.extracted_text || "";
-                                attachmentContext += `\n\n--- FILE ANALYSIS (${file.name}) ---\nSummary: ${summary}\nExtracted Content (Snippet): ${fullText.substring(0, 2000)}\n-----------------------------------\n`;
-                            } else {
-                                status = 'failed';
-                                attachmentContext += `\n\n[System]: Failed to process file ${file.name}. Reason: ${analysis.reason}`;
-                            }
-
-                            processedAttachments.push({
-                                file_id: fileId,
-                                type: file.type.split('/')[0],
-                                original_name: file.name,
-                                storage_path: filePath,
-                                mime_type: file.type,
-                                status: status,
-                                preview: undefined // MED-8 FIX: Never write full base64 strings to DB (16MB BSON limit bypass)
-                            });
-                        }
-                    } catch (e: any) {
-                        console.error("Failed to save/process attachment", e);
-                        attachmentContext += `\n[System]: Error uploading ${file.name}: ${e.message}`;
-                    }
-                }
-            }
+            const { saved: processedAttachments, text: attachmentText, imageDataUrl } = await readChatAttachments(attachments);
+            // the text read from the files goes with the message; the picture only to the AI (not stored)
+            const attachmentContext = attachmentText + (imageDataUrl ? `\n[IMAGE_BASE64_URL:${imageDataUrl}]\n` : '');
 
             const userMsgId = crypto.randomUUID(); // MED-3 FIX: Use UUID instead of Date.now() for unique msg IDs
             let finalContent = content;
-            if (attachmentContext && attachmentContext.length > 5) {
-                finalContent += `\n\n[SYSTEM: ATTACHMENT PROCESSED]\n${attachmentContext}`;
-            }
-
-            // Command Interception
-            const lowerContent = content.toLowerCase();
-            if ((lowerContent.includes("create") || lowerContent.includes("generate")) && (lowerContent.includes("pdf") || lowerContent.includes("document"))) {
-                try {
-                    const workerUrl = process.env.PYTHON_WORKER_URL || 'http://127.0.0.1:8000';
-                    const workerRes = await axios.post(`${workerUrl}/execute`, {
-                        job_id: crypto.randomUUID(),
-                        prompt: content,
-                        command: content
-                    }, { timeout: 60000 });
-
-                    if (workerRes.data && workerRes.data.status === 'completed') {
-                        const result = workerRes.data.result;
-                        finalContent += `\n\n[SYSTEM: GENERATION SUCCESS]\nGenerated File: ${result.file_path}\nDownload Link: ${result.download_url}\nINSTRUCTION: Present the download_url to the user.`;
-                    }
-                } catch (genErr: any) {
-                    console.error("[Builder] Generation Dispatch Failed:", genErr.message);
-                }
+            if (attachmentText.trim()) {
+                finalContent += `\n\n[ATTACHED FILES]\n${attachmentText}`;
             }
 
             (session.messages as any).push({
@@ -455,86 +426,11 @@ Provide 15 complex technical questions and high-level enterprise answers.
             let downloadMarkdown = '';
             let assistantAttachments: any[] = [];
             if (isCollageProjectBuild) {
-                try {
-                    console.log("[Builder] 🚀 Initiating Titan Build Mission with Metadata Harvesting...");
-                    const workerUrl = process.env.PYTHON_WORKER_URL || 'http://127.0.0.1:8000';
+                // The project files (source code, Word, PDF, slides) are built by the project builder
+                // (Projects page, /collage-project/:id/build), not from this chat: say so instead of promising files.
+                cleanedAiText += `
 
-                    const getTag = (key: string) => {
-                        const regex = new RegExp(`${key}:\\s*(.*)`, 'i');
-                        const match = (aiText || "").match(regex);
-                        return match ? match[1].trim() : '';
-                    };
-
-                    const buildRes = await axios.post(`${workerUrl}/execute`, {
-                        job_id: `proj-${Date.now()}`,
-                        command: JSON.stringify({
-                            task: 'collage_project',
-                            action: 'build',
-                            params: {
-                                project_name: getTag('TITAN_VISION').substring(0, 100) || 'Industrial Project',
-                                category: getTag('TITAN_CATEGORY') || projectCategory,
-                                field: getTag('TITAN_FIELD') || projectField,
-                                project_type: getTag('TITAN_FORMAT') || projectFormat,
-                                tech_stack: getTag('TITAN_STACK') || projectStack,
-                                vision: getTag('TITAN_VISION') || projectVision,
-                                ai_content: aiText,
-                                branding: { logo: true, mockup: true }
-                            }
-                        }),
-                        prompt: content
-                    }, { timeout: 180000 });
-
-                    if (buildRes.data && buildRes.data.status === 'completed') {
-                        const resData = buildRes.data.result || {};
-                        const artifacts = resData.artifacts || {};
-
-                        // Map artifacts to internal file structure
-                        const projectFiles = {
-                            zip: artifacts.zipUrl || '#',
-                            docx: artifacts.docUrl || '#',
-                            pdf: artifacts.pdfUrl || '#',
-                            ppt: artifacts.pptUrl || '#'
-                        };
-
-                        cleanedAiText = `
-# 🔱 TITAN MISSION COMPLETE: BUSINESS-READY ARCHITECTURE 
-> **Mission ID:** ${buildRes.data.job_id || 'PROJ-CORE-V5'}
-> **Vision:** ${getTag('TITAN_VISION') || projectVision}
-
-### 📂 Your Industrial Deliverables
-The Neural Engine has synthesized your end-to-end business ecosystem. All files follow the **80-Page Supreme High-Fidelity Standard**.
-
-| Artifact | File Type | Status |
-| :--- | :--- | :--- |
-| **Complete Source Code** | 📦 ZIP Archive | [Download](${projectFiles.zip}) |
-| **Technical Dossier** | 📄 Word Doc | [Download](${projectFiles.docx}) |
-| **Industrial Package** | 📕 PDF Pack | [Download](${projectFiles.pdf}) |
-| **Strategic Presentation** | 📊 PPT Slides | [Download](${projectFiles.ppt}) |
-
----
-**Mission Notes:** 
-- The codebase is architected for **Commercial Scalability**.
-- UI features **Premium 3D Aesthetics** and is 100% Mobile/Tablet/PC responsive.
-- Backend implements a **3-Tier Industrial Security Layer**.
-`;
-
-                        const logoUrl = resData.assets?.logo;
-                        const uiUrl = resData.assets?.mockup;
-                        if (logoUrl) assistantAttachments.push({ type: 'image', url: logoUrl, name: 'Project Branding' });
-                        if (uiUrl) assistantAttachments.push({ type: 'image', url: uiUrl, name: 'Premium UI Mockup' });
-
-                        // Synchronize with global response structure
-                        projectDownloads = {
-                            word: { url: projectFiles.docx },
-                            pdf: { url: projectFiles.pdf },
-                            ppt: { url: projectFiles.ppt },
-                            zip: { url: projectFiles.zip }
-                        };
-                    }
-                } catch (err: any) {
-                    console.error(`[Builder] ❌ Build Mission failed: `, err.message);
-                    cleanedAiText = `\n\n> ⚠️ **Titan Alert:** Generation error: ${err.message}. Please retry.`;
-                }
+> To build the project files (source code, Word, PDF and slides), open **[Projects](/projects)** and start the build there. Files are shown for download only after they are really built.`;
             }
 
             (session.messages as any).push({
@@ -622,161 +518,27 @@ The Neural Engine has synthesized your end-to-end business ecosystem. All files 
                 } as any;
             }
 
-            const processedAttachments: any[] = [];
-            let attachmentContext = "";
-            const storageDir = path.join(__dirname, '../../../../storage/files');
-            if (!fs.existsSync(storageDir)) {
-                fs.mkdirSync(storageDir, { recursive: true });
-            }
+            const { saved: processedAttachments, text: attachmentText, imageDataUrl } = await readChatAttachments(attachments);
+            // the text read from the files goes with the message; the picture only to the AI (not stored)
+            let attachmentContext = attachmentText;
 
-            if (attachments && Array.isArray(attachments)) {
-                const pdfParse = require('pdf-parse');
-                const Tesseract = require('tesseract.js');
-
-                for (const file of attachments) {
-                    try {
-                        let status = 'uploaded';
-                        const fileId = crypto.randomUUID();
-                        const extension = (file.name.split('.').pop() || 'bin').toLowerCase();
-                        const fileName = `${fileId}.${extension}`;
-                        const filePath = path.join(storageDir, fileName);
-
-                        let bufferData = '';
-                        if (file.preview && typeof file.preview === 'string' && file.preview.includes('base64,')) {
-                            bufferData = file.preview.split('base64,')[1];
-                        } else {
-                            bufferData = file.preview || '';
-                        }
-
-                        if (bufferData) {
-                            fs.writeFileSync(filePath, Buffer.from(bufferData, 'base64'));
-                            
-                            let extractedText = '';
-                            let mimeType = file.type || 'application/octet-stream';
-                            const isImg = ['png', 'jpg', 'jpeg', 'webp', 'jfif', 'bmp', 'tiff', 'gif', 'svg'].includes(extension) || mimeType.startsWith('image/');
-                            if (isImg && !mimeType.startsWith('image/')) {
-                                mimeType = `image/${extension === 'jfif' || extension === 'jpg' ? 'jpeg' : extension}`;
-                            }
-                            
-                            let fullPreview = file.preview;
-                            if (!fullPreview || !fullPreview.startsWith('data:')) {
-                                fullPreview = `data:${mimeType};base64,${bufferData}`;
-                            }
-
-                            if (extension === 'pdf') {
-                                console.log(`[Builder PDF] Parsing local PDF: ${file.name}`);
-                                const dataBuffer = fs.readFileSync(filePath);
-                                const parsedPdf = await pdfParse(dataBuffer);
-                                extractedText = parsedPdf.text || '';
-                                status = 'processed';
-                                attachmentContext += `\n\n--- FILE CONTENT (${file.name}) ---\n${extractedText.substring(0, 15000)}\n-----------------------------------\n`;
-                            } else if (isImg) {
-                                console.log(`[Builder OCR & Vision] Processing image: ${file.name}`);
-                                let result;
-                                try {
-                                    result = await Tesseract.recognize(filePath, 'eng+hin+guj');
-                                } catch (ocrErr) {
-                                    console.warn('[Builder OCR] Multi-language failed, trying English:', ocrErr);
-                                    result = await Tesseract.recognize(filePath, 'eng');
-                                }
-                                extractedText = result?.data?.text || '';
-                                status = 'processed';
-                                attachmentContext += `\n\n--- FILE CONTENT (${file.name}) ---\n${extractedText.substring(0, 15000)}\n-----------------------------------\n`;
-                                if (fullPreview) {
-                                    attachmentContext += `\n[IMAGE_BASE64_URL:${fullPreview}]\n`;
-                                }
-                            } else {
-                                // Fallback to python service for other formats
-                                console.log(`[Builder Python] Dispatching to Python worker for: ${file.name}`);
-                                const analysis = await pythonService.processAttachment(filePath, mimeType, file.name, content).catch(() => null);
-                                if (analysis && analysis.status === 'SUCCESS') {
-                                    status = 'processed';
-                                    const summary = analysis.summary || "Processed successfully.";
-                                    const fullText = analysis.extracted_text || "";
-                                    attachmentContext += `\n\n--- FILE ANALYSIS (${file.name}) ---\nSummary: ${summary}\nExtracted Content (Snippet):\n${fullText.substring(0, 2000)}\n-----------------------------------\n`;
-                                } else {
-                                    status = 'processed';
-                                    attachmentContext += `\n\n[System]: File ${file.name} saved for AI vision/multimodal analysis.`;
-                                }
-                            }
-
-                            const publicUrl = `/uploads/${fileName}`;
-
-                            processedAttachments.push({
-                                file_id: fileId,
-                                type: mimeType.split('/')[0] || 'attachment',
-                                name: file.name,
-                                original_name: file.name,
-                                storage_path: filePath,
-                                mime_type: mimeType,
-                                status: status,
-                                url: publicUrl,
-                                preview: fullPreview || publicUrl
-                            });
-                        }
-                    } catch (e: any) {
-                        console.error("Failed to save/process attachment", e);
-                        attachmentContext += `\n[System]: Error uploading ${file.name}: ${e.message}`;
-                    }
-                }
-            }
-
-            // 🌐 AUTOMATIC LIVE WEB SCRAPING & URL EXTRACTOR
-            const urlRegex = /(https?:\/\/[^\s]+)/g;
-            const detectedUrls = content.match(urlRegex);
-            if (detectedUrls && detectedUrls.length > 0) {
-                for (const targetUrl of detectedUrls.slice(0, 3)) {
-                    try {
-                        console.log(`[Builder Web Scraper] Scraping URL live: ${targetUrl}`);
-                        const scrapeRes = await axios.get(targetUrl, {
-                            headers: {
-                                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-                                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
-                            },
-                            timeout: 10000
-                        });
-                        const $ = cheerio.load(scrapeRes.data);
-                        $('script, style, nav, footer, header, svg, noscript, iframe').remove();
-                        const pageTitle = $('title').text().trim() || targetUrl;
-                        const pageHeading = $('h1').first().text().trim();
-                        const metaDesc = $('meta[name="description"]').attr('content') || $('meta[property="og:description"]').attr('content') || '';
-                        let bodyText = $('body').text().replace(/\s+/g, ' ').trim();
-                        if (bodyText.length > 8000) {
-                            bodyText = bodyText.substring(0, 8000) + '... [Content Truncated]';
-                        }
-                        attachmentContext += `\n\n--- [LIVE WEB SCRAPED CONTENT FROM: ${targetUrl}] ---\nTitle: ${pageTitle}\nMain Heading: ${pageHeading}\nMeta Description: ${metaDesc}\nExtracted Page Content:\n${bodyText}\n----------------------------------------------------\n`;
-                    } catch (scrapeErr: any) {
-                        console.warn(`[Builder Web Scraper] Failed to scrape ${targetUrl}:`, scrapeErr.message);
-                        attachmentContext += `\n[System]: Web Scraping attempt for ${targetUrl} encountered error: ${scrapeErr.message}`;
-                    }
+            // a public web page the user pasted is read (safely: public addresses only, honest client name)
+            const detectedUrls = (content.match(/https?:\/\/[^\s<>"')\]]+/g) || []).slice(0, 3);
+            for (const targetUrl of detectedUrls) {
+                try {
+                    const page = await fetchPublicPage(targetUrl);
+                    attachmentContext += `\n\n--- WEB PAGE: ${page.url} ---\nTitle: ${page.title}\nMain heading: ${page.heading}\nDescription: ${page.description}\nText:\n${page.text}\n--- END OF PAGE ---\n`;
+                } catch (pageErr: any) {
+                    attachmentContext += `\n[WEB PAGE: ${targetUrl} — could not be read (${pageErr instanceof UnsafeUrlError ? pageErr.message : 'the site did not answer'}). Do not guess what it says.]\n`;
                 }
             }
 
             const userMsgId = crypto.randomUUID();
             let finalContent = content;
-            if (attachmentContext && attachmentContext.length > 5) {
-                finalContent += `\n\n[SYSTEM: ATTACHMENT & LIVE DATA PROCESSED]\n${attachmentContext}`;
+            if (attachmentContext.trim()) {
+                finalContent += `\n\n[ATTACHED FILES AND PAGES]\n${attachmentContext}`;
             }
-
-            // Command Interception
-            const lowerContent = content.toLowerCase();
-            if ((lowerContent.includes("create") || lowerContent.includes("generate")) && (lowerContent.includes("pdf") || lowerContent.includes("document"))) {
-                try {
-                    const workerUrl = process.env.PYTHON_WORKER_URL || 'http://127.0.0.1:8000';
-                    const workerRes = await axios.post(`${workerUrl}/execute`, {
-                        job_id: crypto.randomUUID(),
-                        prompt: content,
-                        command: content
-                    }, { timeout: 60000 });
-
-                    if (workerRes.data && workerRes.data.status === 'completed') {
-                        const result = workerRes.data.result;
-                        finalContent += `\n\n[SYSTEM: GENERATION SUCCESS]\nGenerated File: ${result.file_path}\nDownload Link: ${result.download_url}\nINSTRUCTION: Present the download_url to the user.`;
-                    }
-                } catch (genErr: any) {
-                    console.error("[Builder] Generation Dispatch Failed:", genErr.message);
-                }
-            }
+            if (imageDataUrl) attachmentContext += `\n[IMAGE_BASE64_URL:${imageDataUrl}]\n`;
 
             (session.messages as any).push({
                 id: userMsgId,
@@ -1216,84 +978,11 @@ INSTRUCTIONS:
 
             // Build Mission Logic
             if (isCollageProjectBuild) {
-                try {
-                    console.log("[Builder Stream] 🚀 Initiating Titan Build Mission with Metadata Harvesting...");
-                    const workerUrl = process.env.PYTHON_WORKER_URL || 'http://127.0.0.1:8000';
+                // The project files (source code, Word, PDF, slides) are built by the project builder
+                // (Projects page, /collage-project/:id/build), not from this chat: say so instead of promising files.
+                cleanedAiText += `
 
-                    const getTag = (key: string) => {
-                        const regex = new RegExp(`${key}:\\s*(.*)`, 'i');
-                        const match = (aiText || "").match(regex);
-                        return match ? match[1].trim() : '';
-                    };
-
-                    const buildRes = await axios.post(`${workerUrl}/execute`, {
-                        job_id: `proj-${Date.now()}`,
-                        command: JSON.stringify({
-                            task: 'collage_project',
-                            action: 'build',
-                            params: {
-                                project_name: getTag('TITAN_VISION').substring(0, 100) || 'Industrial Project',
-                                category: getTag('TITAN_CATEGORY') || projectCategory,
-                                field: getTag('TITAN_FIELD') || projectField,
-                                project_type: getTag('TITAN_FORMAT') || projectFormat,
-                                tech_stack: getTag('TITAN_STACK') || projectStack,
-                                vision: getTag('TITAN_VISION') || projectVision,
-                                ai_content: aiText,
-                                branding: { logo: true, mockup: true }
-                            }
-                        }),
-                        prompt: content
-                    }, { timeout: 180000 });
-
-                    if (buildRes.data && buildRes.data.status === 'completed') {
-                        const resData = buildRes.data.result || {};
-                        const artifacts = resData.artifacts || {};
-
-                        const projectFiles = {
-                            zip: artifacts.zipUrl || '#',
-                            docx: artifacts.docUrl || '#',
-                            pdf: artifacts.pdfUrl || '#',
-                            ppt: artifacts.pptUrl || '#'
-                        };
-
-                        cleanedAiText = `
-# 🔱 TITAN MISSION COMPLETE: BUSINESS-READY ARCHITECTURE 
-> **Mission ID:** ${buildRes.data.job_id || 'PROJ-CORE-V5'}
-> **Vision:** ${getTag('TITAN_VISION') || projectVision}
-
-### 📂 Your Industrial Deliverables
-The Neural Engine has synthesized your end-to-end business ecosystem. All files follow the **80-Page Supreme High-Fidelity Standard**.
-
-| Artifact | File Type | Status |
-| :--- | :--- | :--- |
-| **Complete Source Code** | 📦 ZIP Archive | [Download](${projectFiles.zip}) |
-| **Technical Dossier** | 📄 Word Doc | [Download](${projectFiles.docx}) |
-| **Industrial Package** | 📕 PDF Pack | [Download](${projectFiles.pdf}) |
-| **Strategic Presentation** | 📊 PPT Slides | [Download](${projectFiles.ppt}) |
-
----
-**Mission Notes:** 
-- The codebase is architected for **Commercial Scalability**.
-- UI features **Premium 3D Aesthetics** and is 100% Mobile/Tablet/PC responsive.
-- Backend implements a **3-Tier Industrial Security Layer**.
-`;
-
-                        const logoUrl = resData.assets?.logo;
-                        const uiUrl = resData.assets?.mockup;
-                        if (logoUrl) assistantAttachments.push({ type: 'image', url: logoUrl, name: 'Project Branding' });
-                        if (uiUrl) assistantAttachments.push({ type: 'image', url: uiUrl, name: 'Premium UI Mockup' });
-
-                        projectDownloads = {
-                            word: { url: projectFiles.docx },
-                            pdf: { url: projectFiles.pdf },
-                            ppt: { url: projectFiles.ppt },
-                            zip: { url: projectFiles.zip }
-                        };
-                    }
-                } catch (err: any) {
-                    console.error(`[Builder Stream] ❌ Build Mission failed: `, err.message);
-                    cleanedAiText = `\n\n> ⚠️ **Titan Alert:** Generation error: ${err.message}. Please retry.`;
-                }
+> To build the project files (source code, Word, PDF and slides), open **[Projects](/projects)** and start the build there. Files are shown for download only after they are really built.`;
             }
 
             (session.messages as any).push({
@@ -1435,61 +1124,20 @@ The Neural Engine has synthesized your end-to-end business ecosystem. All files 
         }
     },
 
-    // 👉 Search Documentation Link via DuckDuckGo
+    // A documentation link for a topic: the first result of the web search the chat uses (Brave or
+    // SearXNG when set in the admin panel). Without one it is a plain web search link, marked as such.
     searchDocLink: async (req: Request | any, res: Response) => {
         try {
             const { q } = req.query;
-            if (!q || typeof q !== 'string') {
+            if (!q || typeof q !== 'string' || !q.trim()) {
                 return res.status(400).json({ success: false, error: 'Query parameter q is required' });
             }
-
-            const query = q.trim();
-            const url = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query + " official documentation")}`;
-            
-            const response = await axios.get(url, {
-                headers: {
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-                },
-                timeout: 5000
-            });
-
-            const $ = cheerio.load(response.data);
-            const links = $('.result__a');
-            let targetUrl = `https://www.google.com/search?q=${encodeURIComponent(query + " official documentation")}`;
-
-            if (links.length > 0) {
-                // Loop through links to find the first non-duckduckgo target URL
-                for (let i = 0; i < Math.min(links.length, 3); i++) {
-                    const href = $(links.get(i)).attr('href');
-                    if (href) {
-                        try {
-                            const parsingUrl = href.startsWith('//') ? 'https:' + href : (href.startsWith('/') ? 'https://html.duckduckgo.com' + href : href);
-                            const urlObj = new URL(parsingUrl);
-                            const uddg = urlObj.searchParams.get('uddg');
-                            if (uddg) {
-                                const decoded = decodeURIComponent(uddg);
-                                // Skip DuckDuckGo internal URLs (help/privacy/etc.)
-                                if (!decoded.includes('duckduckgo.com/')) {
-                                    targetUrl = decoded;
-                                    break;
-                                }
-                            } else if (!parsingUrl.includes('duckduckgo.com/')) {
-                                targetUrl = parsingUrl;
-                                break;
-                            }
-                        } catch (urlErr) {
-                            console.error('Error parsing result URL:', urlErr);
-                        }
-                    }
-                }
-            }
-
-            res.json({ success: true, url: targetUrl });
+            const query = `${q.trim().slice(0, 150)} official documentation`;
+            const found = await webTool(query, 3, 0).catch(() => null);
+            const first = found?.ok ? found.items.find(i => /^https?:\/\//.test(i.url)) : undefined;
+            res.json({ success: true, url: first?.url || `https://duckduckgo.com/?q=${encodeURIComponent(query)}`, isSearch: !first });
         } catch (err: any) {
-            console.error('Doc search endpoint failed:', err.message);
-            // Fallback gracefully to standard google search
-            const fallbackUrl = `https://www.google.com/search?q=${encodeURIComponent(String(req.query.q || '') + " official documentation")}`;
-            res.json({ success: true, url: fallbackUrl });
+            res.status(500).json({ success: false, error: 'The search could not run.' });
         }
     }
 };
