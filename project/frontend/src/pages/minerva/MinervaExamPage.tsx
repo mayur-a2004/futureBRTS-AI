@@ -185,6 +185,8 @@ const MinervaExamPage: React.FC = () => {
         const res = await minervaApi.submitExam(token, id!, answersRef.current, timeTaken, tabSwitchesRef.current);
         setSubmitting(false);
         if (res.success) {
+            // the marked paper (answers, marks and who gave them) comes back with the result
+            if (res.exam) setExam(res.exam);
             setSubmitted(true);
             setResult(res);
             // the peer group changes with every new attempt
@@ -257,6 +259,8 @@ const MinervaExamPage: React.FC = () => {
 
     // ── RESULT SCREEN ──
     if (submitted && result) {
+        const pendingCount = (exam.student_answers || []).filter((a: any) => a.marks_source === 'AI_ESTIMATE' || a.marks_source === 'NOT_GRADED').length;
+        const teacherChecked = (exam.student_answers || []).some((a: any) => a.marks_source === 'TEACHER');
         const gradeColor = result.grade === 'A+' || result.grade === 'A' ? 'text-emerald-400'
             : result.grade === 'B' ? 'text-indigo-400' : result.grade === 'C' ? 'text-amber-400' : 'text-red-400';
 
@@ -302,10 +306,10 @@ const MinervaExamPage: React.FC = () => {
                         {/* Header Banner */}
                         <div className="border-b border-white/10 pb-4 mb-5 text-center relative z-10">
                             <div className="text-[10px] font-black text-indigo-400 tracking-[0.3em] uppercase mb-1">
-                                {profile?.school_name || 'MINERVA ACADEMY OS'}
+                                {profile?.school_name || ''}
                             </div>
                             <h2 className="text-sm font-black text-white tracking-widest uppercase">
-                                OFFICIAL ACADEMIC PROGRESS REPORT
+                                {pendingCount ? 'PRACTICE TEST REPORT (NOT FINAL)' : 'PRACTICE TEST REPORT'}
                             </h2>
                             <div className="text-[9px] text-gray-500 mt-0.5 tracking-wider font-mono">
                                 ASSESSMENT ID: #MIN-{id?.slice(-6).toUpperCase()}{exam.submitted_at ? ` • ${new Date(exam.submitted_at).toLocaleDateString()}` : ''}
@@ -354,11 +358,11 @@ const MinervaExamPage: React.FC = () => {
                                         <td className="px-4 py-3 text-center font-mono font-bold text-purple-400">{exam.grade || result.grade}</td>
                                         <td className="px-4 py-3 text-center">
                                             <span className={`text-[9px] font-black tracking-wider uppercase px-2 py-0.5 rounded-full
-                                                ${(exam.total_obtained || result.score) >= (exam.total_marks * 0.35) 
+                                                ${pendingCount ? 'bg-amber-500/10 text-amber-300 border border-amber-500/20' : (exam.total_obtained || result.score) >= (exam.total_marks * 0.35)
                                                     ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' 
                                                     : 'bg-red-500/10 text-red-400 border border-red-500/20'
                                                 }`}>
-                                                {(exam.total_obtained || result.score) >= (exam.total_marks * 0.35) ? 'PASSED' : 'FAILED'}
+                                                {pendingCount ? 'NOT FINAL' : (exam.total_obtained || result.score) >= (exam.total_marks * 0.35) ? 'PASSED' : 'FAILED'}
                                             </span>
                                         </td>
                                     </tr>
@@ -418,7 +422,7 @@ const MinervaExamPage: React.FC = () => {
                                         ))}
                                     </ul>
                                 ) : (
-                                    <p className="text-[11px] text-gray-500 italic">Excellent! No weak areas identified in this test.</p>
+                                    <p className="text-[11px] text-gray-500 italic">No weak areas recorded for this test.</p>
                                 )}
                             </div>
                         </div>
@@ -426,10 +430,7 @@ const MinervaExamPage: React.FC = () => {
                         {/* Holographic Verification Stamp */}
                         <div className="mt-6 pt-4 border-t border-white/5 flex items-center justify-between relative z-10 text-[9px]">
                             <div className="text-gray-500 uppercase tracking-wider font-bold">
-                                SIGNED BY: <span className="text-indigo-400">{t('bt.future.education.os')} Grader Engine</span>
-                            </div>
-                            <div className="flex items-center gap-1 bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 px-2 py-0.5 rounded uppercase tracking-wider font-bold">
-                                🛡️ Future Education OS Verified
+                                MARKED BY: <span className="text-indigo-400">{pendingCount ? 'answer key + AI estimate (teacher to check)' : teacherChecked ? 'answer key + your teacher' : 'answer key'}</span>
                             </div>
                         </div>
                     </div>
@@ -444,7 +445,7 @@ const MinervaExamPage: React.FC = () => {
                                 </div>
                                 <p className="text-xs text-gray-300">
                                     {user.parentDetails.parentEmailVerified ? (
-                                        <span>Scorecard has been automatically emailed to <strong className="text-white">{user.parentDetails.parentEmail}</strong>.</span>
+                                        <span>A scorecard email is sent to <strong className="text-white">{user.parentDetails.parentEmail}</strong> when email sending is set up on the server.</span>
                                     ) : (
                                         <span>Email verification is pending for <strong className="text-white">{user.parentDetails.parentEmail}</strong>. Scorecard will send after verification.</span>
                                     )}
