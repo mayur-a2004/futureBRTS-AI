@@ -28,6 +28,7 @@ const linkOf = (s: string) => /^https?:\/\//i.test(s) ? s : '';
 export default function LeadFinderPage() {
   const [categories, setCategories] = useState<{ key: string; label: string }[]>([]);
   const [keepDays, setKeepDays] = useState(0);
+  const [plan, setPlan] = useState<{ plan: string; limits: Record<string, number | null> } | null>(null);
   const [form, setForm] = useState({ category: '', words: '', place: '', web: true, newSites: false, limit: 100, agree: false });
   const [searches, setSearches] = useState<SearchRow[]>([]);
   const [open, setOpen] = useState<{ search: SearchRow; leads: LeadRow[] } | null>(null);
@@ -50,7 +51,7 @@ export default function LeadFinderPage() {
 
   useEffect(() => {
     fetch(`${API}/categories`, { headers: authHeaders() }).then(r => r.json()).then(j => {
-      if (j?.success) { setCategories(j.categories); setKeepDays(j.keepDays); }
+      if (j?.success) { setCategories(j.categories); setKeepDays(j.keepDays); setPlan({ plan: j.plan, limits: j.limits }); }
     }).catch(() => setError('The categories could not be loaded.'));
     loadList();
   }, [loadList]);
@@ -104,6 +105,7 @@ export default function LeadFinderPage() {
           Open data only: OpenStreetMap, the web search connected in the admin panel, new websites (certificate logs) and each business's own website.
           Every phone and e-mail shows the page it was found on. Searches and leads are deleted after {keepDays || '—'} days.
         </p>
+        {plan && <p className="text-[11px] text-gray-500 mt-1">Your plan: {plan.plan} · {plan.limits.leadSearchesPerDay ?? 'unlimited'} searches a day · up to {plan.limits.leadsPerSearch} leads per search</p>}
       </div>
 
       <form onSubmit={start} className="grid md:grid-cols-6 gap-3 bg-white/[0.03] border border-white/10 rounded-2xl p-4">
@@ -113,7 +115,7 @@ export default function LeadFinderPage() {
         </select>
         <input className={input} placeholder="Words in the name (optional)" value={form.words} onChange={e => setForm({ ...form, words: e.target.value })} />
         <input className={input} placeholder="City / district" value={form.place} onChange={e => setForm({ ...form, place: e.target.value })} required />
-        <input className={input} type="number" min={1} max={500} value={form.limit} onChange={e => setForm({ ...form, limit: Number(e.target.value) })} title="Most leads" />
+        <input className={input} type="number" min={1} max={plan?.limits.leadsPerSearch ?? 500} value={form.limit} onChange={e => setForm({ ...form, limit: Number(e.target.value) })} title="Most leads" />
         <label className="flex items-center gap-2 text-xs text-gray-300"><input type="checkbox" checked={form.web} onChange={e => setForm({ ...form, web: e.target.checked })} /> Web search</label>
         <label className="flex items-center gap-2 text-xs text-gray-300"><input type="checkbox" checked={form.newSites} onChange={e => setForm({ ...form, newSites: e.target.checked })} /> New websites (needs words)</label>
         <label className="md:col-span-5 flex items-start gap-2 text-[11px] text-gray-400">

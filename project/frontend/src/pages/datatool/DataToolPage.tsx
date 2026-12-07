@@ -7,7 +7,7 @@ const authHeaders = (): Record<string, string> => {
   return t ? { Authorization: `Bearer ${t}` } : {};
 };
 
-interface Info { keepDays: number; maxMb: number; rowLimit: number; filters: { key: string; label: string }[]; notChecked: string[] }
+interface Info { keepDays: number; maxMb: number; rowLimit: number; plan: string; limits: Record<string, number | null>; numberCheck: { connected: boolean; reason: string }; filters: { key: string; label: string }[]; notChecked: string[] }
 interface Preview { sheet: string; headers: string[]; guess: { phone: string; email: string }; sample: any[][]; rowsInFile: number; rowLimit: number }
 interface Counts { rows: number; phoneValid: number; mobile: number; landline: number; international: number; phoneInvalid: number; phoneMissing: number; phoneDuplicate: number; emailOk: number; emailNoMail: number; emailInvalid: number; emailDuplicate: number; inLeads: number }
 interface Job {
@@ -116,6 +116,13 @@ export default function DataToolPage() {
     URL.revokeObjectURL(url);
   };
 
+  const numberCheck = async (id: string) => {
+    setError('');
+    const r = await fetch(`${API}/jobs/${id}/number-check`, { method: 'POST', headers: authHeaders() });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j?.success) setError(j?.error || 'The number check could not be started.');
+  };
+
   const remove = async (id: string) => {
     if (!window.confirm('Delete this file and all its rows?')) return;
     const r = await fetch(`${API}/jobs/${id}`, { method: 'DELETE', headers: authHeaders() });
@@ -139,7 +146,7 @@ export default function DataToolPage() {
         <h1 className="text-2xl font-black flex items-center gap-2"><FileSpreadsheet size={22} /> Data Cleaner</h1>
         <p className="text-xs text-gray-400 mt-1">
           Upload your own Excel or CSV list. Each phone is checked for its written form (mobile, landline, other country), repeats and mistakes; each e-mail for its form and whether its domain receives mail.
-          {info && <> Your plan checks up to {n(info.rowLimit)} rows per file ({info.maxMb} MB). Files and results are deleted after {info.keepDays} days; the uploaded file itself is not kept.</>}
+          {info && <> Your plan ({info.plan}) checks up to {n(info.rowLimit)} rows per file ({info.maxMb} MB){info.limits.dataFilesPerDay !== null && <>, {n(info.limits.dataFilesPerDay ?? 0)} files a day</>}. Files and results are deleted after {info.keepDays} days; the uploaded file itself is not kept.</>}
         </p>
         {info && <ul className="text-[11px] text-amber-300/80 mt-2 list-disc ml-5">{info.notChecked.map(t => <li key={t}>{t}</li>)}</ul>}
       </div>
@@ -217,6 +224,7 @@ export default function DataToolPage() {
                 </div>
                 <div className="flex gap-2">
                   <button onClick={() => download(open._id)} className="flex items-center gap-1 text-xs bg-emerald-600 rounded-lg px-3 py-1.5"><Download size={14} /> Excel ({info?.filters.find(f => f.key === filter)?.label || filter})</button>
+                  {open.phoneColumn && <button onClick={() => numberCheck(open._id)} title={info?.numberCheck.connected ? '' : info?.numberCheck.reason} className="text-xs bg-white/10 rounded-lg px-3 py-1.5">Switched on? (paid add-on{info && !info.numberCheck.connected ? ', not connected' : ''})</button>}
                   <button onClick={() => remove(open._id)} className="flex items-center gap-1 text-xs bg-white/10 rounded-lg px-3 py-1.5"><Trash2 size={14} /> Delete</button>
                 </div>
               </div>

@@ -150,3 +150,31 @@ test('a list belongs only to its owner; the free plan checks the first rows only
   assert.equal((await call('/api/data-tool/jobs/not-an-id', signToken(a))).status, 400);
   await SystemSettings.deleteOne({ key: 'DATA_TOOL_FREE_ROWS' });
 });
+
+test('limits follow the plan; "switched on?" is a paid add-on and says not connected instead of guessing', async () => {
+  const free = await makeUser();
+  const paid = await makeUser({ subscriptionTier: 'monthly', subscriptionExpiresAt: new Date(Date.now() + 86400000) });
+  const ranOut = await makeUser({ subscriptionTier: 'monthly', subscriptionExpiresAt: new Date(Date.now() - 86400000) });
+  const fi = (await call('/api/data-tool/info', signToken(free))).body;
+  assert.equal(fi.plan, 'free');
+  assert.equal(fi.rowLimit, 5000);
+  assert.equal(fi.numberCheck.connected, false);
+  const pi = (await call('/api/data-tool/info', signToken(paid))).body;
+  assert.equal(pi.plan, 'paid');
+  assert.equal(pi.rowLimit, 100000);
+  assert.equal((await call('/api/data-tool/info', signToken(ranOut))).body.plan, 'free', 'a plan that ran out is free again');
+  assert.equal((await call('/api/leads/categories', signToken(free))).body.limits.leadsPerSearch, 100);
+  assert.equal((await call('/api/leads/categories', signToken(paid))).body.limits.leadsPerSearch, 500);
+
+  const fj = await send('/api/data-tool/jobs', signToken(free), book(LIST), { agree: 'true' });
+  await waitDone(signToken(free), fj.body.data._id);
+  const fc = await call(`/api/data-tool/jobs/${fj.body.data._id}/number-check`, signToken(free), { method: 'POST' });
+  assert.equal(fc.status, 403);
+  assert.equal(fc.body.code, 'PLAN_REQUIRED');
+  const pj = await send('/api/data-tool/jobs', signToken(paid), book(LIST), { agree: 'true' });
+  await waitDone(signToken(paid), pj.body.data._id);
+  const pc = await call(`/api/data-tool/jobs/${pj.body.data._id}/number-check`, signToken(paid), { method: 'POST' });
+  assert.equal(pc.status, 501);
+  assert.equal(pc.body.code, 'NOT_CONFIGURED');
+  assert.equal((await call(`/api/data-tool/jobs/${fj.body.data._id}/number-check`, signToken(paid), { method: 'POST' })).status, 404);
+});

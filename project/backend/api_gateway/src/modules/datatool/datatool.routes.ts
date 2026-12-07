@@ -3,7 +3,8 @@ import mongoose from 'mongoose';
 import multer from 'multer';
 import * as XLSX from 'xlsx';
 import { authMiddleware } from '../../shared/middleware/auth.middleware';
-import { getDynamicConfig } from '../../shared/utils/dynamicConfig';
+import { limitFor, limitsFor, planOf, startOfToday } from '../../shared/services/planLimits';
+import { numberCheckStatus } from '../../shared/services/numberCheck';
 import { DataJob, DataRow } from './datatool.model';
 import { readSheet, detectColumns, enqueueDataJob, failInterruptedJobs, KEEP_DAYS, FILTERS, PHONE_WORDS, EMAIL_WORDS, Sheet } from './datatool.service';
 
@@ -32,16 +33,7 @@ const fail = (res: Response, err: any) => {
 };
 const validId = (id: string) => mongoose.Types.ObjectId.isValid(id);
 const own = (req: any, id: string) => DataJob.findOne({ _id: id, userId: req.user._id });
-const num = async (key: string, dflt: number) => {
-    const n = Number(await getDynamicConfig(key, String(dflt)).catch(() => String(dflt)));
-    return Number.isFinite(n) && n >= 0 ? n : dflt;
-};
-
-/** Rows one file may have: free plan DATA_TOOL_FREE_ROWS (5,000), a paid plan or admin DATA_TOOL_PAID_ROWS (100,000). */
-const rowLimitFor = async (user: any) => {
-    const paid = user.role === 'admin' || (user.subscriptionTier && user.subscriptionTier !== 'free' && (!user.subscriptionExpiresAt || new Date(user.subscriptionExpiresAt) > new Date()));
-    return paid ? num('DATA_TOOL_PAID_ROWS', 100000) : num('DATA_TOOL_FREE_ROWS', 5000);
-};
+const rowLimitFor = (user: any) => limitFor(user, 'dataRowsPerFile');
 
 const parse = (req: any, res: Response): Sheet | null => {
     try {
@@ -58,6 +50,7 @@ router.get('/info', async (req: any, res) => {
     try {
         res.json({
             success: true, keepDays: KEEP_DAYS, maxMb: MAX_MB, rowLimit: await rowLimitFor(req.user),
+            ...(await limitsFor(req.user)), numberCheck: await numberCheckStatus(),
             filters: Object.entries(FILTERS).map(([key, f]) => ({ key, label: f.label })),
             notChecked: [
                 'Whether a number is switched on: needs a paid number-check (HLR) service, not connected.',
@@ -94,10 +87,9 @@ router.post('/jobs', takeFile, async (req: any, res) => {
         if (fields.length) return res.status(400).json({ success: false, code: 'VALIDATION_FAILED', fields, error: `No such column: ${fields.join(', ')}` });
         if (!phoneColumn && !emailColumn) return res.status(400).json({ success: false, code: 'NO_COLUMN', error: 'No phone or e-mail column was found. Choose the column.' });
 
-        if (req.user.role !== 'admin') {
-            const since = new Date(); since.setHours(0, 0, 0, 0);
-            const used = await DataJob.countDocuments({ userId: req.user._id, createdAt: { $gte: since } });
-            const max = await num('DATA_TOOL_DAILY_FILES', 20);
+        const max = await limitFor(req.user, 'dataFilesPerDay');
+        if (Number.isFinite(max)) {
+            const used = await DataJob.countDocuments({ userId: req.user._id, createdAt: { $gte: startOfToday() } });
             if (used >= max) return res.status(429).json({ success: false, code: 'LIMIT_REACHED', error: `You can check ${max} files a day. Try again tomorrow.` });
         }
         const rowLimit = await rowLimitFor(req.user);
@@ -195,6 +187,21 @@ router.get('/jobs/:id/export.xlsx', async (req: any, res) => {
         res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         res.setHeader('Content-Disposition', `attachment; filename="checked-${String(job._id).slice(-6)}.xlsx"`);
         res.send(buf);
+    } catch (err) { fail(res, err); }
+});
+
+/** "Is it switched on?" for the usable mobiles of a file: a paid add-on that needs a connected provider. */
+router.post('/jobs/:id/number-check', async (req: any, res) => {
+    try {
+        if (!validId(req.params.id)) return res.status(400).json({ success: false, error: 'Bad id' });
+        const job: any = await own(req, req.params.id).lean();
+        if (!job) return res.status(404).json({ success: false, code: 'NOT_FOUND', error: 'Not found' });
+        if ((await limitFor(req.user, 'numberChecksPerMonth')) <= 0) {
+            return res.status(403).json({ success: false, code: 'PLAN_REQUIRED', error: `Checking whether numbers are switched on is a paid add-on. Your plan: ${planOf(req.user)}.` });
+        }
+        const status = await numberCheckStatus();
+        // no provider adapter exists in this version, so a check is never run and never guessed
+        return res.status(501).json({ success: false, code: 'NOT_CONFIGURED', error: status.reason || 'No number-check (HLR) provider is connected.' });
     } catch (err) { fail(res, err); }
 });
 

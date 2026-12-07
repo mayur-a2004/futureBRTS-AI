@@ -2,7 +2,7 @@ import express, { Response } from 'express';
 import mongoose from 'mongoose';
 import * as XLSX from 'xlsx';
 import { authMiddleware } from '../../shared/middleware/auth.middleware';
-import { getDynamicConfig } from '../../shared/utils/dynamicConfig';
+import { limitFor, limitsFor, startOfToday } from '../../shared/services/planLimits';
 import { LeadSearch, Lead } from './leads.model';
 import { CATEGORIES } from './sources';
 import { enqueueLeadSearch, failInterruptedSearches, KEEP_DAYS } from './leads.service';
@@ -18,14 +18,10 @@ const fail = (res: Response, err: any) => {
 const validId = (id: string) => mongoose.Types.ObjectId.isValid(id);
 const own = (req: any, id: string) => LeadSearch.findOne({ _id: id, userId: req.user.id });
 
-/** How many lead searches one person may start per day (admin setting LEADS_DAILY_LIMIT, default 10). */
-const dailyLimit = async () => {
-    const n = Number(await getDynamicConfig('LEADS_DAILY_LIMIT', '10').catch(() => '10'));
-    return Number.isFinite(n) && n >= 0 ? n : 10;
-};
-
-router.get('/categories', (_req, res) => {
-    res.json({ success: true, categories: Object.entries(CATEGORIES).map(([key, c]) => ({ key, label: c.label })), keepDays: KEEP_DAYS });
+router.get('/categories', async (req: any, res) => {
+    try {
+        res.json({ success: true, categories: Object.entries(CATEGORIES).map(([key, c]) => ({ key, label: c.label })), keepDays: KEEP_DAYS, ...(await limitsFor(req.user)) });
+    } catch (err) { fail(res, err); }
 });
 
 router.post('/searches', async (req: any, res) => {
@@ -34,7 +30,7 @@ router.post('/searches', async (req: any, res) => {
         const category = typeof b.category === 'string' ? b.category.trim() : '';
         const words = typeof b.words === 'string' ? b.words.trim().slice(0, 80) : '';
         const place = typeof b.place === 'string' ? b.place.trim().slice(0, 120) : '';
-        const limit = Math.max(1, Math.min(500, Number(b.limit) || 100));
+        const limit = Math.max(1, Math.min(await limitFor(req.user, 'leadsPerSearch'), Number(b.limit) || 100));
         const fields: string[] = [];
         if (!place) fields.push('place');
         if (!category && !words) fields.push('category or words');
@@ -42,10 +38,9 @@ router.post('/searches', async (req: any, res) => {
         if (b.agree !== true) fields.push('agree');
         if (fields.length) return res.status(400).json({ success: false, code: 'VALIDATION_FAILED', fields, error: `Missing or wrong: ${fields.join(', ')}` });
 
-        if (req.user.role !== 'admin') {
-            const since = new Date(); since.setHours(0, 0, 0, 0);
-            const used = await LeadSearch.countDocuments({ userId: req.user.id, createdAt: { $gte: since } });
-            const max = await dailyLimit();
+        const max = await limitFor(req.user, 'leadSearchesPerDay');
+        if (Number.isFinite(max)) {
+            const used = await LeadSearch.countDocuments({ userId: req.user.id, createdAt: { $gte: startOfToday() } });
             if (used >= max) return res.status(429).json({ success: false, code: 'LIMIT_REACHED', error: `You can start ${max} lead searches a day. Try again tomorrow.` });
         }
         const s: any = await LeadSearch.create({
