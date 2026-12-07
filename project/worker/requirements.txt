@@ -36,7 +36,6 @@ mammoth==1.9.0
 beautifulsoup4==4.12.2
 lxml==4.9.3
 aiohttp==3.9.0
-duckduckgo-search==5.3.0
 trafilatura==1.6.4
 
 # ============================================================

@@ -79,9 +79,7 @@ def dispatch_task(payload: WorkerRequest):
                     pipeline_result = document_pipeline.create_ppt(params.get("slides"), params)
 
             elif task == "scrape":
-                from pipelines import research_pipeline
-                if action == "extract":
-                    pipeline_result = research_pipeline.scrape(params.get("url"))
+                pipeline_result = {"status": "NOT_AVAILABLE", "error": "scraping moved to the gateway"}
 
             elif task == "zip":
                 from pipelines import archive_pipeline
@@ -133,8 +131,7 @@ def dispatch_task(payload: WorkerRequest):
                 from pipelines import verification_pipeline
                 pipeline_result = verification_pipeline.run(payload.metadata or {}, payload.prompt)
             elif "research" in low_cmd or "search" in low_cmd:
-                from pipelines import research_pipeline
-                pipeline_result = research_pipeline.run(command_info, payload.prompt)
+                pipeline_result = {"status": "NOT_AVAILABLE", "error": "research moved to the gateway"}
             elif "youtube" in low_cmd or "discover_assets" in low_cmd:
                 from acquisition.youtube_analyzer import youtube_analyzer
                 topic = payload.metadata.get("topic") if payload.metadata else command_text.replace("youtube", "").strip()

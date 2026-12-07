@@ -23,7 +23,6 @@ import uvicorn
 from core.ocr_service import OCRService
 from core.document_processor import DocumentProcessor
 from core.ml_inference import MLInference
-from core.scraper import WebScraper
 from core.youtube_analyzer import YouTubeAnalyzer
 from core.image_generator import ImageGenerator
 from core.vision_service import VisionService
@@ -35,7 +34,6 @@ from config.settings import settings
 ocr_service = OCRService()
 doc_processor = DocumentProcessor()
 ml_inference = MLInference()
-scraper = WebScraper()
 youtube_analyzer = YouTubeAnalyzer()
 image_generator = ImageGenerator()
 vision_service = VisionService()
@@ -108,34 +106,6 @@ class OCRResponse(BaseModel):
     confidence: float
     language: str
     pages: int = 1
-
-class ScrapeRequest(BaseModel):
-    url: str
-    selector: Optional[str] = None
-    wait_for: Optional[str] = None
-    timeout: int = 30000
-    extract_links: bool = True
-    extract_images: bool = False
-
-class ScrapeResponse(BaseModel):
-    success: bool
-    url: str
-    title: str
-    content: str
-    links: List[str] = []
-    images: List[str] = []
-    metadata: Dict[str, Any] = {}
-
-class SearchRequest(BaseModel):
-    query: str
-    max_results: int = 10
-    region: str = "in"
-    safe_search: bool = True
-
-class SearchResponse(BaseModel):
-    success: bool
-    query: str
-    results: List[Dict[str, Any]] = []
 
 class YouTubeRequest(BaseModel):
     topic: str
@@ -212,7 +182,6 @@ async def health_check():
             "ocr": "ready",
             "document_processor": "ready",
             "ml_inference": "ready",
-            "scraper": "ready",
             "youtube_analyzer": "ready",
             "image_generator": "ready",
             "vision_service": "ready",
@@ -299,48 +268,7 @@ async def upload_document(
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-# ============================================================
-# WEB SCRAPING
-# ============================================================
-
-@app.post("/scrape", response_model=ScrapeResponse)
-async def scrape_url(request: ScrapeRequest):
-    """Scrape a single URL"""
-    try:
-        result = await scraper.scrape(
-            url=request.url,
-            selector=request.selector,
-            wait_for=request.wait_for,
-            timeout=request.timeout,
-            extract_links=request.extract_links,
-            extract_images=request.extract_images,
-        )
-        return ScrapeResponse(**result)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-@app.post("/search", response_model=SearchResponse)
-async def search_web(request: SearchRequest):
-    """Search the web"""
-    try:
-        results = await scraper.search(
-            query=request.query,
-            max_results=request.max_results,
-            region=request.region,
-            safe_search=request.safe_search,
-        )
-        return SearchResponse(success=True, query=request.query, results=results)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-@app.post("/scrape/leads")
-async def scrape_leads(url: str = Form(...)):
-    """Scrape contact leads from a page"""
-    try:
-        result = await scraper.extract_leads(url)
-        return {"success": True, "data": result}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+# Web pages are read by the gateway (safe reader, honest name); the worker has no scraping routes.
 
 # ============================================================
 # YOUTUBE ANALYSIS

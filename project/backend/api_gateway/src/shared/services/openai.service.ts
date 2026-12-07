@@ -276,26 +276,8 @@ Return ONLY a valid JSON object:
 }
 `;
 
-// 🌍 Global Intelligence Cache
-let GLOBAL_INTELLIGENCE: any = { status: "baseline" };
-
-const syncIntelligence = async () => {
-    try {
-        const workerUrl = await getDynamicConfig('PYTHON_WORKER_URL', process.env.PYTHON_WORKER_URL || 'http://127.0.0.1:8000');
-        const res = await axios.post(`${workerUrl}/execute`, {
-            job_id: 'sync-intel-' + Date.now(),
-            command: 'get intelligence status',
-            file_path: null
-        }, { timeout: 5000 });
-        if (res.data?.status === 'completed') GLOBAL_INTELLIGENCE = res.data.result;
-    } catch (e: any) { }
-};
-
-// Orchestrator to be called from server.ts
-export const initOpenAIService = () => {
-    syncIntelligence();
-    setInterval(syncIntelligence, 10 * 60 * 1000); // Sync every 10 min
-};
+// Nothing is polled from the worker: it has no command route (removed for safety).
+export const initOpenAIService = () => { /* nothing to start */ };
 
 const safeJsonParse = (str: string) => {
     let jsonStr = str.replace(/```json/g, '').replace(/```/g, '').trim();

@@ -94,81 +94,55 @@ export const SandboxLab: React.FC<SandboxLabProps> = ({ sandboxConfig }) => {
     setConsoleOutput('Editor reset to default boilerplate.');
   };
 
+  // Python and JavaScript run in a Web Worker in this browser (public/lab-runner.js): the code never
+  // reaches the server and cannot read the page. A run that takes too long is stopped.
+  const runnerRef = useRef<Worker | null>(null);
+  const runIdRef = useRef(0);
+  useEffect(() => () => { runnerRef.current?.terminate(); runnerRef.current = null; }, []);
+
+  const runInWorker = (language: 'python' | 'javascript') => {
+    if (!runnerRef.current) runnerRef.current = new Worker('/lab-runner.js');
+    const worker = runnerRef.current;
+    const id = ++runIdRef.current;
+    // the first Python run downloads Python itself (a few MB), so it gets more time
+    const limitMs = language === 'python' ? 60000 : 8000;
+    const timer = window.setTimeout(() => {
+      worker.terminate();
+      runnerRef.current = null;
+      setConsoleOutput(`Stopped: the code ran longer than ${limitMs / 1000} seconds (an endless loop?).`);
+      setRunning(false);
+    }, limitMs);
+    worker.onmessage = (ev: MessageEvent) => {
+      const m = ev.data || {};
+      if (m.id !== id) return;
+      if (m.status === 'loading') { setConsoleOutput('Loading Python in your browser (first run only)...'); return; }
+      window.clearTimeout(timer);
+      const text = [m.output, m.ok ? '' : `Error: ${m.error}`].filter(Boolean).join('\n');
+      setConsoleOutput(text || 'The code ran and printed nothing.');
+      setRunning(false);
+    };
+    worker.onerror = (ev: ErrorEvent) => {
+      window.clearTimeout(timer);
+      worker.terminate();
+      runnerRef.current = null;
+      setConsoleOutput(`Error: the runner could not start (${ev.message || 'check the internet connection'}).`);
+      setRunning(false);
+    };
+    worker.postMessage({ id, language, code });
+  };
+
   const handleRun = async () => {
     setRunning(true);
-    setConsoleOutput('Compiling and executing...');
-    if (selectedLanguage === 'javascript') {
-      runJavaScript();
-    } else if (selectedLanguage === 'python') {
-      await runPython();
+    setConsoleOutput('Running...');
+    if (selectedLanguage === 'javascript' || selectedLanguage === 'python') {
+      runInWorker(selectedLanguage);
     } else if (selectedLanguage === 'html') {
-      setConsoleOutput('HTML rendered successfully in the live preview frame below.');
+      setConsoleOutput('The page is shown in the preview below.');
       setRunning(false);
-    } else if (selectedLanguage === 'cpp') {
-      runCpp();
-    }
-  };
-
-  const runJavaScript = () => {
-    const logs: string[] = [];
-    const originalLog = console.log;
-    console.log = (...args: any[]) => {
-      logs.push(args.map(a => (typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' '));
-    };
-    try {
-      // eslint-disable-next-line no-eval
-      const result = eval(code);
-      if (result !== undefined) logs.push(`=> ${result}`);
-      setConsoleOutput(logs.join('\n') || 'Success: Code executed without any output.');
-    } catch (err: any) {
-      setConsoleOutput(`Runtime Error: ${err.message}`);
-    } finally {
-      console.log = originalLog;
+    } else {
+      setConsoleOutput('C++ cannot run here yet: no compiler is connected. Use Python or JavaScript.');
       setRunning(false);
     }
-  };
-
-  const runPython = async () => {
-    try {
-      const token = localStorage.getItem('fbrts_token');
-      const res = await fetch('/api/minerva/lab/execute-python', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-        body: JSON.stringify({ code }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        let out = '';
-        if (data.stdout) out += data.stdout;
-        if (data.stderr) out += `\nError Console:\n${data.stderr}`;
-        setConsoleOutput(out || 'Success: Python script executed with 0 outputs.');
-      } else {
-        setConsoleOutput(`Compile Error: ${data.error || 'Subprocess execution failed'}`);
-      }
-    } catch (err: any) {
-      setConsoleOutput(`Network Error: Failed to reach sandbox executor. (${err.message})`);
-    } finally {
-      setRunning(false);
-    }
-  };
-
-  const runCpp = () => {
-    let xVal = 10, yVal = 20;
-    const xMatch = code.match(/x\s*=\s*(\d+)/);
-    const yMatch = code.match(/y\s*=\s*(\d+)/);
-    if (xMatch) xVal = parseInt(xMatch[1]);
-    if (yMatch) yVal = parseInt(yMatch[1]);
-    setTimeout(() => {
-      setConsoleOutput(`[Compiling main.cpp...]
-g++ -O3 main.cpp -o main
-Compilation Successful.
-[Executing main...]
------------------------------------
-Sum of x and y is: ${xVal + yVal}
-
-Process exited with status 0.`);
-      setRunning(false);
-    }, 400);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -204,7 +178,7 @@ Process exited with status 0.`);
           <option value="javascript">JavaScript</option>
           <option value="python">Python</option>
           <option value="html">HTML / CSS</option>
-          <option value="cpp">C++ (g++)</option>
+          <option value="cpp">C++ (not connected)</option>
         </select>
       </div>
 
@@ -299,6 +273,7 @@ Process exited with status 0.`);
             {selectedLanguage === 'html' ? (
               <iframe
                 srcDoc={code}
+                sandbox="allow-scripts"
                 title="Live Render Preview"
                 className="w-full h-full bg-white rounded-xl border-none"
               />

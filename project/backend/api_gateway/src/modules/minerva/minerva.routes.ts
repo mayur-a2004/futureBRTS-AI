@@ -121,7 +121,7 @@ router.post('/parent/resend-verification', authMiddleware, minervaController.res
 router.get('/parent/report/:studentEmail', parentController.getStudentReport);
 
 // ─── PYTHON CODE EXECUTION — DISABLED (SEC-1) ─────
-// router.post('/lab/execute-python', guestOrAuthMiddleware, minervaController.executePythonCode);
+// Python in the Lab runs in the student's browser (frontend/public/lab-runner.js); there is no server route.
 // DISABLED 2026-11-23 per owner instruction: SEC-1 remote code execution without login.
 // Re-enable only after a proper sandbox exists (Phase F, OD18).
 

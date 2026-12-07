@@ -2894,38 +2894,6 @@ ${ans.correction ? `- *Ideal Correction:* ${ans.correction}` : ''}`;
     },
 
     // ──────────────────────────────────────────
-    // EXECUTE PYTHON CODE
-    // POST /api/minerva/lab/execute-python
-    // ──────────────────────────────────────────
-    executePythonCode: async (req: Request | any, res: Response) => {
-        try {
-            const userId = req.user?.id || req.user?._id;
-            const { code } = req.body;
-            if (!code) {
-                return res.status(400).json({ success: false, error: 'Code is required' });
-            }
-
-            if (userId) {
-                unlockBadge(userId, 'Virtual Lab Champ', '🧪').catch(err => console.error('[Badge Unlock Error]', err));
-            }
-
-            const workerUrl = process.env.PYTHON_WORKER_URL || 'http://127.0.0.1:8000';
-            const nodeFetch = (await import('node-fetch')).default;
-            const response = await nodeFetch(`${workerUrl}/execute-python`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ code })
-            });
-
-            const data: any = await response.json();
-            return res.json(data);
-        } catch (err: any) {
-            console.error('[Minerva Python Execution Bridge Error]', err);
-            return res.status(500).json({ success: false, error: 'Python Sandbox Worker is offline.' });
-        }
-    },
-
-    // ──────────────────────────────────────────
     // SPACED REPETITION: GET DUE REVIEWS
     // GET /api/future-education/review/due
     // ──────────────────────────────────────────

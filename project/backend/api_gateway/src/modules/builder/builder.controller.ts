@@ -9,6 +9,7 @@ import { LandingIntent } from '../onboarding/landing.intent.model';
 import { readAttachment, attachmentBlock } from '../../shared/services/files/readFile';
 import { fetchPublicPage, UnsafeUrlError } from '../../shared/services/files/safeFetch';
 import { webTool } from '../../shared/services/chat/tools';
+import { readSite, contactsAsText } from '../../shared/services/leads/siteContacts';
 import { chatFeedback, sendFeedbackError } from '../analytics/chatFeedback';
 import IntelligenceNode from './intelligence.model';
 import axios from 'axios';
@@ -725,39 +726,24 @@ Provide 15 complex technical questions and high-level enterprise answers.
                 let accumulatedScrapedContext = "";
 
                 if (urls && urls.length > 0) {
-                    for (const rawUrl of urls) {
-                        const url = rawUrl.trim();
-                        if (url.toLowerCase().includes("futurebrts.com")) {
-                            res.write(`data: ${JSON.stringify({ type: 'think', token: `[SCRAPING]: Skipping restricted URL: ${url}\n` })}\n\n`);
-                            continue;
-                        }
-
-                        res.write(`data: ${JSON.stringify({ type: 'think', token: `[SCRAPING]: Scanning page: ${url}\n` })}\n\n`);
-                        
+                    // the pages the person pasted: read safely (public sites only), with the contact
+                    // details each site publishes and the page each detail was found on
+                    for (const rawUrl of urls.slice(0, 5)) {
+                        const url = rawUrl.trim().replace(/[),.;]+$/, '');
+                        res.write(`data: ${JSON.stringify({ type: 'think', token: `[READING]: ${url}\n` })}\n\n`);
                         try {
-                            const workerUrl = process.env.PYTHON_WORKER_URL || 'http://127.0.0.1:8000';
-                            const workerRes = await axios.post(`${workerUrl}/scrape-leads`, { url });
-                            
-                            if (workerRes.data && workerRes.data.status === 'success') {
-                                const data = workerRes.data;
-                                res.write(`data: ${JSON.stringify({ type: 'think', token: `[READING]: Extracting contact leads & metadata...\n` })}\n\n`);
-                                
-                                const leads = data.leads || {};
-                                let leadsText = `\n\n--- SCRAPED LEADS FOR ${url} ---\n`;
-                                leadsText += `Title: ${data.title}\n`;
-                                leadsText += `Description: ${data.description}\n`;
-                                leadsText += `Emails Found: ${leads.emails?.length > 0 ? leads.emails.join(', ') : 'None'}\n`;
-                                leadsText += `Phones Found: ${leads.phones?.length > 0 ? leads.phones.join(', ') : 'None'}\n`;
-                                leadsText += `Socials Found: ${leads.socials?.length > 0 ? leads.socials.join(', ') : 'None'}\n`;
-                                leadsText += `Text Preview: ${data.text_preview?.substring(0, 1000)}\n`;
-                                leadsText += `------------------------------------\n`;
-                                
-                                accumulatedScrapedContext += leadsText;
-                            } else {
-                                res.write(`data: ${JSON.stringify({ type: 'think', token: `[READING]: Failed to scrape ${url}: ${workerRes.data?.message || 'Unknown error'}\n` })}\n\n`);
-                            }
+                            const [page, site] = await Promise.all([
+                                fetchPublicPage(url, 2500).catch(() => null),
+                                readSite(url),
+                            ]);
+                            accumulatedScrapedContext += `\n\n--- PAGE ${url} ---\n`;
+                            if (page) accumulatedScrapedContext += `Title: ${page.title}\nDescription: ${page.description}\nText: ${page.text}\n`;
+                            accumulatedScrapedContext += `${contactsAsText(site)}\n------------------------------------\n`;
+                            res.write(`data: ${JSON.stringify({ type: 'think', token: `[READ]: ${site.pagesRead.length} page(s); ${site.emails.length} email(s), ${site.phones.length} phone(s) published on the site\n` })}\n\n`);
                         } catch (err: any) {
-                            res.write(`data: ${JSON.stringify({ type: 'think', token: `[READING]: Failed to contact scraper worker: ${err.message}\n` })}\n\n`);
+                            const why = err instanceof UnsafeUrlError ? 'not a public website' : (err?.message || 'could not be read');
+                            accumulatedScrapedContext += `\n\n--- PAGE ${url} ---\nNot read: ${why}\n`;
+                            res.write(`data: ${JSON.stringify({ type: 'think', token: `[MISSING]: ${url}: ${why}\n` })}\n\n`);
                         }
                     }
                 } else {
@@ -772,72 +758,32 @@ Provide 15 complex technical questions and high-level enterprise answers.
                         const analysisRes = await getProviderResponse(fastAnalysisPrompt, { jsonMode: true, maxTokens: 100 }, 'groq');
                         const cleanJson = String(analysisRes?.choices?.[0]?.message?.content || analysisRes?.message || analysisRes?.output || "").trim();
                         const parsed = JSON.parse(cleanJson);
-                        if (Array.isArray(parsed)) queries = parsed.slice(0, 3);
-                    } catch (err) { /* fallback to original content */ }
+                        if (Array.isArray(parsed)) queries = parsed.filter((q: any) => typeof q === 'string' && q.trim()).slice(0, 3);
+                        if (!queries.length) queries = [content];
+                    } catch (err) { /* the person's own words are the query */ }
 
-                    // ⚡ PARALLEL: Run all searches simultaneously instead of one-by-one
-                    const workerUrl = process.env.PYTHON_WORKER_URL || 'http://127.0.0.1:8000';
-                    res.write(`data: ${JSON.stringify({ type: 'think', token: `[SEARCH]: Launching ${queries.length} parallel web searches...\n` })}\n\n`);
-
-                    const searchResults = await Promise.allSettled(
-                        queries.map(query =>
-                            axios.post(`${workerUrl}/search`, { query, max_results: 3 }, { timeout: 10000 })
-                                .then(r => ({ query, data: r.data }))
-                                .catch(() => ({ query, data: null }))
-                        )
-                    );
-
-                    const targetUrlsToScrape: string[] = [];
-
-                    for (const result of searchResults) {
-                        if (result.status !== 'fulfilled') continue;
-                        const { query, data } = result.value;
-                        if (data?.status === 'success' && Array.isArray(data.results)) {
-                            res.write(`data: ${JSON.stringify({ type: 'think', token: `[READING]: Got results for: "${query}"\n` })}\n\n`);
-                            const snippets = data.results.map((r: any) => `- Source: ${r.href}\n  Title: ${r.title}\n  Snippet: ${r.body}`).join('\n\n');
-                            accumulatedScrapedContext += `\n\n--- SEARCH RESULTS FOR "${query}" ---\n${snippets}\n--------------------------------------\n`;
-                            const queryUrls = data.results
-                                .map((r: any) => r.href)
-                                .filter((href: string) => href && href.startsWith('http') && !href.toLowerCase().includes('futurebrts.com'));
-                            for (const href of queryUrls.slice(0, 2)) {
-                                if (!targetUrlsToScrape.includes(href)) targetUrlsToScrape.push(href);
-                            }
-                        } else {
-                            res.write(`data: ${JSON.stringify({ type: 'think', token: `[READING]: No results for: "${query}"\n` })}\n\n`);
+                    res.write(`data: ${JSON.stringify({ type: 'think', token: `[SEARCH]: ${queries.length} web search(es)...\n` })}\n\n`);
+                    const found = await Promise.all(queries.map(q => webTool(q, 5, 0).then(r => ({ q, r })).catch(() => ({ q, r: null as any }))));
+                    const toRead: string[] = [];
+                    for (const { q, r } of found) {
+                        if (!r?.ok || !r.items?.length) {
+                            res.write(`data: ${JSON.stringify({ type: 'think', token: `[MISSING]: no results for "${q}"${r?.note ? ` (${r.note})` : ''}\n` })}\n\n`);
+                            continue;
+                        }
+                        res.write(`data: ${JSON.stringify({ type: 'think', token: `[READ]: ${r.items.length} result(s) for "${q}" (${r.data?.engine || 'web'})\n` })}\n\n`);
+                        accumulatedScrapedContext += `\n\n--- SEARCH RESULTS FOR "${q}" ---\n${r.items.map((i: any) => `- ${i.title}\n  ${i.url}${i.date ? ` (${i.date})` : ''}\n  ${String(i.text || '').slice(0, 400)}`).join('\n')}\n`;
+                        for (const i of r.items) {
+                            if (toRead.length >= 3) break;
+                            if (/^https?:\/\//i.test(i.url) && !/news\.google\.com|duckduckgo\.com|futurebrts\.com/i.test(i.url) && !toRead.includes(i.url)) toRead.push(i.url);
                         }
                     }
-
-                    // ⚡ PARALLEL: Scrape all URLs simultaneously with 8s timeout per URL
-                    if (targetUrlsToScrape.length > 0) {
-                        const urlsToProcess = targetUrlsToScrape.slice(0, 3); // max 3 to keep it snappy
-                        res.write(`data: ${JSON.stringify({ type: 'think', token: `[SCRAPING]: Crawling ${urlsToProcess.length} pages in parallel...\n` })}\n\n`);
-
-                        const scrapeResults = await Promise.allSettled(
-                            urlsToProcess.map(url =>
-                                axios.post(`${workerUrl}/scrape-leads`, { url }, { timeout: 8000 })
-                                    .then(r => ({ url, data: r.data }))
-                                    .catch(() => ({ url, data: null }))
-                            )
-                        );
-
-                        for (const result of scrapeResults) {
-                            if (result.status !== 'fulfilled') continue;
-                            const { url, data } = result.value;
-                            if (data?.status === 'success') {
-                                res.write(`data: ${JSON.stringify({ type: 'think', token: `[READING]: Extracted content from: ${url}\n` })}\n\n`);
-                                const leads = data.leads || {};
-                                let leadsText = `\n\n--- SCRAPED CONTENT: ${url} ---\n`;
-                                leadsText += `Title: ${data.title}\nDescription: ${data.description}\n`;
-                                leadsText += `Emails: ${leads.emails?.length > 0 ? leads.emails.join(', ') : 'None'}\n`;
-                                leadsText += `Phones: ${leads.phones?.length > 0 ? leads.phones.join(', ') : 'None'}\n`;
-                                leadsText += `Socials: ${leads.socials?.length > 0 ? leads.socials.join(', ') : 'None'}\n`;
-                                leadsText += `Content:\n${data.text_preview?.substring(0, 1200)}\n`;
-                                leadsText += `------------------------------------\n`;
-                                accumulatedScrapedContext += leadsText;
-                            } else {
-                                res.write(`data: ${JSON.stringify({ type: 'think', token: `[READING]: Skipped unreachable: ${url}\n` })}\n\n`);
-                            }
-                        }
+                    if (toRead.length) {
+                        res.write(`data: ${JSON.stringify({ type: 'think', token: `[READING]: ${toRead.length} page(s) from the results...\n` })}\n\n`);
+                        const sites = await Promise.all(toRead.map(u => readSite(u, undefined, 2).catch(() => null)));
+                        sites.forEach((s, i) => {
+                            if (!s) return;
+                            accumulatedScrapedContext += `\n\n--- SITE ${toRead[i]} ---\n${contactsAsText(s)}\n`;
+                        });
                     }
                 }
 
@@ -851,9 +797,9 @@ ${accumulatedScrapedContext || "No search results returned."}
 USER QUESTION: ${content}
 --------------------------------------------------
 INSTRUCTIONS:
-1. Synthesize a premium intelligence report using the [DEEP RESEARCH RAW INTELLIGENCE DATA] above.
-2. Present any extracted leads (emails, phones, social links) in a beautifully formatted table.
-3. Be highly factual and detailed. Quote sources and links where possible.
+1. Write the report ONLY from the [DEEP RESEARCH RAW INTELLIGENCE DATA] above, with the link of each source.
+2. Contacts (emails, phones, social pages, addresses): show ONLY those listed above, each with the page it was found on, in a table. Never write a contact that is not in the data; where none was found, say "not published on the site".
+3. When the data is empty or a page could not be read, say so plainly. Do not fill gaps from memory.
 `;
 
                 const aiText = await openaiService.generateResponseStream(

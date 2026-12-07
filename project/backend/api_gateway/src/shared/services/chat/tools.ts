@@ -28,6 +28,7 @@ export interface ToolResult {
 
 // An honest client name (Wikimedia and others ask bots to say who they are; we never pose as a browser).
 import { getDynamicConfig } from '../../utils/dynamicConfig';
+import { fetchPublicPage } from '../files/safeFetch';
 
 const UA = 'FutureBuilderAI/1.0 (chat assistant; reads public pages to answer user questions)';
 
@@ -175,12 +176,10 @@ export const webSearchStatus = async () => {
     return k.brave ? 'brave' : k.searx ? 'searxng' : 'basic';
 };
 
+/** The text of a public page (the safe reader: public addresses only, checked on every redirect). */
 export const readPage = async (url: string, maxChars = 1800): Promise<string> => {
     if (!/^https?:\/\//i.test(url)) return '';
-    const html = await getText(url, 6000);
-    if (!html) return '';
-    const main = html.match(/<article[\s\S]*?<\/article>/i)?.[0] || html.match(/<main[\s\S]*?<\/main>/i)?.[0] || html;
-    return stripTags(main).slice(0, maxChars);
+    try { return (await fetchPublicPage(url, maxChars)).text; } catch { return ''; }
 };
 
 // questions whose answer is set by the government, RBI or SEBI

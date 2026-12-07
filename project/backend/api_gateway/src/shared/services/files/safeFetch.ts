@@ -34,15 +34,16 @@ const checkUrl = async (raw: string) => {
     return url;
 };
 
-/** The text of a public page (title, main heading, description, body text). */
-export const fetchPublicPage = async (raw: string, maxChars = 8000) => {
+/** The raw body of a public address (redirects checked again each hop), with its final address. */
+export const fetchPublicRaw = async (raw: string, opts: { accept?: RegExp; timeoutMs?: number; maxBytes?: number; ua?: string } = {}) => {
     let url = await checkUrl(raw);
+    const accept = opts.accept || /text\/html|text\/plain|xhtml/;
     for (let hop = 0; hop < 4; hop++) {
         const ctrl = new AbortController();
-        const t = setTimeout(() => ctrl.abort(), 10000);
+        const t = setTimeout(() => ctrl.abort(), opts.timeoutMs || 10000);
         let res: Response;
         try {
-            res = await fetch(url, { redirect: 'manual', signal: ctrl.signal, headers: { 'User-Agent': UA, Accept: 'text/html,text/plain;q=0.9,*/*;q=0.5' } });
+            res = await fetch(url, { redirect: 'manual', signal: ctrl.signal, headers: { 'User-Agent': opts.ua || UA, Accept: 'text/html,text/plain;q=0.9,*/*;q=0.5' } });
         } finally { clearTimeout(t); }
         if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
             url = await checkUrl(new URL(res.headers.get('location')!, url).toString());
@@ -50,28 +51,34 @@ export const fetchPublicPage = async (raw: string, maxChars = 8000) => {
         }
         if (!res.ok) throw new Error(`the site answered ${res.status}`);
         const type = res.headers.get('content-type') || '';
-        if (!/text\/html|text\/plain|xhtml/.test(type)) throw new Error('the address is not a web page');
+        if (!accept.test(type)) throw new Error('the address is not a web page');
         const reader = res.body?.getReader();
         const chunks: Uint8Array[] = [];
         let size = 0;
+        const max = opts.maxBytes || MAX_BYTES;
         while (reader) {
             const { done, value } = await reader.read();
             if (done) break;
             size += value.length;
-            if (size > MAX_BYTES) { await reader.cancel(); break; }
+            if (size > max) { await reader.cancel(); break; }
             chunks.push(value);
         }
-        const html = Buffer.concat(chunks.map(c => Buffer.from(c))).toString('utf8');
-        const $ = cheerio.load(html);
-        $('script, style, nav, footer, header, svg, noscript, iframe').remove();
-        const text = $('body').text().replace(/\s+/g, ' ').trim();
-        return {
-            url: url.toString(),
-            title: $('title').text().trim(),
-            heading: $('h1').first().text().trim(),
-            description: $('meta[name="description"]').attr('content') || $('meta[property="og:description"]').attr('content') || '',
-            text: text.length > maxChars ? `${text.slice(0, maxChars)} … [cut]` : text,
-        };
+        return { url: url.toString(), status: res.status, type, body: Buffer.concat(chunks.map(c => Buffer.from(c))).toString('utf8') };
     }
     throw new Error('too many redirects');
+};
+
+/** The text of a public page (title, main heading, description, body text). */
+export const fetchPublicPage = async (raw: string, maxChars = 8000) => {
+    const page = await fetchPublicRaw(raw);
+    const $ = cheerio.load(page.body);
+    $('script, style, nav, footer, header, svg, noscript, iframe').remove();
+    const text = $('body').text().replace(/\s+/g, ' ').trim();
+    return {
+        url: page.url,
+        title: $('title').text().trim(),
+        heading: $('h1').first().text().trim(),
+        description: $('meta[name="description"]').attr('content') || $('meta[property="og:description"]').attr('content') || '',
+        text: text.length > maxChars ? `${text.slice(0, maxChars)} … [cut]` : text,
+    };
 };
