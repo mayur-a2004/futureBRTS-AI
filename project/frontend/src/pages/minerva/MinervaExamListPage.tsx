@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { minervaApi } from '../../api/minerva.api';
 import { BOARDS, STANDARDS, STANDARD_SUBJECTS_MAP, SUBJECTS, isSchoolStandard } from './MinervaQuizBattlePage';
+import { officialChapters, useCurriculumUpdates } from '../../utils/officialCurriculum';
 import { isHigherEdStandard, HIGHER_ED_COURSES, HIGHER_ED_SEMESTERS, HIGHER_ED_SUBJECTS_CATALOG } from '../teacher/TeacherWorkspacePage';
 import { io, Socket } from 'socket.io-client';
 import {
@@ -18,109 +19,9 @@ const gradeColor: Record<string, string> = {
     C: 'text-amber-400', D: 'text-orange-400', F: 'text-red-400',
 };
 
-// ─── Curriculum Syllabus Catalog Map (Standard -> Subject -> Chapters -> Topics) ───
-export const SYLLABUS_CATALOG: Record<string, Record<string, { chapter: string; topics: string[] }[]>> = {
-    '10': {
-        'Science': [
-            { chapter: 'Chapter 1: Chemical Reactions & Equations', topics: ['Types of Chemical Reactions', 'Balancing Chemical Equations', 'Oxidation & Reduction', 'Corrosion & Rancidity'] },
-            { chapter: 'Chapter 2: Acids, Bases & Salts', topics: ['Chemical Properties of Acids & Bases', 'pH Scale & Importance', 'Important Sodium & Calcium Compounds', 'Acid-Base Indicators'] },
-            { chapter: 'Chapter 3: Metals & Non-Metals', topics: ['Physical & Chemical Properties', 'Reactivity Series', 'Ionic Compounds & Bonding', 'Basic Metallurgy & Corrosion'] },
-            { chapter: 'Chapter 4: Carbon & Its Compounds', topics: ['Covalent Bonding in Carbon', 'Versatile Nature & Homologous Series', 'Functional Groups & Nomenclature', 'Ethanol & Ethanoic Acid'] },
-            { chapter: 'Chapter 5: Life Processes', topics: ['Autotrophic & Heterotrophic Nutrition', 'Respiration & Cellular ATP', 'Transportation in Humans & Plants', 'Excretion & Kidney Function'] },
-            { chapter: 'Chapter 6: Control & Coordination', topics: ['Human Nervous System & Reflex Arc', 'Brain Anatomy & Functions', 'Plant Hormones (Phytohormones)', 'Endocrine Gland Hormones'] },
-            { chapter: 'Chapter 7: How do Organisms Reproduce?', topics: ['Modes of Asexual Reproduction', 'Sexual Reproduction in Flowering Plants', 'Human Reproductive System', 'Reproductive Health & Contraception'] },
-            { chapter: 'Chapter 8: Heredity & Evolution', topics: ['Mendel’s Monohybrid & Dihybrid Crosses', 'Dominant & Recessive Traits', 'Sex Determination in Humans'] },
-            { chapter: 'Chapter 9: Light - Reflection & Refraction', topics: ['Reflection by Spherical Mirrors', 'Mirror Formula & Magnification', 'Refraction & Snell’s Law', 'Lens Formula & Power of Lens'] },
-            { chapter: 'Chapter 10: Human Eye & Colourful World', topics: ['Structure & Accommodation of Eye', 'Defects of Vision & Correction', 'Prism Dispersion & Rainbow', 'Atmospheric Refraction & Tyndall Effect'] },
-            { chapter: 'Chapter 11: Electricity', topics: ['Electric Current & Potential Difference', 'Ohm’s Law & Resistance', 'Series & Parallel Resistor Combinations', 'Joule’s Heating Effect & Electric Power'] },
-            { chapter: 'Chapter 12: Magnetic Effects of Electric Current', topics: ['Magnetic Field & Field Lines', 'Right Hand Thumb Rule & Solenoid', 'Force on Current Conductor', 'Electromagnetic Induction & Fuse'] },
-            { chapter: 'Chapter 13: Our Environment', topics: ['Ecosystem Components & Food Chains', '10% Energy Flow Law', 'Ozone Layer Depletion & Waste Management'] }
-        ],
-        'Mathematics': [
-            { chapter: 'Chapter 1: Real Numbers', topics: ['Fundamental Theorem of Arithmetic', 'Irrationality Proofs', 'Decimal Expansions of Rational Numbers'] },
-            { chapter: 'Chapter 2: Polynomials', topics: ['Geometrical Meaning of Zeroes', 'Relationship between Zeroes & Coefficients', 'Division Algorithm for Polynomials'] },
-            { chapter: 'Chapter 3: Pair of Linear Equations in Two Variables', topics: ['Graphical Method of Solution', 'Substitution & Elimination Methods', 'Cross-Multiplication Method'] },
-            { chapter: 'Chapter 4: Quadratic Equations', topics: ['Standard Form & Factorization', 'Completing the Square Method', 'Quadratic Formula & Nature of Roots'] },
-            { chapter: 'Chapter 5: Arithmetic Progressions', topics: ['nth Term of an AP', 'Sum of First n Terms of an AP', 'AP Word Problems'] },
-            { chapter: 'Chapter 6: Triangles', topics: ['Basic Proportionality Theorem (Thales)', 'Criteria for Similarity of Triangles', 'Areas of Similar Triangles & Pythagoras Theorem'] },
-            { chapter: 'Chapter 7: Coordinate Geometry', topics: ['Distance Formula', 'Section Formula & Midpoint', 'Area of a Triangle in Coordinate Plane'] },
-            { chapter: 'Chapter 8: Introduction to Trigonometry', topics: ['Trigonometric Ratios', 'Trigonometric Ratios of Specific Angles', 'Trigonometric Identities'] },
-            { chapter: 'Chapter 9: Some Applications of Trigonometry', topics: ['Heights & Distances', 'Angle of Elevation & Depression'] },
-            { chapter: 'Chapter 10: Circles', topics: ['Tangent to a Circle', 'Number of Tangents from a Point', 'Theorems on Tangent Lengths'] },
-            { chapter: 'Chapter 11: Areas Related to Circles', topics: ['Perimeter & Area of Circle', 'Area of Sector & Segment of Circle'] },
-            { chapter: 'Chapter 12: Surface Areas & Volumes', topics: ['Surface Area of Combination of Solids', 'Volume of Combination of Solids', 'Conversion of Solid Shapes'] },
-            { chapter: 'Chapter 13: Statistics', topics: ['Mean of Grouped Data (Direct/Step Deviation)', 'Mode of Grouped Data', 'Median of Grouped Data & Ogive'] },
-            { chapter: 'Chapter 14: Probability', topics: ['Theoretical Probability of Events', 'Dice, Cards & Coin Problems'] }
-        ],
-        'Social Science': [
-            { chapter: 'History: The Rise of Nationalism in Europe', topics: ['French Revolution & Idea of Nation', 'Making of Nationalism in Europe', 'Unification of Germany & Italy', 'Visualizing the Nation & Imperialism'] },
-            { chapter: 'History: Nationalism in India', topics: ['First World War & Satyagraha', 'Non-Cooperation Movement & Khilafat', 'Civil Disobedience Movement', 'The Sense of Collective Belonging'] },
-            { chapter: 'Geography: Resources and Development', topics: ['Types & Development of Resources', 'Resource Planning in India', 'Land & Soil Classification'] },
-            { chapter: 'Civics: Power Sharing', topics: ['Belgium & Sri Lanka Case Studies', 'Majoritarianism vs Accommodation', 'Forms of Power Sharing'] },
-            { chapter: 'Economics: Development', topics: ['What Development Promises', 'Income and Other Goals', 'National Development & Human Development Index'] }
-        ]
-    },
-    '9': {
-        'Science': [
-            { chapter: 'Chapter 1: Matter in Our Surroundings', topics: ['Physical Nature of Matter', 'States of Matter', 'Evaporation & Latent Heat'] },
-            { chapter: 'Chapter 2: Is Matter Around Us Pure?', topics: ['Mixtures, Solutions & Suspensions', 'Separating Components of a Mixture', 'Physical & Chemical Changes'] },
-            { chapter: 'Chapter 3: Atoms and Molecules', topics: ['Laws of Chemical Combination', 'Dalton Atomic Theory & Valency', 'Mole Concept & Molar Mass'] },
-            { chapter: 'Chapter 4: Structure of the Atom', topics: ['Thomson, Rutherford & Bohr Models', 'Subatomic Particles', 'Atomic Number, Mass & Isotopes'] },
-            { chapter: 'Chapter 5: The Fundamental Unit of Life', topics: ['Cell Structure & Plasma Membrane', 'Cell Organelles (Mitochondria, Plastids, ER)', 'Nucleus & Cell Division'] },
-            { chapter: 'Chapter 6: Motion', topics: ['Distance & Displacement', 'Uniform & Non-Uniform Speed/Velocity', 'Equations of Motion'] },
-            { chapter: 'Chapter 7: Force and Laws of Motion', topics: ['Balanced & Unbalanced Forces', 'Newton Three Laws of Motion', 'Momentum & Conservation'] },
-            { chapter: 'Chapter 8: Gravitation', topics: ['Universal Law of Gravitation', 'Free Fall & Acceleration due to Gravity', 'Mass, Weight, Thrust & Buoyancy'] },
-            { chapter: 'Chapter 9: Work and Energy', topics: ['Work Done by Constant Force', 'Kinetic and Potential Energy', 'Law of Conservation of Energy & Power'] },
-            { chapter: 'Chapter 10: Sound', topics: ['Production & Propagation of Sound Waves', 'Characteristics of Sound Waves', 'Reflection of Sound, Echo & SONAR'] }
-        ],
-        'Mathematics': [
-            { chapter: 'Chapter 1: Number Systems', topics: ['Irrational Numbers', 'Real Numbers & Decimal Expansions', 'Laws of Exponents for Real Numbers'] },
-            { chapter: 'Chapter 2: Polynomials', topics: ['Zeroes of a Polynomial', 'Remainder & Factor Theorems', 'Algebraic Identities'] },
-            { chapter: 'Chapter 3: Coordinate Geometry', topics: ['Cartesian System', 'Plotting Points in the Plane'] },
-            { chapter: 'Chapter 4: Linear Equations in Two Variables', topics: ['Linear Equations', 'Graph of a Linear Equation'] },
-            { chapter: 'Chapter 5: Lines and Angles', topics: ['Intersecting Lines & Parallel Lines', 'Angle Sum Property of a Triangle'] }
-        ]
-    },
-    '11_SCI_A': {
-        'Physics': [
-            { chapter: 'Units and Measurements', topics: ['SI Units & Significant Figures', 'Dimensional Analysis & Applications', 'Errors in Measurement'] },
-            { chapter: 'Motion in a Straight Line', topics: ['Position, Distance & Displacement', 'Instantaneous Velocity & Acceleration', 'Kinematic Equations for Uniformly Accelerated Motion'] },
-            { chapter: 'Motion in a Plane', topics: ['Scalars & Vectors Addition/Resolution', 'Projectile Motion & Trajectory', 'Uniform Circular Motion'] },
-            { chapter: 'Laws of Motion', topics: ['Newton Laws of Motion', 'Friction & Types', 'Circular Motion Mechanics'] },
-            { chapter: 'Work, Energy and Power', topics: ['Work-Energy Theorem', 'Conservative & Non-Conservative Forces', 'Collisions in 1D & 2D'] }
-        ],
-        'Chemistry': [
-            { chapter: 'Some Basic Concepts of Chemistry', topics: ['Mole Concept & Molar Mass', 'Stoichiometry & Limiting Reagent', 'Concentration Terms (Molarity, Molality)'] },
-            { chapter: 'Structure of Atom', topics: ['Bohr Model & Spectrum of Hydrogen', 'Quantum Mechanical Model & Quantum Numbers', 'Electronic Configuration Rules'] },
-            { chapter: 'Chemical Bonding & Molecular Structure', topics: ['Ionic & Covalent Bonding', 'VSEPR Theory & Molecular Geometry', 'Hybridization & Molecular Orbital Theory (MOT)'] }
-        ],
-        'Mathematics': [
-            { chapter: 'Sets and Functions', topics: ['Set Operations & Venn Diagrams', 'Relations & Functions', 'Domain, Range & Types of Functions'] },
-            { chapter: 'Trigonometric Functions', topics: ['Radian & Degree Measure', 'Trigonometric Functions & Graphs', 'Sum & Product Formulae'] },
-            { chapter: 'Permutations and Combinations', topics: ['Fundamental Principle of Counting', 'Permutation Formula nPr', 'Combination Formula nCr'] }
-        ]
-    },
-    '12_SCI_A': {
-        'Physics': [
-            { chapter: 'Electric Charges and Fields', topics: ['Coulomb Law & Electric Force', 'Electric Field & Gauss Law Applications', 'Electric Dipole & Flux'] },
-            { chapter: 'Electrostatic Potential and Capacitance', topics: ['Electric Potential & Equipotential Surfaces', 'Capacitors in Series & Parallel', 'Energy Stored in Capacitor & Dielectrics'] },
-            { chapter: 'Current Electricity', topics: ['Ohm Law, Drift Velocity & Resistance', 'Kirchhoff Laws & Applications', 'Wheatstone Bridge & Potentiometer'] },
-            { chapter: 'Ray Optics and Optical Instruments', topics: ['Refraction at Spherical Surfaces & Lenses', 'Total Internal Reflection & Prism', 'Microscopes and Telescopes'] }
-        ],
-        'Chemistry': [
-            { chapter: 'Solutions', topics: ['Henry Law & Raoult Law', 'Colligative Properties & Vapour Pressure', 'van t Hoff Factor & Abnormal Molar Mass'] },
-            { chapter: 'Electrochemistry', topics: ['Nernst Equation & Cell Potential', 'Kohlrausch Law & Conductance', 'Faraday Laws of Electrolysis & Batteries'] },
-            { chapter: 'Chemical Kinetics', topics: ['Rate of Reaction & Order', 'First & Zero Order Integrated Rate Equations', 'Arrhenius Equation & Activation Energy'] }
-        ],
-        'Mathematics': [
-            { chapter: 'Matrices and Determinants', topics: ['Matrix Multiplication & Transpose', 'Determinants & Inverse of Matrix', 'Solving System of Linear Equations'] },
-            { chapter: 'Continuity and Differentiability', topics: ['Continuity of Functions', 'Derivatives of Implicit & Inverse Functions', 'Chain Rule & Logarithmic Differentiation'] },
-            { chapter: 'Integrals', topics: ['Definite & Indefinite Integrals', 'Integration by Parts & Partial Fractions', 'Fundamental Theorem of Calculus'] }
-        ]
-    }
-};
 
 const MinervaExamListPage: React.FC = () => {
+    useCurriculumUpdates();   // re-render when an official chapter list arrives
   const { t } = useI18n();
     const { token, user } = useAuth() as any;
     const navigate = useNavigate();
@@ -137,11 +38,11 @@ const MinervaExamListPage: React.FC = () => {
     // ─── Live Group Exam Arena States ───
     const [liveMode, setLiveMode] = useState<'PEER_GROUP' | 'TEACHER_CLASS' | 'SOLO_AI'>('PEER_GROUP');
     const [liveScope, setLiveScope] = useState<'FULL_SUBJECT' | 'CHAPTER' | 'TOPIC'>('TOPIC');
-    const [liveStandard, setLiveStandard] = useState('10');
-    const [liveBoard, setLiveBoard] = useState('CBSE');
-    const [liveSubject, setLiveSubject] = useState('Science');
-    const [liveChapter, setLiveChapter] = useState('Chapter 11: Electricity');
-    const [liveTopic, setLiveTopic] = useState('Ohm’s Law & Resistance');
+    const [liveStandard, setLiveStandard] = useState('');
+    const [liveBoard, setLiveBoard] = useState('');
+    const [liveSubject, setLiveSubject] = useState('');
+    const [liveChapter, setLiveChapter] = useState('');
+    const [liveTopic, setLiveTopic] = useState('');
     const [liveQuestions, setLiveQuestions] = useState(10);
     const [liveDuration, setLiveDuration] = useState(15);
     const [liveLanguage, setLiveLanguage] = useState('English');
@@ -172,12 +73,12 @@ const MinervaExamListPage: React.FC = () => {
     const [referenceFile, setReferenceFile] = useState<File | null>(null);
     
     const customScope = 'Full Subject';
-    const [customStandard, setCustomStandard] = useState('10');
+    const [customStandard, setCustomStandard] = useState('');
     const customStream = 'Science';
-    const [customBoard, setCustomBoard] = useState('CBSE');
+    const [customBoard, setCustomBoard] = useState('');
     const [customDegree, setCustomDegree] = useState<string>('bcom');
     const [customSemester, setCustomSemester] = useState<string>('sem_1');
-    const [customSubject, setCustomSubject] = useState('Science');
+    const [customSubject, setCustomSubject] = useState('');
     const [customChapter, setCustomChapter] = useState('');
     const [customTopic, setCustomTopic] = useState('');
     const [customMarks, setCustomMarks] = useState('50');
@@ -1500,19 +1401,14 @@ const MinervaExamListPage: React.FC = () => {
 
                                                 {/* Cascading Dropdowns */}
                                                 {(() => {
-                                                    const standardCatalog = SYLLABUS_CATALOG[liveStandard] || SYLLABUS_CATALOG['10'] || {};
-                                                    const mappedSubjects = STANDARD_SUBJECTS_MAP[liveStandard] || Object.keys(standardCatalog);
-                                                    const catalogSubjects = Array.from(new Set([...mappedSubjects, ...Object.keys(standardCatalog)]));
-                                                    
-                                                    const currentSubjectObj = standardCatalog[liveSubject] || [
-                                                        { chapter: `Chapter 1: ${liveSubject} Core Foundations`, topics: [`Core ${liveSubject} Concepts`, `Fundamental Principles & Rules`, `Key Terminology & Definitions`] },
-                                                        { chapter: `Chapter 2: ${liveSubject} Analytical Applications`, topics: [`Practical Applications & Problem Solving`, `Exam Style Numerical & Case Studies`] },
-                                                        { chapter: `Chapter 3: ${liveSubject} Full Course Revision`, topics: [`Comprehensive Subject Mock Practice`, `Previous Year Questions (PYQs)`] }
-                                                    ];
-                                                    
+                                                    // the official chapters of the board's textbook (empty → the chapter is typed)
+                                                    const chaptersOf = (std: string, sub: string) => officialChapters(liveBoard, liveLanguage, std, sub).chapters;
+                                                    const official = officialChapters(liveBoard, liveLanguage, liveStandard, liveSubject);
+                                                    const catalogSubjects = STANDARD_SUBJECTS_MAP[liveStandard] || SUBJECTS;
+                                                    const currentSubjectObj = official.chapters;
                                                     const catalogChapters = currentSubjectObj.map(c => c.chapter);
                                                     const currentChapterObj = currentSubjectObj.find(c => c.chapter === liveChapter) || currentSubjectObj[0];
-                                                    const catalogTopics = currentChapterObj ? currentChapterObj.topics : [`Core ${liveSubject} Concepts`];
+                                                    const catalogTopics = currentChapterObj ? currentChapterObj.topics : [];
 
                                                     return (
                                                         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 pt-2 border-t border-white/5">
@@ -1523,15 +1419,13 @@ const MinervaExamListPage: React.FC = () => {
                                                                     onChange={e => {
                                                                         const newStd = e.target.value;
                                                                         setLiveStandard(newStd);
-                                                                        const cat = SYLLABUS_CATALOG[newStd] || {};
-                                                                        const mapped = STANDARD_SUBJECTS_MAP[newStd] || Object.keys(cat);
-                                                                        const subList = Array.from(new Set([...mapped, ...Object.keys(cat)]));
+                                                                        const subList = STANDARD_SUBJECTS_MAP[newStd] || SUBJECTS;
                                                                         if (subList.length > 0) {
                                                                             const firstSub = subList[0];
                                                                             setLiveSubject(firstSub);
-                                                                            const chList = cat[firstSub] || [
-                                                                                { chapter: `Chapter 1: ${firstSub} Core Foundations`, topics: [`Core ${firstSub} Concepts`] }
-                                                                            ];
+                                                                            setLiveChapter('');
+                                                                            setLiveTopic('');
+                                                                            const chList = chaptersOf(newStd, firstSub);
                                                                             if (chList.length > 0) {
                                                                                 setLiveChapter(chList[0].chapter);
                                                                                 if (chList[0].topics && chList[0].topics.length > 0) {
@@ -1561,9 +1455,9 @@ const MinervaExamListPage: React.FC = () => {
                                                                     onChange={e => {
                                                                         const newSub = e.target.value;
                                                                         setLiveSubject(newSub);
-                                                                        const chList = standardCatalog[newSub] || [
-                                                                            { chapter: `Chapter 1: ${newSub} Core Foundations`, topics: [`Core ${newSub} Concepts`] }
-                                                                        ];
+                                                                        setLiveChapter('');
+                                                                        setLiveTopic('');
+                                                                        const chList = chaptersOf(liveStandard, newSub);
                                                                         if (chList.length > 0) {
                                                                             setLiveChapter(chList[0].chapter);
                                                                             if (chList[0].topics && chList[0].topics.length > 0) {
@@ -1580,18 +1474,27 @@ const MinervaExamListPage: React.FC = () => {
                                                             {liveScope !== 'FULL_SUBJECT' && (
                                                                 <div className="sm:col-span-2 md:col-span-3">
                                                                     <label className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1 block">{t('bt.select.chapter')}</label>
+                                                                    {catalogChapters.length > 0 ? (
                                                                     <select value={liveChapter}
                                                                         onChange={e => {
                                                                             const newCh = e.target.value;
                                                                             setLiveChapter(newCh);
                                                                             const chObj = currentSubjectObj.find(c => c.chapter === newCh);
-                                                                            if (chObj && chObj.topics && chObj.topics.length > 0) {
-                                                                                setLiveTopic(chObj.topics[0]);
-                                                                            }
+                                                                            setLiveTopic(chObj && chObj.topics && chObj.topics.length > 0 ? chObj.topics[0] : '');
                                                                         }}
                                                                         className="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:border-cyan-500/40">
+                                                                        <option value="">Choose a chapter</option>
                                                                         {catalogChapters.map(ch => <option key={ch} value={ch}>{ch}</option>)}
                                                                     </select>
+                                                                    ) : (
+                                                                    <input value={liveChapter} onChange={e => setLiveChapter(e.target.value)} placeholder="Type the chapter name"
+                                                                        className="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:border-cyan-500/40" />
+                                                                    )}
+                                                                    <p className="text-[10px] text-slate-500 mt-1">
+                                                                        {official.status === 'ok'
+                                                                            ? <>Chapters of “{official.textbook}” (official textbook on <a href={official.url} target="_blank" rel="noopener noreferrer" className="underline">DIKSHA</a>)</>
+                                                                            : official.message}
+                                                                    </p>
                                                                 </div>
                                                             )}
 
@@ -1599,10 +1502,15 @@ const MinervaExamListPage: React.FC = () => {
                                                             {liveScope === 'TOPIC' && (
                                                                 <div className="sm:col-span-2 md:col-span-3">
                                                                     <label className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1 block">Select Specific Topic / Concept</label>
+                                                                    {catalogTopics.length > 0 ? (
                                                                     <select value={liveTopic} onChange={e => setLiveTopic(e.target.value)}
                                                                         className="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:border-cyan-500/40">
                                                                         {catalogTopics.map(t => <option key={t} value={t}>{t}</option>)}
                                                                     </select>
+                                                                    ) : (
+                                                                    <input value={liveTopic} onChange={e => setLiveTopic(e.target.value)} placeholder="Type the topic"
+                                                                        className="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:border-cyan-500/40" />
+                                                                    )}
                                                                 </div>
                                                             )}
 

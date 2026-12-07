@@ -1000,8 +1000,8 @@ const MinervaHome: React.FC = () => {
                     setStudentName(res.profile.name || signupName || user?.name || '');
                     setSchoolName(res.profile.school_name || '');
                     setMobileNumber(res.profile.mobile_number || '');
-                    setStandard(res.profile.grade_level || '10');
-                    setBoard(res.profile.board || 'CBSE');
+                    setStandard(res.profile.grade_level || '');
+                    setBoard(res.profile.board || '');
                     setOnboardingCity(res.profile.state || '');
                     setLanguagePreference(res.profile.language_preference || 'english');
                 }

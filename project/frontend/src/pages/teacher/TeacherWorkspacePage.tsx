@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import axios from 'axios';
 import { BOARDS, STANDARDS, STANDARD_SUBJECTS_MAP, SUBJECTS, isSchoolStandard, INDIAN_LANGUAGES, HIGHER_SEMESTERS_MAP } from '../minerva/MinervaQuizBattlePage';
-import { SYLLABUS_CATALOG } from '../minerva/MinervaExamListPage';
+import { officialChapters, useCurriculumUpdates } from '../../utils/officialCurriculum';
 import MinervaWhiteboardCanvas from '../../components/chat/MinervaWhiteboardCanvas';
 import html2pdf from 'html2pdf.js';
 import { useI18n } from '@/i18n';
@@ -498,7 +498,8 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
   const [editTeacherAttachmentUrl, setEditTeacherAttachmentUrl] = useState<string>('');
 
   // Dynamic Editable Curriculum Roadmap State
-  const [roadmapBoard, setRoadmapBoard] = useState('GSEB');
+  useCurriculumUpdates();   // re-render when an official chapter list arrives
+  const [roadmapBoard, setRoadmapBoard] = useState('');
   const [roadmapChapters, setRoadmapChapters] = useState<any[]>(() => {
     const savedActive = localStorage.getItem('teacher_active_roadmap_chapters');
     if (savedActive !== null) {
@@ -995,9 +996,9 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
   // Full AI Study Roadmap Assembler Modal States
   const [showAssembleModal, setShowAssembleModal] = useState(false);
   const [assembleTab, setAssembleTab] = useState<'school' | 'custom'>('school');
-  const [assembleStandard, setAssembleStandard] = useState('Class 10');
-  const [assembleBoard, setAssembleBoard] = useState('GSEB');
-  const [assembleSubject, setAssembleSubject] = useState('Mathematics');
+  const [assembleStandard, setAssembleStandard] = useState('');
+  const [assembleBoard, setAssembleBoard] = useState('');
+  const [assembleSubject, setAssembleSubject] = useState('');
   const [assembleScope, setAssembleScope] = useState<'full_subject' | 'single_chapter'>('full_subject');
   const [assembleLanguage, setAssembleLanguage] = useState('Gujarati');
   const [isGeneratingSyllabus, setIsGeneratingSyllabus] = useState(false);
@@ -1114,7 +1115,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
   };
 
   const [showAddClassModal, setShowAddClassModal] = useState(false);
-  const [newStandard, setNewStandard] = useState('Class 10');
+  const [newStandard, setNewStandard] = useState('');
   const [newStream, setNewStream] = useState<'PCM' | 'PCB' | 'COMMERCE' | 'ARTS'>('PCM');
   const [newSections, setNewSections] = useState<string[]>(['A']);
   const [newSubjects, setNewSubjects] = useState<string[]>(['Mathematics']);
@@ -1172,9 +1173,9 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
   const [newHwTitle, setNewHwTitle] = useState('');
   const [newHwDesc, setNewHwDesc] = useState('');
   const [hwCreationMode, setHwCreationMode] = useState<'AI_GEN' | 'MANUAL_EDITOR'>('AI_GEN');
-  const [hwBoard, setHwBoard] = useState('GSEB');
-  const [hwStandard, setHwStandard] = useState('10');
-  const [hwSubject, setHwSubject] = useState('Mathematics');
+  const [hwBoard, setHwBoard] = useState('');
+  const [hwStandard, setHwStandard] = useState('');
+  const [hwSubject, setHwSubject] = useState('');
   const [hwChapter, setHwChapter] = useState('Quadratic Equations');
   const [hwTopic, setHwTopic] = useState('Discriminant & Roots');
   const [hwLanguage, setHwLanguage] = useState('Gujarati');
@@ -1197,7 +1198,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
   const [newPeriodNum, setNewPeriodNum] = useState<number>(1);
   const [newPeriodStart, setNewPeriodStart] = useState('08:30 AM');
   const [newPeriodEnd, setNewPeriodEnd] = useState('09:15 AM');
-  const [newPeriodSubject, setNewPeriodSubject] = useState('Mathematics');
+  const [newPeriodSubject, setNewPeriodSubject] = useState('');
   const [newPeriodRoom, setNewPeriodRoom] = useState('Room 101');
 
   // 4. AI Exam & Practice Assessment Suite State
@@ -1206,17 +1207,17 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
   const [examWeightage, setExamWeightage] = useState<number>(50);
   const [examLanguage, setExamLanguage] = useState('English (English)');
   const [archiveFilter, setArchiveFilter] = useState<'all' | 'passed' | 'failed' | 'ai' | 'live'>('all');
-  const [examSubject, setExamSubject] = useState('Mathematics');
+  const [examSubject, setExamSubject] = useState('');
   const [examTitle, setExamTitle] = useState('Mid-Term Unit Exam');
 
   // Smart AI Paper Generator Sub-Tab States (Matching Screenshot 1)
   const [inputGoal, setInputGoal] = useState<'syllabus' | 'old_paper'>('syllabus');
   const [inputSource, setInputSource] = useState<'upload' | 'paste'>('upload');
-  const [customStandard, setCustomStandard] = useState('Class 10');
-  const [customBoard, setCustomBoard] = useState('CBSE (Central Board of Secondary Education)');
+  const [customStandard, setCustomStandard] = useState('');
+  const [customBoard, setCustomBoard] = useState('');
   const [customDegree, setCustomDegree] = useState<string>('bcom');
   const [customSemester, setCustomSemester] = useState<string>('sem_1');
-  const [customSubject, setCustomSubject] = useState('Mathematics');
+  const [customSubject, setCustomSubject] = useState('');
   const [customSubjectIsOther, setCustomSubjectIsOther] = useState(false);
   const [customChapter, setCustomChapter] = useState('Chapter 4: Carbon');
   const [customChapterIsOther, setCustomChapterIsOther] = useState(false);
@@ -1248,9 +1249,9 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
   // Live Group Exam Arena Sub-Tab States (Matching Screenshot 2)
   const [arenaMode, setArenaMode] = useState<'PEER_GROUP' | 'TEACHER_CLASS' | 'SOLO_AI'>('TEACHER_CLASS');
   const [arenaScope, setArenaScope] = useState<'FULL_SUBJECT' | 'CHAPTER' | 'TOPIC'>('TOPIC');
-  const [arenaStandard, setArenaStandard] = useState('10');
-  const [arenaBoard, setArenaBoard] = useState('CBSE');
-  const [arenaSubject, setArenaSubject] = useState('Science');
+  const [arenaStandard, setArenaStandard] = useState('');
+  const [arenaBoard, setArenaBoard] = useState('');
+  const [arenaSubject, setArenaSubject] = useState('');
   const [arenaChapter, setArenaChapter] = useState('Chapter 11: Electricity');
   const [arenaTopic, setArenaTopic] = useState('Ohm\'s Law & Resistance');
   const [arenaQuestions, setArenaQuestions] = useState<number>(10);
@@ -1727,254 +1728,14 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
     }
   };
 
-  // --- AI AUTO-DETECT SMART TOPIC SUGGESTION ENGINE ---
-  const getAITopicSuggestions = (chapterName: string, subjectName: string) => {
-    if (!chapterName || chapterName.trim().length < 2) return [];
-    const lower = chapterName.toLowerCase();
-    
-    if (lower.includes('jumo') || lower.includes('bhisti') || lower.includes('જૂમો') || lower.includes('ભિસ્તી')) {
-      return [
-        'Character Study: Jumo & Venu (Friendship & Loyalty)',
-        'Central Theme: Compassion & Love for Animals',
-        'Gujarati Shabdarth & Vyakaran (Grammar & Vocabulary)',
-        'Short Answer & Moral Comprehension Questions'
-      ];
-    }
-    if (lower.includes('vyakaran') || lower.includes('grammar') || lower.includes('વ્યાકરણ')) {
-      return [
-        'Noun, Pronoun & Adjective Rules (સંજ્ઞા, સર્વનામ, વિશેષણ)',
-        'Tenses & Verbs (કાળ અને ક્રિયાપદ)',
-        'Sandhi & Samas (સંધિ અને સમાસ)',
-        'Idioms & Proverbs (રૂઢિપ્રયોગો અને કહેવતો)'
-      ];
-    }
-    if (lower.includes('force') || lower.includes('motion')) {
-      return [
-        'Newton\'s Laws of Motion & Momentum',
-        'Balanced vs Unbalanced Forces',
-        'Numerical Problems on F = ma',
-        'Inertia & Types of Inertia'
-      ];
-    }
-    if (lower.includes('organic') || lower.includes('carbon')) {
-      return [
-        'Covalent Bonding & Tetravalency of Carbon',
-        'Homologous Series & Functional Groups',
-        'IUPAC Nomenclature Rules',
-        'Properties of Ethanol & Ethanoic Acid'
-      ];
-    }
+  // topic suggestions: the topics of the chosen chapter in the official textbook (none otherwise)
+  const getAITopicSuggestions = (chapterName: string, chapters: { chapter: string; topics: string[] }[] = []) =>
+    chapters.find(c => c.chapter === chapterName)?.topics || [];
 
-    // Generic AI Smart Suggestions
-    return [
-      `Core Principles & Concepts of ${chapterName}`,
-      `Important Definitions & Rules in ${chapterName}`,
-      `HOTS & Analytical Questions on ${chapterName}`,
-      `Previous Board Exam Patterns for ${chapterName}`
-    ];
-  };
-
-  // --- REAL AUTHENTIC NCERT / GSEB / CBSE TEXTBOOK CHAPTER CATALOG ENGINE ---
-  const getSubjectChaptersCatalog = (standard: string, subject: string) => {
-    const cleanStd = (standard || '10')
-      .replace(/^Class\s+/i, '')
-      .replace(/^CLASS-?/i, '')
-      .trim();
-
-    const stdCat = SYLLABUS_CATALOG[cleanStd] || SYLLABUS_CATALOG[`Class ${cleanStd}`] || SYLLABUS_CATALOG[standard] || {};
-    if (stdCat[subject] && Array.isArray(stdCat[subject]) && stdCat[subject].length > 0) {
-      return stdCat[subject];
-    }
-
-    const subLower = (subject || '').toLowerCase();
-
-    // 1. BUSINESS STUDIES (BST / વાણિજ્ય વ્યવસ્થા અને સંચાલન)
-    if (subLower.includes('business') || subLower.includes('bst') || subLower.includes('વાણિજ્ય')) {
-      return [
-        { chapter: 'Chapter 1: Nature and Significance of Management (સંચાલનનું સ્વરૂપ અને મહત્વ)', topics: ['Management Characteristics', 'Levels of Management', 'Coordination Principles'] },
-        { chapter: 'Chapter 2: Principles of Management (સંચાલનના સિદ્ધાંતો)', topics: ['Fayol 14 Principles', 'Taylor Scientific Management', 'Work Study Techniques'] },
-        { chapter: 'Chapter 3: Business Environment (ધંધાકીય પર્યાવરણ)', topics: ['PESTLE Dimensions', 'Demonetization & LPG Policies', 'Impact of Liberalization'] },
-        { chapter: 'Chapter 4: Planning (આયોજન)', topics: ['Planning Process Steps', 'Types of Plans', 'Limitations of Planning'] },
-        { chapter: 'Chapter 5: Organising (વ્યવસ્થાતંત્ર)', topics: ['Formal vs Informal Structure', 'Delegation of Authority', 'Decentralisation Principles'] },
-        { chapter: 'Chapter 6: Staffing (કર્મચારી વ્યવસ્થા)', topics: ['Recruitment Internal & External', 'Selection Process Steps', 'Training & Development'] },
-        { chapter: 'Chapter 7: Directing (દોરવણી)', topics: ['Maslow Need Hierarchy', 'Leadership Styles', 'Communication Barriers'] },
-        { chapter: 'Chapter 8: Controlling (અંકુશ)', topics: ['Controlling Process', 'Relationship with Planning', 'Critical Point Control'] },
-        { chapter: 'Chapter 9: Financial Management (નાણાકીય સંચાલન)', topics: ['Capital Structure Decisions', 'Working Capital Factors', 'Financial Planning'] },
-        { chapter: 'Chapter 10: Financial Markets (નાણાકીય બજાર)', topics: ['Primary vs Secondary Market', 'Money Market Instruments', 'SEBI Functions'] },
-        { chapter: 'Chapter 11: Marketing Management (બજાર પ્રક્રિયા)', topics: ['4 Ps Marketing Mix', 'Branding & Packaging', 'Personal Selling vs Advertising'] },
-        { chapter: 'Chapter 12: Consumer Protection (ગ્રાહક સુરક્ષા)', topics: ['Consumer Rights & Duties', 'Redressal Agencies 3-Tier', 'Remedies Available'] }
-      ];
-    }
-
-    // 2. ACCOUNTANCY / ACCOUNTS (નામાના મૂળતત્વો)
-    if (subLower.includes('account') || subLower.includes('નામાના')) {
-      return [
-        { chapter: 'Chapter 1: Accounting for Partnership: Fundamentals (ભાગીદારી વિષય પ્રવેશ)', topics: ['Partnership Deed Rules', 'Profit & Loss Appropriation Account', 'Fixed vs Fluctuating Capital'] },
-        { chapter: 'Chapter 2: Goodwill: Nature and Valuation (પાઘડીનું મૂલ્યાંકન)', topics: ['Average Profit Method', 'Super Profit Method', 'Capitalisation of Profits'] },
-        { chapter: 'Chapter 3: Reconstitution of Partnership Firm (ભાગીદારી પેઢીનું પુનર્ગઠન)', topics: ['Sacrificing & Gaining Ratio', 'Revaluation Account', 'Accumulated Profits Treatment'] },
-        { chapter: 'Chapter 4: Admission of a Partner (નવા ભાગીદારનો પ્રવેશ)', topics: ['New Profit Sharing Ratio', 'Treatment of Goodwill AS-26', 'Hidden Goodwill Calculations'] },
-        { chapter: 'Chapter 5: Retirement or Death of a Partner (ભાગીદારની નિવૃત્તિ)', topics: ['Ascertaining Amount Due', 'Deceased Partner Share of Profit', 'Executors Account'] },
-        { chapter: 'Chapter 6: Dissolution of Partnership Firm (ભાગીદારીનું વિસર્જન)', topics: ['Realisation Account Entries', 'Settlement of Accounts', 'Journal Entries on Dissolution'] },
-        { chapter: 'Chapter 7: Accounting for Share Capital (શેર મૂડીના હિસાબો)', topics: ['Issue of Shares at Premium/Par', 'Forfeiture of Shares', 'Reissue of Forfeited Shares'] },
-        { chapter: 'Chapter 8: Issue & Redemption of Debentures (ડિબેન્ચરના હિસાબો)', topics: ['Debentures Issued as Collateral', 'Redemption Methods', 'Debenture Redemption Reserve'] },
-        { chapter: 'Chapter 9: Financial Statements of Company (કંપનીના વાર્ષિક હિસાબો)', topics: ['Schedule III Balance Sheet', 'Statement of Profit and Loss', 'Major Headings & Sub-headings'] },
-        { chapter: 'Chapter 10: Analysis of Financial Statements (નાણાકીય પત્રકોનું વિશ્લેષણ)', topics: ['Comparative Statements', 'Common Size Statements', 'Financial Analysis Tools'] },
-        { chapter: 'Chapter 11: Accounting Ratios (હિસાબી ગુણોત્તરો)', topics: ['Liquidity Ratios (Current, Quick)', 'Solvency Ratios (Debt-Equity)', 'Profitability Ratios (Gross, Net)'] },
-        { chapter: 'Chapter 12: Cash Flow Statement (રોકડ પ્રવાહ પત્રક)', topics: ['Operating Activities AS-3', 'Investing Activities', 'Financing Activities'] }
-      ];
-    }
-
-    // 3. ECONOMICS (અર્થશાસ્ત્ર)
-    if (subLower.includes('econom') || subLower.includes('અર્થશાસ્ત્ર')) {
-      return [
-        { chapter: 'Chapter 1: Introduction to Economics (અર્થશાસ્ત્રમાં આલેખ)', topics: ['Graphs and Diagrams', 'Micro vs Macro Economics', 'Economic Models'] },
-        { chapter: 'Chapter 2: Consumer Equilibrium & Demand (માંગ અને ગ્રાહકની સંતુલા)', topics: ['Law of Demand', 'Elasticity of Demand', 'Indifference Curve Analysis'] },
-        { chapter: 'Chapter 3: Producer Behaviour & Supply (પુરવઠો અને ઉત્પાદન)', topics: ['Law of Supply', 'Production Function', 'Short Run vs Long Run Costs'] },
-        { chapter: 'Chapter 4: Market Forms & Price Determination (બજાર અને કિંમત નિધારણ)', topics: ['Perfect Competition', 'Monopoly & Oligopoly', 'Price Determination'] },
-        { chapter: 'Chapter 5: National Income Accounting (રાષ્ટ્રીય આવક)', topics: ['GDP, GNP, NNP Concepts', 'Value Added Method', 'Income & Expenditure Method'] },
-        { chapter: 'Chapter 6: Money and Banking (નાણું અને બેંકિંગ)', topics: ['Functions of Commercial Banks', 'RBI Credit Control Tools', 'Repo Rate & Reverse Repo'] },
-        { chapter: 'Chapter 7: Determination of Income & Employment (આવક અને રોજગારી)', topics: ['Aggregate Demand & Supply', 'Propensity to Consume MPC', 'Investment Multiplier'] },
-        { chapter: 'Chapter 8: Government Budget (સરકારી અંદાજપત્ર)', topics: ['Revenue vs Capital Budget', 'Fiscal Deficit Concepts', 'Taxation Direct & Indirect'] },
-        { chapter: 'Chapter 9: Foreign Exchange & BOP (વિદેશ વેપાર અને લેણદેણ તુલના)', topics: ['Foreign Exchange Rates', 'Balance of Payments Accounts', 'Autonomous vs Accommodating'] },
-        { chapter: 'Chapter 10: Poverty, Unemployment & Growth (ગરીબી અને બેરોજગારી)', topics: ['Poverty Line Concepts', 'Types of Unemployment', 'Poverty Alleviation Schemes'] }
-      ];
-    }
-
-    // 4. PHYSICS (ભૌતિક વિજ્ઞાન)
-    if (subLower.includes('physic') || subLower.includes('ભૌતિક')) {
-      return [
-        { chapter: 'Chapter 1: Electric Charges and Fields (વિદ્યુત ભાર અને ક્ષેત્રો)', topics: ['Coulomb Law', 'Gauss Law Applications', 'Electric Dipole Field'] },
-        { chapter: 'Chapter 2: Electrostatic Potential & Capacitance (સ્થિર વિદ્યુત સ્થિતિમાન)', topics: ['Equipotential Surfaces', 'Parallel Plate Capacitor', 'Energy Stored in Capacitor'] },
-        { chapter: 'Chapter 3: Current Electricity (પ્રવાહ વિદ્યુત)', topics: ['Ohm Law & Drift Velocity', 'Kirchhoff Rules & Wheatstone Bridge', 'Meter Bridge Experiments'] },
-        { chapter: 'Chapter 4: Moving Charges and Magnetism (ગતિમાન ભારો અને ચુંબકત્વ)', topics: ['Biot Savart Law', 'Ampere Circuital Law', 'Cyclotron & Galvanometer'] },
-        { chapter: 'Chapter 5: Magnetism and Matter (ચુંબકત્વ અને દ્રવ્ય)', topics: ['Magnetic Field Lines', 'Bar Magnet Dipole Moment', 'Dia Para Ferro Magnetism'] },
-        { chapter: 'Chapter 6: Electromagnetic Induction (વિદ્યુતચુંબકીય પ્રેરણ)', topics: ['Faraday Law of Induction', 'Lenz Law & Eddy Currents', 'Self & Mutual Inductance'] },
-        { chapter: 'Chapter 7: Alternating Current (પ્રત્યાવર્તી પ્રવાહ - AC)', topics: ['LCR Series Circuit Resonance', 'Phasor Diagrams', 'Transformer Principles'] },
-        { chapter: 'Chapter 8: Electromagnetic Waves (વિદ્યુતચુંબકીય તરંગો)', topics: ['Displacement Current', 'EM Spectrum Range', 'Wave Properties'] },
-        { chapter: 'Chapter 9: Ray Optics and Optical Instruments (કિરણ પ્રકાશશાસ્ત્ર)', topics: ['Refraction Spherical Surfaces', 'Prism Formula & Dispersion', 'Telescope & Microscope'] },
-        { chapter: 'Chapter 10: Wave Optics (તરંગ પ્રકાશશાસ્ત્ર)', topics: ['Huygens Principle', 'Young Double Slit Experiment', 'Diffraction Single Slit'] },
-        { chapter: 'Chapter 11: Dual Nature of Radiation & Matter (વિકિરણનો દ્વૈત સ્વભાવ)', topics: ['Photoelectric Effect', 'Einstein Photoelectric Equation', 'de Broglie Wavelength'] },
-        { chapter: 'Chapter 12: Atoms & Nuclei (પરમાણુઓ અને ન્યુક્લિયસ)', topics: ['Bohr Atom Model', 'Hydrogen Spectrum Series', 'Mass Defect & Binding Energy'] },
-        { chapter: 'Chapter 13: Semiconductor Electronics (સેમિકન્ડક્ટર ઈલેક્ટ્રોનિક્સ)', topics: ['P-N Junction Diode', 'Full Wave Rectifier', 'Energy Band Diagrams'] }
-      ];
-    }
-
-    // 5. CHEMISTRY (રસાયણ વિજ્ઞાન)
-    if (subLower.includes('chemist') || subLower.includes('રસાયણ')) {
-      return [
-        { chapter: 'Chapter 1: Solutions (દ્રાવણો)', topics: ['Raoult Law & Vapor Pressure', 'Colligative Properties', 'Van t Hoff Factor'] },
-        { chapter: 'Chapter 2: Electrochemistry (વિદ્યુતરસાયણ)', topics: ['Nernst Equation', 'Kohlrausch Law', 'Molar Conductivity & Batteries'] },
-        { chapter: 'Chapter 3: Chemical Kinetics (રાસાયણિક ગતિકી)', topics: ['Rate Law & Order of Reaction', 'Zero & First Order Integrated Rate', 'Arrhenius Activation Energy'] },
-        { chapter: 'Chapter 4: d and f Block Elements (d અને f વિભાગના તત્વો)', topics: ['Transition Element Properties', 'Lanthanoid Contraction', 'KMnO4 & K2Cr2O7 Reactions'] },
-        { chapter: 'Chapter 5: Coordination Compounds (સંકલન સંયોજનો)', topics: ['IUPAC Nomenclature', 'Werner & Crystal Field Theory CFT', 'Isomerism in Complexes'] },
-        { chapter: 'Chapter 6: Haloalkanes and Haloarenes (હેલોએલ્કેન અને હેલોએરીન)', topics: ['SN1 and SN2 Mechanisms', 'Optical Activity', 'Electrophilic Substitution'] },
-        { chapter: 'Chapter 7: Alcohols, Phenols and Ethers (આલ્કોહોલ, ફીનોલ)', topics: ['Preparation & Acidity of Phenol', 'Hydroboration Oxidation', 'Williamson Ether Synthesis'] },
-        { chapter: 'Chapter 8: Aldehydes, Ketones & Carboxylic Acids (આલ્ડિહાઈડ, કિટોન)', topics: ['Nucleophilic Addition Mechanisms', 'Aldol & Cannizzaro Reactions', 'Tollens & Fehling Tests'] },
-        { chapter: 'Chapter 9: Amines & Biomolecules (એમાઈન અને જૈવિક અણુઓ)', topics: ['Basicity of Amines', 'Hinsberg & Diazotization Tests', 'Glucose Structure & Proteins'] },
-        { chapter: 'Chapter 10: Chemical Reactions & Carbon (રાસાયણિક પ્રક્રિયાઓ)', topics: ['Types of Chemical Reactions', 'Covalent Bonding Carbon', 'Homologous Series'] }
-      ];
-    }
-
-    // 6. BIOLOGY (જીવવિજ્ઞાન)
-    if (subLower.includes('biolog') || subLower.includes('જીવવિજ્ઞાન')) {
-      return [
-        { chapter: 'Chapter 1: Sexual Reproduction in Flowering Plants (સપુષ્પી વનસ્પતિઓ)', topics: ['Microsporogenesis & Megasporogenesis', 'Double Fertilization', 'Apomixis & Polyembryony'] },
-        { chapter: 'Chapter 2: Human Reproduction (માનવ પ્રજનન)', topics: ['Spermatogenesis & Oogenesis', 'Menstrual Cycle Stages', 'Implantation & Parturition'] },
-        { chapter: 'Chapter 3: Reproductive Health (પ્રજનનિક સ્વાસ્થ્ય)', topics: ['Contraceptive Methods', 'Assisted Reproductive Tech ART', 'STDs Prevention'] },
-        { chapter: 'Chapter 4: Principles of Inheritance & Variation (આનુવંશિકતા)', topics: ['Mendelian Dihybrid Crosses', 'Sex Linked Inheritance', 'Chromosomal Disorders'] },
-        { chapter: 'Chapter 5: Molecular Basis of Inheritance (આણ્વિય આધાર)', topics: ['DNA Replication Mechanism', 'Transcription & Translation', 'Lac Operon Model'] },
-        { chapter: 'Chapter 6: Evolution (ઉદ વિકાસ)', topics: ['Hardy Weinberg Principle', 'Adaptive Radiation', 'Evidence of Evolution'] },
-        { chapter: 'Chapter 7: Human Health and Diseases (માનવ સ્વાસ્થ્ય અને રોગો)', topics: ['Innate & Acquired Immunity', 'Life Cycle of Plasmodium', 'Cancer & AIDS Causes'] },
-        { chapter: 'Chapter 8: Biotechnology Principles & Applications (બાયોટેકનોલોજી)', topics: ['Recombinant DNA Technology', 'Restriction Enzymes & Vectors', 'Bt Cotton & Gene Therapy'] },
-        { chapter: 'Chapter 9: Organisms, Populations & Ecosystem (નિવસનતંત્ર)', topics: ['Population Growth Curves', 'Trophic Levels Energy Flow', 'Biodiversity Hotspots'] }
-      ];
-    }
-
-    // 7. MATHEMATICS (ગણિત)
-    if (subLower.includes('math') || subLower.includes('ગણિત')) {
-      return [
-        { chapter: 'Chapter 1: Relations and Functions / Real Numbers (સંબંધ અને વિધેય)', topics: ['Types of Relations One-One Onto', 'Inverse Functions', 'Euclid & Irrational Proofs'] },
-        { chapter: 'Chapter 2: Inverse Trigonometric Functions / Polynomials (પ્રતિવિધેયો)', topics: ['Principal Value Branches', 'Properties of Inverse Functions', 'Polynomial Zeroes'] },
-        { chapter: 'Chapter 3: Matrices and Determinants (શ્રેણિક અને નિશ્ચાયક)', topics: ['Matrix Multiplication & Transpose', 'Inverse of Matrix using Adjoint', 'Cramer Rule & Linear Systems'] },
-        { chapter: 'Chapter 4: Continuity and Differentiability (સાતત્ય અને વિકલનીયતા)', topics: ['Continuity Test at a Point', 'Chain Rule & Implicit Derivatives', 'Logarithmic Differentiation'] },
-        { chapter: 'Chapter 5: Application of Derivatives (વિકલિતના ઉપયોગો)', topics: ['Rate of Change & Increasing Functions', 'Tangents and Normals', 'Maxima and Minima Word Problems'] },
-        { chapter: 'Chapter 6: Integrals (સંકલન)', topics: ['Definite & Indefinite Integration', 'Integration by Parts', 'Partial Fractions Method'] },
-        { chapter: 'Chapter 7: Application of Integrals (સંકલનનો ઉપયોગ)', topics: ['Area under Simple Curves', 'Area between Parabolas & Lines', 'Standard Integrals Application'] },
-        { chapter: 'Chapter 8: Differential Equations (વિકલ સમીકરણો)', topics: ['Order and Degree', 'Variable Separable Method', 'First Order Linear Differential Eq'] },
-        { chapter: 'Chapter 9: Vector Algebra & 3D Geometry (સદિશ અને ત્રિપરિમાણીય ભૂમિતિ)', topics: ['Dot and Cross Products', 'Shortest Distance between Lines', 'Equation of Line and Plane'] },
-        { chapter: 'Chapter 10: Linear Programming & Probability (સુરેખ આયોજન અને સંભાવના)', topics: ['Corner Point Method Feasible Region', 'Conditional Probability & Bayes Theorem', 'Independent Events'] }
-      ];
-    }
-
-    // 8. GUJARATI (ગુજરાતી)
-    if (subLower.includes('gujarati') || subLower.includes('ગુજરાતી')) {
-      return [
-        { chapter: 'Chapter 1: રેલ્વે સ્ટેશન (ચિત્રપાઠ)', topics: ['ચિત્રાવલોકન અને વર્ણન', 'શબ્દાર્થ અને પ્રશ્નોત્તર'] },
-        { chapter: 'Chapter 2: હિન્દમાતાને સંબોધન (પ્રાર્થનાકાવ્ય)', topics: ['કાવ્ય રસદર્શન', 'રાષ્ટ્રીય ભાવના'] },
-        { chapter: 'Chapter 3: દ્વિદલ (બોધકથા)', topics: ['મૂર્તિ અને સ્વમાન', 'નૈતિક મૂલ્યો'] },
-        { chapter: 'Chapter 4: જુમો ભિસ્તી (વાર્તા - ધૂમકેતુ)', topics: ['લેખક પરિચય ધૂમકેતુ', 'જૂમો અને વેણુ પશુપ્રેમ', 'વેણુને બચાવવાનો પ્રયત્ન'] },
-        { chapter: 'Chapter 5: રાનમાં (પ્રકૃતિગીત)', topics: ['વરસાદી ચોમાસાનું વાતાવરણ', 'પ્રકૃતિ સૌંદર્ય'] },
-        { chapter: 'Chapter 6: ભીખુ (સંવેદનકથા)', topics: ['ગરીબી અને બહેન પ્રત્યેનો પ્રેમ', 'સામાજિક સંવેદના'] },
-        { chapter: 'Chapter 7: જીવનપથેય (આત્મકથાખંડ)', topics: ['કાકાસાહેબ કાલેલકર પરિચય', 'પ્રામાણિકતા અને સંસ્કાર'] },
-        { chapter: 'Chapter 8: માલમ હલેસાં માર (લોકગીત)', topics: ['સ્વાવલંબન અને પુરુષાર્થ', 'લોકસાહિત્ય'] },
-        { chapter: 'Chapter 9: ચડસ અને વળગણ (નિબંધ)', topics: ['વિચાર વિકાસ', 'લેખન કૌશલ્ય'] },
-        { chapter: 'Chapter 10: અઢી આના (જીવનપ્રસંગ)', topics: ['સ્વામી સચ્ચિદાનંદ પરિચય', 'વિદ્યાભ્યાસ અને સંઘર્ષ'] },
-        { chapter: 'Chapter 11: એક જાદુઈ પત્રની વાર્તા (હાસ્યકથા)', topics: ['હાસ્ય નિરૂપણ', 'પત્ર લેખન'] },
-        { chapter: 'Chapter 12: રાવણનું અભિમાન (કાવ્ય)', topics: ['રામાયણ પ્રસંગ', 'અહંકારનું પરિણામ'] },
-        { chapter: 'Chapter 13: સાધુ અને સંન્યાસી (બોધપાઠ)', topics: ['જીવન મૂલ્યો', 'ચારિત્ર્ય ઘડતર'] },
-        { chapter: 'Chapter 14: ગુજરાતી વ્યાકરણ અને સાહિત્ય સમીક્ષા', topics: ['સંજ્ઞા, સર્વનામ, વિશેષણ', 'સંધિ, સમાસ, રૂઢિપ્રયોગો'] }
-      ];
-    }
-
-    // 9. ENGLISH (ENGLISH LITERATURE & GRAMMAR)
-    if (subLower.includes('english') || subLower.includes('અંગ્રેજી')) {
-      return [
-        { chapter: 'Chapter 1: The Last Lesson (Alphonse Daudet)', topics: ['Linguistic Chauvinism', 'Character Sketch Franz & M. Hamel', 'Theme of Patriotism'] },
-        { chapter: 'Chapter 2: Lost Spring (Anees Jung)', topics: ['Child Labour in Firozabad', 'Saheb & Mukesh Struggles', 'Socio-Economic Barriers'] },
-        { chapter: 'Chapter 3: Deep Water (William Douglas)', topics: ['Overcoming Hydrophobia', 'Terror at YMCA Pool', 'Determination & Courage'] },
-        { chapter: 'Chapter 4: The Rattrap (Selma Lagerlöf)', topics: ['Metaphor of World as Rattrap', 'Edla Willmansson Compassion', 'Peddler Transformation'] },
-        { chapter: 'Chapter 5: Indigo (Louis Fischer)', topics: ['Gandhi Champaran Movement', 'Sharecroppers Problem', 'Civil Disobedience Triump'] },
-        { chapter: 'Chapter 6: Poets and Pancakes (Asokamitran)', topics: ['Gemini Studios Environment', 'Subbu Character Analysis', 'Moral Re-Armament Army'] },
-        { chapter: 'Chapter 7: The Interview (Christopher Silvester)', topics: ['Umberto Eco Interview', 'Views on Journalism', 'Interviews Pros & Cons'] },
-        { chapter: 'Chapter 8: Going Places (A. R. Barton)', topics: ['Sophie Hero Worship', 'Fantasies vs Reality', 'Jansie Pragmatic Outlook'] },
-        { chapter: 'Chapter 9: The Enemy (Pearl S. Buck)', topics: ['Dr. Sadao Moral Dilemma', 'Humanity vs Patriotism', 'Hana Support'] },
-        { chapter: 'Chapter 10: English Grammar & Writing Skills', topics: ['Notice, Report & Letter Writing', 'Tenses, Direct-Indirect', 'Active-Passive Voice'] }
-      ];
-    }
-
-    // 10. COMPUTER SCIENCE / IT / IP
-    if (subLower.includes('computer') || subLower.includes('python') || subLower.includes('it') || subLower.includes('ip')) {
-      return [
-        { chapter: 'Chapter 1: Python Revision Tour & Functions', topics: ['User Defined Functions', 'Scope of Variables', 'Passing Arguments'] },
-        { chapter: 'Chapter 2: File Handling (Text, CSV & Binary)', topics: ['Read & Write Text Files', 'CSV Module Operations', 'Pickle Module Functions'] },
-        { chapter: 'Chapter 3: Data Structures: Stacks & Queues', topics: ['Push & Pop Operations', 'List Implementation of Stack', 'Expression Evaluation'] },
-        { chapter: 'Chapter 4: Computer Networks & Internet Protocols', topics: ['Network Topologies Star Bus', 'IP vs MAC Address', 'HTTP TCP DNS Protocols'] },
-        { chapter: 'Chapter 5: Database Management & SQL', topics: ['DDL vs DML Commands', 'Group By & Having Clauses', 'Joins Inner Outer Equi'] },
-        { chapter: 'Chapter 6: Python MySQL Interface', topics: ['PyMySQL / mysql.connector', 'Fetchall & Execute', 'Database Connectivity'] }
-      ];
-    }
-
-    // 11. SOCIAL SCIENCE / HISTORY / GEOGRAPHY / POLITY
-    if (subLower.includes('social') || subLower.includes('history') || subLower.includes('geography') || subLower.includes('સામાજિક')) {
-      return [
-        { chapter: 'Chapter 1: The Rise of Nationalism in Europe / ભારતનો વારસો', topics: ['French Revolution Impact', 'Unification of Germany & Italy', 'ભારતનો સાંસ્કૃતિક વારસો'] },
-        { chapter: 'Chapter 2: Nationalism in India / ભારતનો સાહિત્યિક વારસો', topics: ['Satyagraha & Non-Cooperation', 'Civil Disobedience & Dandi March', 'ભારતની લલિતકલાઓ'] },
-        { chapter: 'Chapter 3: Resources & Agriculture / ભારતની ખેતી', topics: ['Soil Classification', 'Water Resources', 'ખેતી અને સિંચાઈ'] },
-        { chapter: 'Chapter 4: Minerals & Energy Resources / ખનીજ અને ઊર્જા', topics: ['Conventional Energy', 'Non-Conventional Solar Wind', 'ઉત્પાદન ઉદ્યોગો'] },
-        { chapter: 'Chapter 5: Power Sharing & Federalism / લોકશાહી', topics: ['Belgium & Sri Lanka Cases', 'Three Tier Decentralization', 'ગરીબી અને બેરોજગારી'] }
-      ];
-    }
-
-    // 12. DYNAMIC REAL-NAME FALLBACK FOR ANY OTHER SUBJECT
-    return [
-      { chapter: `Chapter 1: Foundations & Core Principles of ${subject}`, topics: [`Fundamental Concepts of ${subject}`, `Basic Theories & Frameworks`] },
-      { chapter: `Chapter 2: Structural Analysis & Dynamics of ${subject}`, topics: [`Primary Structural Models`, `Quantitative & Qualitative Metrics`] },
-      { chapter: `Chapter 3: Applied Principles & Experimental Methods in ${subject}`, topics: [`Practical Applications`, `Step-by-step Methodology`] },
-      { chapter: `Chapter 4: Operational Frameworks & Case Studies in ${subject}`, topics: [`Real-world Case Studies`, `Operational Guidelines`] },
-      { chapter: `Chapter 5: Advanced Problems & Problem Solving Strategies`, topics: [`Complex Calculations`, `HOTS Analytical Reasoning`] },
-      { chapter: `Chapter 6: Integration, Ethics & Modern Developments`, topics: [`Contemporary Developments`, `Board Exam Review & Marking Scheme`] }
-    ];
-  };
+  // the chapters of the official textbook (curriculum master on the server, from DIKSHA); empty when
+  // there is none, and then the chapter is typed by the teacher
+  const getSubjectChaptersCatalog = (standard: string, subject: string, board: string = arenaBoard, medium: string = '') =>
+    officialChapters(board, medium, standard, subject).chapters;
 
   const handleViewSubmissions = async (assignment: any) => {
     setSelectedAssignment(assignment);
@@ -2001,173 +1762,22 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
     }
   };
 
-  // --- REAL NCERT / CBSE / GSEB / 34+ BOARDS AI QUESTION GENERATOR ENGINE ---
-  // --- REAL DYNAMIC NCERT / CBSE / GSEB / 34+ BOARDS AI QUESTION GENERATOR ENGINE ---
-  const generateRealBoardExamQuestions = (
-    board: string,
-    standard: string,
-    subject: string,
-    chapter: string,
-    topic: string,
-    weightage: number
-  ) => {
-    const chName = chapter || 'Core Foundations';
-    const tpName = topic || 'Key Concepts & Applications';
-    const subName = subject || 'General Subject';
-    const stdName = standard || 'Class 10';
-    const brdName = board || 'CBSE Board';
-    const chLower = chName.toLowerCase();
-    const subLower = subName.toLowerCase();
-
-    // 1. SPECIAL CASE: GUJARATI LITERATURE & TEXTBOOK (e.g. Jumo Bhisti, Vyakaran)
-    if (chLower.includes('jumo') || chLower.includes('bhisti') || subLower.includes('gujarati') || chLower.includes('જૂમો') || chLower.includes('ભિસ્તી')) {
-      return [
-        {
-          questionId: 1,
-          type: 'MCQ',
-          marks: 1,
-          questionText: '‘જુમો ભિસ્તી’ વાર્તાના સાહિત્યકાર/લેખકનું નામ જણાવો.',
-          options: ['A. ધૂમકેતુ (ગૌરીશંકર જોશી)', 'B. ઉમાશંકર જોશી', 'C. પન્નાલાલ પટેલ', 'D. ઝવેરચંદ મેઘાણી'],
-          correctAnswer: 'A. ધૂમકેતુ (ગૌરીશંકર જોશી)',
-          explanation: 'ધૂમકેતુ એ ગૌરીશંકર ગોવર્ધનરામ જોશીનું સાહિત્યિક ઉપનામ છે.'
-        },
-        {
-          questionId: 2,
-          type: 'MCQ',
-          marks: 1,
-          questionText: 'જૂમાએ પોતાના પ્રેમાળ પાડાનું નામ શું રાખ્યું હતું?',
-          options: ['A. વેણુ (Venu)', 'B. મોતી', 'C. કાબરો', 'D. ભોળો'],
-          correctAnswer: 'A. વેણુ (Venu)',
-          explanation: 'જૂમાએ પોતાના પશુ મિત્ર પાડાનું નામ પ્રેમથી વેણુ રાખ્યું હતું.'
-        },
-        {
-          questionId: 3,
-          type: 'SAQ',
-          marks: 2,
-          questionText: 'રેલ્વેના પાટામાં વેણુનો પગ ફસાઈ જતાં જૂમાએ તેને બચાવવા માટે કયા કયા ભગીરથ પ્રયત્નો કર્યા?',
-          correctAnswer: 'જૂમાએ પાટા પર આવતી ટ્રેનને રોકવા લાલ લૂગડું ફરકાવ્યું, સિગ્નલ તરફ દોડ્યો, યુવાનો પાસે મદદ માંગી અને છેલ્લે વેણુને ભેટીને સાથે મરવા તૈયાર થઈ ગયો.',
-          explanation: 'જૂમા અને વેણુ વચ્ચેના અજોડ પશુ-માનવ પ્રેમનું આ ઉત્કૃષ્ટ ઉદાહરણ છે.'
-        },
-        {
-          questionId: 4,
-          type: 'SAQ',
-          marks: 3,
-          questionText: '‘જુમો ભિસ્તી’ પાઠના આધારે જૂમાના સ્વભાવ અને દિનચર્યાની મુખ્ય વિશેષતાઓ વર્ણવો.',
-          correctAnswer: 'જૂમો શ્રીમંતમાંથી ગરીબ થયો છતાં તેને પોતાના પાડા વેણુ પ્રત્યેનો પ્રેમ જાળવી રાખ્યો. તે રોજ સવારે વેણુ પર પાણીની મશક લાદીને ઘરે ઘરે પાણી પહોંચાડતો અને સંગીત વાગતો.',
-          explanation: 'જૂમાની પ્રામાણિકતા, સંતોષી સ્વભાવ અને પશુ પ્રત્યેની સંવેદના પાઠમાં દર્શાવી છે.'
-        },
-        {
-          questionId: 5,
-          type: 'HOTS',
-          marks: 5,
-          questionText: 'માનવ અને પશુ વચ્ચેના નિઃસ્વાર્થ પ્રેમ અને વફાદારીની પરાકાષ્ઠા ‘જુમો ભિસ્તી’ વાર્તામાં કઈ રીતે પ્રગટ થાય છે? સવિસ્તર સમીક્ષા કરો.',
-          correctAnswer: 'જ્યારે ટ્રેન નજીક આવે છે ત્યારે જૂમો પોતે બચી શકાતો હોવા છતાં વેણુ સાથે વિંટળાઈને મરવા તૈયાર થાય છે. વેણુ પોતાના માલિકને બચાવવા છેલ્લી ક્ષણે જૂમાને માથું મારીને પાટાથી દૂર ફેંકી દે છે. આ પ્રસંગ પશુ-માનવ સગાઈની પરાકાષ્ઠા દર્શાવે છે.',
-          explanation: 'લેખક ધૂમકેતુની આ અમર વાર્તા માનવતા અને પશુપ્રેમનો મહાન સંદેશ આપે છે.'
-        }
-      ];
-    }
-
-    // 2. FULLY DYNAMIC QUESTION GENERATION FOR ANY BOARD, STANDARD, SUBJECT & CHAPTER
-    return [
-      {
-        questionId: 1,
-        type: 'MCQ',
-        marks: 1,
-        questionText: `According to ${brdName} ${stdName} ${subName} textbook, what is the primary principle governing "${chName}" regarding "${tpName}"?`,
-        options: [
-          `A. Fundamental Law of ${chName}`,
-          `B. Secondary Empirical Principle of ${subName}`,
-          `C. Variable Derivative Factor`,
-          `D. External Non-Curricular Model`
-        ],
-        correctAnswer: `A. Fundamental Law of ${chName}`,
-        explanation: `As detailed in the ${brdName} prescribed textbook syllabus for ${subName} (${stdName}), "${chName}" establishes the foundational principles for "${tpName}".`
-      },
-      {
-        questionId: 2,
-        type: 'MCQ',
-        marks: 1,
-        questionText: `In ${stdName} ${subName} ("${chName}"), which core condition must be fulfilled when analyzing "${tpName}"?`,
-        options: [
-          `A. Equilibrium & Conservation of ${chName} parameters`,
-          `B. Zero-Gradient Disruption`,
-          `C. Unbounded Exponential Growth`,
-          `D. Arbitrary Non-Linear Shift`
-        ],
-        correctAnswer: `A. Equilibrium & Conservation of ${chName} parameters`,
-        explanation: `Under ${brdName} examination standards, conservation and stability conditions are mandatory for ${tpName}.`
-      },
-      {
-        questionId: 3,
-        type: 'SAQ',
-        marks: 3,
-        questionText: `Explain the key concepts of "${chName}" with focus on "${tpName}". Outline the main steps, equations, or analytical rules as prescribed in ${brdName} ${stdName} ${subName}.`,
-        correctAnswer: `1. Define "${chName}" in the context of ${subName}.\n2. Explain the operational mechanism of "${tpName}".\n3. Provide step-by-step textbook derivation or literary analysis according to ${brdName} model answer key.`,
-        explanation: `Full credit is awarded for structured answers addressing theoretical definitions, core mechanisms, and practical examples.`
-      },
-      {
-        questionId: 4,
-        type: 'SAQ',
-        marks: 3,
-        questionText: `Solve/Analyze the following question from "${chName}": Determine the outcome when "${tpName}" is evaluated under standard ${stdName} ${subName} board test conditions.`,
-        correctAnswer: `Applying standard ${brdName} curriculum formulas/principles for ${chName}:\nStep 1 - Identify given data and target values.\nStep 2 - Substitute into standard equations.\nStep 3 - Final computed answer with units/conclusions.`,
-        explanation: `${brdName} step-marking allocates marks for formula identification, calculation accuracy, and unit representation.`
-      },
-      {
-        questionId: 5,
-        type: 'HOTS',
-        marks: 5,
-        questionText: `[HOTS - High Order Thinking Skill] Critically analyze an advanced real-world scenario involving "${chName}" and "${tpName}" in ${subName}. Derive the complete multi-step solution as expected in ${brdName} ${stdName} Board Examination.`,
-        correctAnswer: `Comprehensive 5-mark evaluation:\n- Detailed breakdown of scenario in ${chName}.\n- Application of advanced concepts in ${tpName}.\n- Final analytical conclusion adhering to ${brdName} model answer key.`,
-        explanation: `HOTS questions evaluate analytical synthesis, logical reasoning, and conceptual depth as per ${brdName} ${stdName} standards.`
-      }
-    ];
-  };
-
-  // --- IN-MEMORY REAL-TIME BOARD SYLLABUS & INDEX STREAMER ENGINE (0 DISK STORAGE) ---
-  const fetchRealtimeBoardSyllabusStream = (board: string, standard: string, subject: string, chapter: string, topic: string) => {
-    // 0 MB Disk Storage - Real-Time In-Memory Stream Buffer
-    const domainHost = board.toLowerCase().includes('gseb') ? 'https://ebooks.gsstb.in/stream' :
-                       board.toLowerCase().includes('ncert') ? 'https://ncert.nic.in/textbook/pdf' :
-                       'https://cbseacademic.nic.in/curriculum_stream';
-
-    const memoryBufferId = `RAM_BUF_${Math.random().toString(36).substring(2, 9).toUpperCase()}`;
-
-    return {
-      streamSource: `${domainHost}/${(subject || 'general').toLowerCase().replace(/\s+/g, '_')}_${standard || '10'}.pdf`,
-      memoryBufferId,
-      status: 'STREAMED_IN_RAM_SUCCESS',
-      diskStorageBytes: 0, // 100% Zero Disk Storage Used!
-      extractedChapter: chapter || 'Textbook Core Unit',
-      extractedTopic: topic || 'Board Marking Scheme & Solutions',
-      streamTimestamp: new Date().toISOString()
-    };
-  };
-
-  // --- AI EXAM PAPER GENERATION ---
+  // --- EXAM PAPER: made by the server only; a failure shows the server's message and no paper ---
   const handleGenerateExamPaper = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    setGeneratingExam(true);
 
-    const activeBoard = generatorSubTab === 'arena' ? arenaBoard : generatorSubTab === 'custom' ? customBoard : 'CBSE';
-    const activeStd = generatorSubTab === 'arena' ? arenaStandard : generatorSubTab === 'custom' ? customStandard : 'Class 10';
+    const activeBoard = generatorSubTab === 'arena' ? arenaBoard : generatorSubTab === 'custom' ? customBoard : '';
+    const activeStd = generatorSubTab === 'arena' ? arenaStandard : generatorSubTab === 'custom' ? customStandard : '';
     const activeSub = generatorSubTab === 'arena' ? arenaSubject : generatorSubTab === 'custom' ? customSubject : examSubject;
-    const activeCh = generatorSubTab === 'arena' ? arenaChapter : generatorSubTab === 'custom' ? customChapter : 'Chapter 4';
-    const activeTp = generatorSubTab === 'arena' ? arenaTopic : generatorSubTab === 'custom' ? customTopic : 'Core Concepts';
+    const activeCh = generatorSubTab === 'arena' ? arenaChapter : generatorSubTab === 'custom' ? customChapter : '';
+    const activeTp = generatorSubTab === 'arena' ? arenaTopic : generatorSubTab === 'custom' ? customTopic : '';
     const activeMarks = generatorSubTab === 'custom' ? customMarks : examWeightage;
+    if (!activeBoard || !activeStd || !activeSub) {
+      showToast('Choose the board, class and subject first.', 'error');
+      return;
+    }
 
-    // Execute In-Memory PDF Stream (0 Disk Usage)
-    const streamMeta = fetchRealtimeBoardSyllabusStream(activeBoard, activeStd, activeSub, activeCh, activeTp);
-
-    const dynamicQuestions = generateRealBoardExamQuestions(
-      activeBoard,
-      activeStd,
-      activeSub,
-      activeCh,
-      activeTp,
-      activeMarks
-    );
-
+    setGeneratingExam(true);
     try {
       const res = await axios.post('/api/v1/teacher-workspace/generate-exam-paper', {
         tenantOrgId,
@@ -2177,35 +1787,19 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
         standard: activeStd,
         chapter: activeCh,
         topic: activeTp,
-        examTitle: `${activeSub}: ${activeCh || 'Unit Exam'} (${activeBoard})`,
+        examTitle: `${activeSub}${activeCh ? `: ${activeCh}` : ''} (${activeBoard})`,
         totalMarks: activeMarks,
         durationMinutes: activeMarks > 50 ? 90 : 60,
         teacherName,
-        streamMeta
       });
-      if (res.data && res.data.examPaper && Array.isArray(res.data.examPaper.questions)) {
-        setGeneratedExamPaper({
-          ...res.data.examPaper,
-          streamMeta
-        });
-        showToast(`⚡ [0-Disk Stream] ${activeBoard} Live AI Question Paper & Answer Key Assembled!`, 'success');
+      if (res.data && res.data.examPaper && Array.isArray(res.data.examPaper.questions) && res.data.examPaper.questions.length) {
+        setGeneratedExamPaper(res.data.examPaper);
+        showToast(`${activeBoard} question paper and answer key made.`, 'success');
       } else {
-        throw new Error('Fallback to dynamic in-memory board generator');
+        showToast(res.data?.message || 'The server made no questions. Try again.', 'error');
       }
     } catch (err: any) {
-      setGeneratedExamPaper({
-        examTitle: `${activeSub} — ${activeCh || 'Board Exam Paper'}`,
-        subject: activeSub,
-        board: activeBoard,
-        standard: activeStd,
-        chapter: activeCh,
-        topic: activeTp,
-        totalMarks: activeMarks,
-        durationMinutes: activeMarks > 50 ? 90 : 60,
-        questions: dynamicQuestions,
-        streamMeta
-      });
-      showToast(`⚡ [Live In-Memory Stream] ${activeBoard} / NCERT ${activeSub} (${activeCh || 'Syllabus'}) AI Paper Generated!`, 'success');
+      showToast(`Paper not made: ${err?.response?.data?.message || err?.message || 'network error'}`, 'error');
     } finally {
       setGeneratingExam(false);
     }
@@ -3786,9 +3380,9 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                   <div>
                     <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider block mb-1">{t('bt.select.chapter.or.type.custom')}</label>
                     {(() => {
-                      const chObjs = getSubjectChaptersCatalog(customStandard, customSubject);
+                      const chObjs = getSubjectChaptersCatalog(customStandard, customSubject, customBoard);
                       const chList = chObjs.map((c: any) => c.chapter);
-                      const suggestions = getAITopicSuggestions(customChapter, customSubject);
+                      const suggestions = getAITopicSuggestions(customChapter, chObjs);
                       return (
                         <>
                           <select
@@ -3850,7 +3444,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                   <div>
                     <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider block mb-1">{t('bt.select.specific.topic.or.type.custom')}</label>
                     {(() => {
-                      const chObjs = getSubjectChaptersCatalog(customStandard, customSubject);
+                      const chObjs = getSubjectChaptersCatalog(customStandard, customSubject, customBoard);
                       const chObj = chObjs.find((c: any) => c.chapter === customChapter);
                       const tpList = chObj ? chObj.topics : [`Core Concepts of ${customChapter || customSubject}`];
                       return (
@@ -4163,14 +3757,14 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
 
                   {/* Dynamic Cascading Dropdowns */}
                   {(() => {
-                    const standardCatalog = SYLLABUS_CATALOG[arenaStandard] || SYLLABUS_CATALOG['10'] || {};
+                    const standardCatalog: Record<string, unknown> = {};
                     const mappedSubjects = getSubjectsForStandard(arenaStandard);
                     const catalogSubjects = Array.from(new Set([...mappedSubjects, ...Object.keys(standardCatalog)]));
                     
-                    const currentSubjectObj = getSubjectChaptersCatalog(arenaStandard, arenaSubject);
+                    const currentSubjectObj = getSubjectChaptersCatalog(arenaStandard, arenaSubject, arenaBoard, arenaLanguage);
                     const catalogChapters = currentSubjectObj.map(c => c.chapter);
                     const currentChapterObj = currentSubjectObj.find(c => c.chapter === arenaChapter) || currentSubjectObj[0];
-                    const catalogTopics = currentChapterObj ? currentChapterObj.topics : [`Core ${arenaSubject} Concepts`];
+                    const catalogTopics = currentChapterObj ? currentChapterObj.topics : [];
 
                     return (
                       <div className="space-y-3">
@@ -4187,7 +3781,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                                 if (subList.length > 0) {
                                   const firstSub = subList[0];
                                   setArenaSubject(firstSub);
-                                  const chList = getSubjectChaptersCatalog(newStd, firstSub);
+                                  const chList = getSubjectChaptersCatalog(newStd, firstSub, arenaBoard, arenaLanguage);
                                   if (chList.length > 0) {
                                     setArenaChapter(chList[0].chapter);
                                     if (chList[0].topics && chList[0].topics.length > 0) {
@@ -4233,7 +3827,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                                   setArenaSubjectIsOther(false);
                                   const newSub = e.target.value;
                                   setArenaSubject(newSub);
-                                  const chList = standardCatalog[newSub] || [{ chapter: `Chapter 1: ${newSub} Core Foundations`, topics: [`Core ${newSub} Concepts`] }];
+                                  const chList = getSubjectChaptersCatalog(arenaStandard, newSub, arenaBoard, arenaLanguage);
                                   if (chList.length > 0) {
                                     setArenaChapter(chList[0].chapter);
                                     if (chList[0].topics && chList[0].topics.length > 0) {
@@ -4293,13 +3887,13 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                                     placeholder="e.g. jumo bhisti, carbon, force..."
                                     className="w-full bg-cyan-950/40 border border-cyan-500/40 rounded-xl px-3 py-2 text-xs text-cyan-200 outline-none focus:border-cyan-400"
                                   />
-                                  {getAITopicSuggestions(arenaChapter, arenaSubject).length > 0 && (
+                                  {getAITopicSuggestions(arenaChapter, currentSubjectObj).length > 0 && (
                                     <div className="p-3 bg-cyan-950/60 border border-cyan-500/30 rounded-xl space-y-1.5 animate-in fade-in">
                                       <div className="text-[9px] font-black uppercase tracking-wider text-cyan-300 flex items-center gap-1">
                                         <Sparkles size={12} /> AI Auto-Detected Topics for "{arenaChapter}":
                                       </div>
                                       <div className="flex flex-wrap gap-1.5">
-                                        {getAITopicSuggestions(arenaChapter, arenaSubject).map((sugg, idx) => (
+                                        {getAITopicSuggestions(arenaChapter, currentSubjectObj).map((sugg, idx) => (
                                           <button
                                             key={idx}
                                             type="button"
@@ -6216,7 +5810,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                       const subList = getSubjectsForStandard(newStd);
                       const firstSub = subList.length > 0 ? (typeof subList[0] === 'string' ? subList[0] : ((subList[0] as any).id || (subList[0] as any).name)) : 'Accountancy';
                       setHwSubject(firstSub);
-                      const chList = getSubjectChaptersCatalog(newStd, firstSub);
+                      const chList = getSubjectChaptersCatalog(newStd, firstSub, hwBoard);
                       if (chList.length > 0) {
                         setHwChapter(chList[0].chapter);
                         if (chList[0].topics && chList[0].topics.length > 0) {
@@ -6241,7 +5835,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                     onChange={(e) => {
                       const newSub = e.target.value;
                       setHwSubject(newSub);
-                      const chList = getSubjectChaptersCatalog(hwStandard, newSub);
+                      const chList = getSubjectChaptersCatalog(hwStandard, newSub, hwBoard);
                       if (chList.length > 0) {
                         setHwChapter(chList[0].chapter);
                         if (chList[0].topics && chList[0].topics.length > 0) {
@@ -6261,10 +5855,10 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
 
               {/* Dynamic Official Chapter & Topic Cascading */}
               {(() => {
-                const chaptersObj = getSubjectChaptersCatalog(hwStandard, hwSubject);
+                const chaptersObj = getSubjectChaptersCatalog(hwStandard, hwSubject, hwBoard);
                 const chapterNames = chaptersObj.map(c => c.chapter);
                 const activeChObj = chaptersObj.find(c => c.chapter === hwChapter) || chaptersObj[0];
-                const activeTopics = activeChObj ? activeChObj.topics : [`Core ${hwSubject} Concepts`];
+                const activeTopics = activeChObj ? activeChObj.topics : [];
 
                 return (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

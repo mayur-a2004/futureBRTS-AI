@@ -175,8 +175,8 @@ const MinervaLearnPage: React.FC = () => {
         setDoubtLoading(true);
 
         try {
-            const board = (user as any)?.board || 'CBSE';
-            const std = (user as any)?.standard || '10';
+            const board = (user as any)?.board || '';
+            const std = (user as any)?.standard || '';
             const med = (user as any)?.medium || 'English';
             const prompt = `You are a friendly AI Tutor. Solve the student's doubt based on the exact quoted textbook snippet:\n\n${userMsg}\n\nStudent Board: ${board}, Class: ${std}, Medium: ${med}. Provide a step-by-step 100% accurate explanation without any OCR errors.`;
 
@@ -1121,7 +1121,7 @@ const MinervaLearnPage: React.FC = () => {
                                     </a>
                                 )}
                                 <a
-                                    href={`/api/v1/minerva/chapter-pdf/download?direct=true&chapterTitle=${encodeURIComponent(node.title)}&board=${encodeURIComponent(node.board || (user as any)?.board || 'GSEB')}&standard=${encodeURIComponent(node.grade_level || (user as any)?.standard || '10')}&subject=${encodeURIComponent(node.subject || (user as any)?.selectedSubject || 'Mathematics')}&medium=${encodeURIComponent(node.medium || (user as any)?.medium || 'Gujarati')}`}
+                                    href={`/api/v1/minerva/chapter-pdf/download?direct=true&chapterTitle=${encodeURIComponent(node.title)}&board=${encodeURIComponent(node.board || (user as any)?.board || '')}&standard=${encodeURIComponent(node.grade_level || (user as any)?.standard || '')}&subject=${encodeURIComponent(node.subject || (user as any)?.selectedSubject || '')}&medium=${encodeURIComponent(node.medium || (user as any)?.medium || '')}`}
                                     target="_blank"
                                     rel="noreferrer"
                                     className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-1"
@@ -1140,7 +1140,7 @@ const MinervaLearnPage: React.FC = () => {
                         {showEmbeddedPdf && (
                             <div className="space-y-3">
                                 <iframe
-                                    src={`/api/v1/minerva/chapter-pdf/download?chapterTitle=${encodeURIComponent(node.title)}&board=${encodeURIComponent(node.board || (user as any)?.board || 'GSEB')}&standard=${encodeURIComponent(node.grade_level || (user as any)?.standard || '10')}&subject=${encodeURIComponent(node.subject || (user as any)?.selectedSubject || 'Mathematics')}&medium=${encodeURIComponent(node.medium || (user as any)?.medium || 'Gujarati')}#toolbar=1`}
+                                    src={`/api/v1/minerva/chapter-pdf/download?chapterTitle=${encodeURIComponent(node.title)}&board=${encodeURIComponent(node.board || (user as any)?.board || '')}&standard=${encodeURIComponent(node.grade_level || (user as any)?.standard || '')}&subject=${encodeURIComponent(node.subject || (user as any)?.selectedSubject || '')}&medium=${encodeURIComponent(node.medium || (user as any)?.medium || '')}#toolbar=1`}
                                     title={`Official Board Textbook PDF - ${node.title}`}
                                     className="w-full h-[520px] rounded-2xl bg-white border border-white/10 shadow-2xl"
                                 />

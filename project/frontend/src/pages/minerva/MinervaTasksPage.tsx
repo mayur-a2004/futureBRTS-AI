@@ -160,7 +160,7 @@ const MinervaTasksPage: React.FC = () => {
                 studentName,
                 imageUrl: notebookImageUrl,
                 fileType: notebookFileType,
-                subject: submittingTeacherHw.subject || 'Mathematics'
+                subject: submittingTeacherHw.subject || ''
             });
             if (res.data && res.data.submission) {
                 setVisionAiResult(res.data.submission);

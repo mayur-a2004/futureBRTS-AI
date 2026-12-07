@@ -774,32 +774,8 @@ export default function MinervaQuizBattlePage() {
         return () => clearInterval(interval);
     }, []);
 
-    const [upcomingTournaments] = useState<any[]>([
-        {
-            id: 't1',
-            title: 'National Science Sprint Championship',
-            subject: 'Science',
-            startTime: new Date(Date.now() + 12 * 60 * 1000 + 45 * 1000),
-            prizePool: '1,500 XP + "Grand Scientist" Badge',
-            icon: '🧬'
-        },
-        {
-            id: 't2',
-            title: 'Future Education OS Weekly Math Olympiad',
-            subject: 'Mathematics',
-            startTime: new Date(Date.now() + 115 * 60 * 1000 + 30 * 1000),
-            prizePool: '3,000 XP + Scholar Rank Up multiplier',
-            icon: '📐'
-        },
-        {
-            id: 't3',
-            title: 'Humanities & History Quiz Clash',
-            subject: 'Social Science',
-            startTime: new Date(Date.now() + 18 * 60 * 60 * 1000),
-            prizePool: '2,500 XP + Rare "Historian" Armor',
-            icon: '🏛️'
-        }
-    ]);
+    // tournaments come from the server only; there are none yet, so the section is not shown
+    const upcomingTournaments: any[] = [];
 
     const fetchStats = useCallback(async () => {
         try {
@@ -841,7 +817,7 @@ export default function MinervaQuizBattlePage() {
 
     // Create form state
     const [selMode, setSelMode] = useState('SOLO_VS_SOLO');
-    const [selBoard, setSelBoard] = useState(user?.board || 'CBSE');
+    const [selBoard, setSelBoard] = useState(user?.board || '');
     const [selGrade, setSelGrade] = useState<string>('10');
     const [selSubject, setSelSubject] = useState('Science');
     const [selDiff, setSelDiff] = useState('Medium');
@@ -888,7 +864,7 @@ export default function MinervaQuizBattlePage() {
     const [copied, setCopied] = useState(false);
     const [joinCode, setJoinCode] = useState('');
     const [joinTeam, setJoinTeam] = useState<'A' | 'B' | 'C' | 'D' | 'E' | 'F'>('B');
-    const [joinGrade, setJoinGrade] = useState<string>(String(user?.grade || '10'));
+    const [joinGrade, setJoinGrade] = useState<string>(String(user?.grade || ''));
     const [joinMode, setJoinMode] = useState<'SAME' | 'CUSTOM'>('SAME');
     const [joinSubject, setJoinSubject] = useState<string>('');
     const [joinTopic, setJoinTopic] = useState<string>('');
@@ -917,8 +893,8 @@ export default function MinervaQuizBattlePage() {
             setJoinTopic(previewRoom.topicConcept || previewRoom.topic || '');
         } else {
             // Restore joining user's defaults but keep host's subject/topic as starting point
-            setJoinGrade(String(user?.grade || '10'));
-            setSelBoard(user?.board || 'CBSE');
+            setJoinGrade(String(user?.grade || ''));
+            setSelBoard(user?.board || '');
             setJoinSubject(previewRoom.subject || '');
             setJoinTopic(previewRoom.topicConcept || previewRoom.topic || '');
         }
@@ -2048,7 +2024,7 @@ export default function MinervaQuizBattlePage() {
                                     </div>
 
                                     {/* Upcoming Sprints Section — Slider */}
-                                    <div>
+                                    {upcomingTournaments.length > 0 && (<div>
                                         <div className="flex items-center justify-between mb-3 border-b border-slate-900 pb-1.5">
                                             <h2 className="text-xs font-black uppercase tracking-widest text-slate-500 flex items-center gap-1.5">
                                                 🚨 Live Tournament Sprints
@@ -2111,7 +2087,7 @@ export default function MinervaQuizBattlePage() {
                                                 />
                                             ))}
                                         </div>
-                                    </div>
+                                    </div>)}
 
                                     {/* Rivals Opponent Log */}
                                     <div>
