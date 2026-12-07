@@ -53,9 +53,6 @@ export const seedService = {
             //     node scripts/createAdmin.js --email … --password …
             // An account created without a password gets an unusable one until an admin sets it.
 
-            // 5. Seed Official Government Curriculum Database
-            const { seedOfficialCurriculumDatabase } = require('../../modules/minerva/services/seed_official_curriculum');
-            await seedOfficialCurriculumDatabase();
 
             console.log("✅ Seeding Completed Successfully.");
         } catch (err) {

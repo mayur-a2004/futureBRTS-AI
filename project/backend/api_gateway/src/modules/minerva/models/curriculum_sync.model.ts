@@ -20,7 +20,11 @@ export interface ICurriculumSync extends Document {
     extractedBy: 'DIKSHA_API' | 'PDF_PARSE' | 'HTML_SCRAPE' | 'OCR' | 'MANUAL';
 
     // Verification
-    status: 'PENDING' | 'VERIFIED' | 'PARTIAL' | 'MISMATCH' | 'NOT_AVAILABLE';
+    status: 'PENDING' | 'OFFICIAL' | 'VERIFIED' | 'PARTIAL' | 'MISMATCH' | 'NOT_AVAILABLE'; // OFFICIAL = as the board published it on DIKSHA
+    textbookName?: string;
+    singleClass?: boolean;
+    publisher?: string;
+    publishedAt?: Date;
     verifiedAt?: Date;
     verifiedBy?: string;
     mismatchDetails?: string;
@@ -130,10 +134,14 @@ const CurriculumSyncSchema = new Schema({
 
     status: {
         type: String,
-        enum: ['PENDING', 'VERIFIED', 'PARTIAL', 'MISMATCH', 'NOT_AVAILABLE'],
+        enum: ['PENDING', 'OFFICIAL', 'VERIFIED', 'PARTIAL', 'MISMATCH', 'NOT_AVAILABLE'],
         default: 'PENDING',
         index: true
     },
+    textbookName: { type: String, default: '' },
+    singleClass: { type: Boolean, default: false },   // the book is for one class and one subject (the class textbook)
+    publisher: { type: String, default: '' },
+    publishedAt: { type: Date },
     verifiedAt: { type: Date },
     verifiedBy: { type: String },
     mismatchDetails: { type: String },
@@ -158,7 +166,7 @@ const CurriculumSyncSchema = new Schema({
 
 // Compound indexes for getCurriculum queries
 CurriculumSyncSchema.index({ board: 1, medium: 1, class: 1, subject: 1, isActive: 1, effectiveFrom: 1 });
-CurriculumSyncSchema.index({ source: 1, sourceIdentifier: 1 }, { unique: true });
+CurriculumSyncSchema.index({ source: 1, sourceIdentifier: 1, version: 1 }, { unique: true }); // one row per version of a book
 
 CurriculumSyncSchema.pre('save', function(next) {
     this.totalChapters = this.chapters.length;

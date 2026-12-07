@@ -1,703 +1,272 @@
-import CurriculumSync from '../models/curriculum_sync.model';
-import { getDynamicConfig } from '../../../shared/utils/dynamicConfig';
-import { getProviderResponse } from '../../../shared/services/openai.service';
-import axios from 'axios';
 import * as crypto from 'crypto';
-import * as cheerio from 'cheerio';
-import { parsePdf } from '../../../shared/services/files/readFile';
+import CurriculumSync from '../models/curriculum_sync.model';
+import * as diksha from '../curriculum/diksha';
 
 /**
- * Official Curriculum Sync Service (Track W)
- * Fetches, parses, and versioning curriculum from official government sources
- * Replaces AI-memory resolver with verified government data
+ * The curriculum master (collection `curriculumsyncs`): the chapters of each textbook exactly as the
+ * board published them on DIKSHA (diksha.gov.in, Ministry of Education). Nothing is written by an AI
+ * or typed into the code.
+ *
+ * - Asked for a board / medium / class / subject, the master answers from the database; when it has
+ *   nothing (or the record is older than a week) it reads DIKSHA directly and saves what it found.
+ * - The watcher asks DIKSHA every few minutes which textbooks were published or changed since its
+ *   last run; a book we keep that changed is read again and saved as a new version, the old version
+ *   is kept, and the change is put in the admin review queue.
+ * - When DIKSHA has no textbook for the board (CISCE, IB, Cambridge…) the answer is NOT_AVAILABLE.
+ *
+ * Status OFFICIAL = as published by the board on DIKSHA (not checked by a person here).
  */
 
-export interface CurriculumSourceConfig {
-    board: string;
-    medium: string;
-    class: string;
-    subject: string;
-    academicYear: string;
-    source: 'DIKSHA' | 'NCERT' | 'CBSE' | 'GSEB' | 'UPMSP' | 'MAHARASHTRA' | 'BIHAR' | 'NIOS' | 'CISCE';
-    sourceUrl: string;
-    sourceIdentifier: string;
-    extractionMethod: 'DIKSHA_API' | 'PDF_PARSE' | 'HTML_SCRAPE' | 'OCR' | 'MANUAL';
-    language: string;
-    selectors?: {
-        chapterList?: string;
-        chapterTitle?: string;
-        chapterTopics?: string;
-        topicTitle?: string;
-    };
-}
+const FRESH_MS = 7 * 24 * 60 * 60 * 1000;
+// rule: books on DIKSHA that are not the class textbook (teacher guides, bridge courses, workbooks…)
+const SUPPLEMENTARY = /sathi|સાથી|teacher|shikshak|શિક્ષક|शिक्षक|workbook|work book|practice|vedic|વૈદિક|वैदिक|comic|question bank|activity|bridge|સેતુ|setu|cpd|diary|handbook|lab manual|exemplar|special needs|cwsn|विशेष गरज/i;
 
-export interface ExtractedCurriculum {
-    chapters: {
-        chapterNumber: number;
-        chapterId: string;
-        title: string;
-        titleLocal?: string;
-        topics: {
-            topicId: string;
-            title: string;
-            titleLocal?: string;
-            subTopics?: string[];
-            learningOutcomes?: string[];
-        }[];
-        sourceRef: {
-            documentUrl: string;
-            pageStart?: number;
-            pageEnd?: number;
-            sectionId?: string;
-        };
-        order: number;
-        isOptional?: boolean;
-        estimatedHours?: number;
-    }[];
-    rawContentHash: string;
-    totalChapters: number;
-    totalTopics: number;
-}
+const hashOf = (chapters: any[]) => crypto.createHash('sha256').update(JSON.stringify(chapters.map(c => [c.number, c.title, c.topics]))).digest('hex');
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const ci = (s: string) => ({ $regex: `^${esc(s)}$`, $options: 'i' });
+
+const academicYearNow = (): string => {
+    const now = new Date();
+    const start = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;   // rule: the school year runs April–March
+    return `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
+};
+
+const rank = (b: diksha.DikshaBook) =>
+    (b.subjects.length === 1 ? 2 : 0) + (b.grades.length === 1 ? 1 : 0) - (SUPPLEMENTARY.test(b.name) ? 5 : 0);
+
+/** The master's filter for a board / medium / class / subject as the user wrote them. */
+export const curriculumFilter = (board: string, medium: string, class_: string, subject: string) => {
+    const boards = diksha.dikshaBoards(board);
+    const grade = diksha.dikshaGrade(class_);
+    const filter: any = { board: { $in: boards }, class: grade, subject: ci(diksha.dikshaSubject(subject)), isActive: true };
+    const med = diksha.dikshaMedium(medium);
+    if (med) filter.medium = med;
+    return { boards, grade, med, filter };
+};
+
+const shape = (doc: any) => ({
+    status: doc.status,
+    curriculumId: doc._id,
+    version: doc.version,
+    board: doc.board,
+    medium: doc.medium,
+    class: doc.class,
+    subject: doc.subject,
+    academicYear: doc.academicYear,
+    language: doc.language,
+    textbookName: doc.textbookName || '',
+    publisher: doc.publisher || '',
+    publishedAt: doc.publishedAt,
+    source: doc.source,
+    sourceUrl: doc.sourceUrl,
+    sourceIdentifier: doc.sourceIdentifier,
+    chapters: (doc.chapters || []).map((ch: any) => ({
+        chapterNumber: ch.chapterNumber,
+        chapterId: ch.chapterId,
+        title: ch.title,
+        titleLocal: ch.titleLocal,
+        topics: (ch.topics || []).map((t: any) => ({ topicId: t.topicId, title: t.title, titleLocal: t.titleLocal, subTopics: t.subTopics, learningOutcomes: t.learningOutcomes })),
+        sourceRef: ch.sourceRef,
+        order: ch.order,
+        isOptional: ch.isOptional,
+        estimatedHours: ch.estimatedHours,
+    })),
+    totalChapters: doc.totalChapters,
+    totalTopics: doc.totalTopics,
+    effectiveFrom: doc.effectiveFrom,
+    lastCheckedAt: doc.lastCheckedAt,
+});
+
+/** Read one DIKSHA textbook and save it (a new version only when its chapters changed). */
+const saveBook = async (book: diksha.DikshaBook, want: { board?: string; medium?: string; grade?: string; subject?: string } = {}) => {
+    const read = await diksha.chaptersOf(book.identifier);
+    const url = diksha.bookUrl(book.identifier);
+    const chapters = read.chapters.map((c, i) => ({
+        chapterNumber: c.number,
+        chapterId: c.unitId || `${book.identifier}#${i + 1}`,
+        title: c.title,
+        topics: c.topics.map((t, j) => ({ topicId: `${c.unitId || i + 1}#${j + 1}`, title: t, sourceRef: { documentUrl: url }, order: j })),
+        sourceRef: { documentUrl: url, sectionId: c.unitId },
+        order: i,
+    }));
+    const hash = hashOf(read.chapters);
+    const now = new Date();
+    const current: any = await CurriculumSync.findOne({ sourceIdentifier: book.identifier, isActive: true }).sort({ version: -1 });
+    if (current && current.rawContentHash === hash) {
+        current.lastCheckedAt = now;
+        current.lastSyncAt = now;
+        await current.save();
+        return { doc: current, changed: false, previous: null as any };
+    }
+    if (!chapters.length) return { doc: null, changed: false, previous: null as any };
+    const board = want.board || book.boards[0] || '';
+    const medium = want.medium || book.mediums[0] || '';
+    const doc = await CurriculumSync.create({
+        source: 'DIKSHA',
+        sourceUrl: url,
+        sourceIdentifier: book.identifier,
+        board,
+        medium,
+        class: want.grade || book.grades[0] || '',
+        subject: (want.subject || book.subjects[0] || '').toLowerCase(),
+        academicYear: academicYearNow(),
+        textbookName: read.name || book.name,
+        singleClass: book.grades.length === 1 && book.subjects.length === 1,
+        publisher: book.publisher,
+        publishedAt: read.lastPublishedOn || book.lastPublishedOn ? new Date((read.lastPublishedOn || book.lastPublishedOn).replace('+0000', 'Z')) : undefined,
+        chapters,
+        rawContentHash: hash,
+        extractedAt: now,
+        extractedBy: 'DIKSHA_API',
+        status: 'OFFICIAL',
+        version: (current?.version || 0) + 1,
+        previousVersionId: current?._id,
+        effectiveFrom: now,
+        language: medium,
+        totalChapters: chapters.length,
+        totalTopics: chapters.reduce((n, c) => n + c.topics.length, 0),
+        isActive: true,
+        lastCheckedAt: now,
+        lastSyncAt: now,
+    });
+    if (current) {
+        current.isActive = false;
+        current.effectiveUntil = now;
+        await current.save();
+    }
+    return { doc, changed: Boolean(current), previous: current };
+};
+
+let lastWatch: Date | null = null;
+let watching = false;
+let facetCache: { at: number; data: any } | null = null;
 
 export const curriculumSyncService = {
-    // ---------------------------------------------------------
-    // 0. The year and the addresses of the sources
-    // ---------------------------------------------------------
-    // The sources of the government change with the year. Before, the year and the address of
-    // every source were written in the file, so a new school year fetched the old book
-    // (the "2024 in 2026" problem). Now the year and the addresses are made from the year that
-    // is running, and the year of a school can be asked for.
-    academicYearNow(): string {
-        const now = new Date();
-        // the school year runs from April to March
-        const start = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
-        return `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
+    academicYearNow,
+
+    /** Where the master comes from (shown in the admin screen). */
+    getSourceRegistry() {
+        return [{ source: 'DIKSHA', url: 'https://diksha.gov.in', api: 'public content search + textbook hierarchy (no key)', covers: 'NCERT, CBSE, NIOS and the state boards' }];
     },
 
-    // The address of the CBSE book of the year (the file name carries the year).
-    cbseBookUrl(code: string, year: string): string {
-        const short = year.split('-')[1];
-        return `https://cbseacademic.nic.in/web_material/CurriculumMain${short}/SrSec/${code}_SrSec_${year}.pdf`;
-    },
+    /**
+     * The chapters of a board / medium / class / subject. `bookId` picks one of the textbooks found.
+     * Returns status NOT_AVAILABLE (with the reason) when there is no official textbook.
+     */
+    async getCurriculum(board: string, medium: string, class_: string, subject: string, bookId?: string): Promise<any> {
+        const { boards, grade, med, filter } = curriculumFilter(board, medium, class_, subject);
+        const none = (message: string) => ({ status: 'NOT_AVAILABLE', message, board, medium, class: class_, subject, academicYear: academicYearNow(), chapters: [], books: [] });
+        if (!boards.length) return none(`${board || 'This board'} has no textbooks on DIKSHA. The admin can upload the official textbook.`);
+        if (!grade || !diksha.dikshaSubject(subject)) return none('Choose the class and the subject.');
 
-    // The address of the GSEB syllabus of the year (the file name carries the year).
-    gsebSyllabusUrl(subject: string, medium: string, year: string): string {
-        const short = year.split('-')[1];
-        return `https://gseb.org/syllabus/10_${subject}_${medium}_${year}.pdf`;
-    },
-
-    // ---------------------------------------------------------
-    // 1. Source Registry - Define all official sources
-    // ---------------------------------------------------------
-    getSourceRegistry(): CurriculumSourceConfig[] {
-        const year = this.academicYearNow();
-        return [
-            // DIKSHA - Primary multi-state source (Gujarat, Maharashtra, etc.)
-            {
-                board: 'GSEB',
-                medium: 'gujarati',
-                class: '10',
-                subject: 'mathematics',
-                academicYear: year,
-                source: 'DIKSHA',
-                sourceUrl: 'https://diksha.gov.in/api/content/v1/search',
-                sourceIdentifier: 'DIKSHA-GSEB-GUJ-10-MATH-' + year,
-                extractionMethod: 'DIKSHA_API',
-                language: 'gujarati',
-                selectors: {
-                    chapterList: '.content-item',
-                    chapterTitle: '.title',
-                    chapterTopics: '.children',
-                    topicTitle: '.name'
-                }
-            },
-            {
-                board: 'GSEB',
-                medium: 'english',
-                class: '10',
-                subject: 'mathematics',
-                academicYear: year,
-                source: 'DIKSHA',
-                sourceUrl: 'https://diksha.gov.in/api/content/v1/search',
-                sourceIdentifier: 'DIKSHA-GSEB-ENG-10-MATH-' + year,
-                extractionMethod: 'DIKSHA_API',
-                language: 'english'
-            },
-            // NCERT - CBSE and states using NCERT books
-            {
-                board: 'CBSE',
-                medium: 'english',
-                class: '10',
-                subject: 'mathematics',
-                academicYear: year,
-                source: 'NCERT',
-                sourceUrl: 'https://ncert.nic.in/textbook/pdf/kemh1dd.zip',
-                sourceIdentifier: 'NCERT-CBSE-ENG-10-MATH-' + year,
-                extractionMethod: 'PDF_PARSE',
-                language: 'english'
-            },
-            {
-                board: 'CBSE',
-                medium: 'hindi',
-                class: '10',
-                subject: 'mathematics',
-                academicYear: year,
-                source: 'NCERT',
-                sourceUrl: 'https://ncert.nic.in/textbook/pdf/khmh1dd.zip',
-                sourceIdentifier: 'NCERT-CBSE-HIN-10-MATH-' + year,
-                extractionMethod: 'PDF_PARSE',
-                language: 'hindi'
-            },
-            // CBSE Academic - Official syllabus PDF
-            {
-                board: 'CBSE',
-                medium: 'english',
-                class: '10',
-                subject: 'mathematics',
-                academicYear: year,
-                source: 'CBSE',
-                sourceUrl: this.cbseBookUrl('Mathematics', year),
-                sourceIdentifier: 'CBSE-ACADEMIC-ENG-10-MATH-' + year,
-                extractionMethod: 'PDF_PARSE',
-                language: 'english'
-            },
-            // GSEB Board site
-            {
-                board: 'GSEB',
-                medium: 'gujarati',
-                class: '10',
-                subject: 'science',
-                academicYear: year,
-                source: 'GSEB',
-                sourceUrl: this.gsebSyllabusUrl('science', 'gujarati', year),
-                sourceIdentifier: 'GSEB-GUJ-10-SCI-' + year,
-                extractionMethod: 'PDF_PARSE',
-                language: 'gujarati'
-            }
-        ];
-    },
-
-    // ---------------------------------------------------------
-    // 2. Daily Sync Pipeline
-    // ---------------------------------------------------------
-    async runDailySync(): Promise<{ processed: number; updated: number; errors: string[] }> {
-        const sources = this.getSourceRegistry();
-        const errors: string[] = [];
-        let processed = 0;
-        let updated = 0;
-
-        for (const source of sources) {
+        let docs: any[] = await CurriculumSync.find(filter).sort({ publishedAt: -1 }).lean();
+        const stale = !docs.length || docs.some(d => Date.now() - new Date(d.lastCheckedAt).getTime() > FRESH_MS);
+        if (stale) {
             try {
-                const result = await this.syncSource(source);
-                if (result.updated) updated++;
-                processed++;
-            } catch (err: any) {
-                errors.push(`${source.sourceIdentifier}: ${err.message}`);
-                // Update error count in DB
-                await CurriculumSync.findOneAndUpdate(
-                    { sourceIdentifier: source.sourceIdentifier },
-                    { $inc: { errorCount: 1 }, lastError: err.message }
-                ).catch(() => {});
-            }
-        }
-
-        return { processed, updated, errors };
-    },
-
-    async syncSource(source: CurriculumSourceConfig): Promise<{ updated: boolean }> {
-        // 1. Fetch content and compute hash
-        const { content, hash } = await this.fetchContent(source);
-
-        // 2. Check if content changed
-        const existing = await CurriculumSync.findOne({
-            sourceIdentifier: source.sourceIdentifier
-        }).sort({ version: -1 });
-
-        if (existing && existing.rawContentHash === hash) {
-            // No change - just update lastCheckedAt
-            await CurriculumSync.findByIdAndUpdate(existing._id, {
-                lastCheckedAt: new Date(),
-                lastSyncAt: new Date()
-            });
-            return { updated: false };
-        }
-
-        // 3. Extract chapters from content
-        const extracted = await this.extractCurriculum(source, content);
-
-        // 4. Create new version
-        const newVersion = (existing?.version || 0) + 1;
-        const effectiveFrom = new Date();
-        const effectiveUntil = existing ? new Date(existing.effectiveFrom.getTime() + 365 * 24 * 60 * 60 * 1000) : undefined;
-
-        if (existing) {
-            existing.effectiveUntil = new Date();
-            existing.isActive = false;
-            await existing.save();
-        }
-
-        // 5. Check against alternative sources (verification)
-        let status: 'VERIFIED' | 'PARTIAL' | 'MISMATCH' = 'VERIFIED';
-        let mismatchDetails = '';
-
-        const alternatives = await this.findAlternativeSources(source);
-        if (alternatives.length > 0) {
-            const verification = await this.verifyAgainstAlternatives(extracted, alternatives);
-            status = verification.status;
-            mismatchDetails = verification.details;
-        }
-
-        // 6. Save new curriculum version
-        const curriculum = await CurriculumSync.create({
-            ...source,
-            chapters: extracted.chapters,
-            rawContentHash: hash,
-            extractedAt: new Date(),
-            status,
-            version: newVersion,
-            previousVersionId: existing?._id,
-            effectiveFrom,
-            effectiveUntil,
-            totalChapters: extracted.totalChapters,
-            totalTopics: extracted.totalTopics,
-            mismatchDetails: mismatchDetails || undefined,
-            alternativeSources: alternatives.map(a => a._id)
-        });
-
-        // 7. Notify affected users if syllabus changed
-        if (existing && status !== 'VERIFIED') {
-            await this.notifySyllabusChange(curriculum);
-        }
-
-        return { updated: true };
-    },
-
-    // ---------------------------------------------------------
-    // 3. Content Fetching
-    // ---------------------------------------------------------
-    async fetchContent(source: CurriculumSourceConfig): Promise<{ content: any; hash: string }> {
-        let content: any;
-
-        switch (source.extractionMethod) {
-            case 'DIKSHA_API':
-                content = await this.fetchFromDiksha(source);
-                break;
-            case 'PDF_PARSE':
-                content = await this.fetchPdf(source.sourceUrl);
-                break;
-            case 'HTML_SCRAPE':
-                content = await this.fetchHtml(source.sourceUrl);
-                break;
-            case 'OCR':
-                content = await this.fetchWithOcr(source.sourceUrl);
-                break;
-            default:
-                throw new Error(`Unknown extraction method: ${source.extractionMethod}`);
-        }
-
-        const hash = crypto.createHash('sha256').update(JSON.stringify(content)).digest('hex');
-        return { content, hash };
-    },
-
-    async fetchFromDiksha(source: CurriculumSourceConfig): Promise<any> {
-        // DIKSHA API call - would need proper API key/registration
-        const apiKey = await getDynamicConfig('DIKSHA_API_KEY');
-        if (!apiKey) {
-            throw new Error('DIKSHA_API_KEY not configured');
-        }
-
-        const params = new URLSearchParams({
-            'board': source.board,
-            'medium': source.medium,
-            'grade': source.class,
-            'subject': source.subject
-        });
-
-        const response = await axios.get(`${source.sourceUrl}?${params}`, {
-            headers: { 'Authorization': `Bearer ${apiKey}` },
-            timeout: 30000
-        });
-        return response.data;
-    },
-
-    async fetchPdf(url: string): Promise<Buffer> {
-        const response = await axios.get(url, {
-            responseType: 'arraybuffer',
-            timeout: 60000,
-            maxContentLength: 50 * 1024 * 1024 // 50MB max
-        });
-        return Buffer.from(response.data);
-    },
-
-    async fetchHtml(url: string): Promise<string> {
-        const response = await axios.get(url, {
-            timeout: 30000,
-            headers: { 'User-Agent': 'FutureBRTS-CurriculumBot/1.0' }
-        });
-        return response.data;
-    },
-
-    async fetchWithOcr(url: string): Promise<any> {
-        // Would use Tesseract.js or cloud OCR
-        throw new Error('OCR extraction not yet implemented');
-    },
-
-    // ---------------------------------------------------------
-    // 4. Chapter Extraction
-    // ---------------------------------------------------------
-    async extractCurriculum(source: CurriculumSourceConfig, content: any): Promise<ExtractedCurriculum> {
-        let extracted: ExtractedCurriculum;
-
-        switch (source.extractionMethod) {
-            case 'DIKSHA_API':
-                extracted = await this.extractFromDiksha(content, source);
-                break;
-            case 'PDF_PARSE':
-                extracted = await this.extractFromPdf(content, source);
-                break;
-            case 'HTML_SCRAPE':
-                extracted = await this.extractFromHtml(content, source);
-                break;
-            case 'OCR':
-                extracted = await this.extractFromOcr(content, source);
-                break;
-            default:
-                throw new Error(`Unknown extraction method: ${source.extractionMethod}`);
-        }
-
-        return extracted;
-    },
-
-    async extractFromDiksha(data: any, source: CurriculumSourceConfig): Promise<ExtractedCurriculum> {
-        // Parse DIKSHA API response structure.
-        // A chapter without a title is NOT a chapter: it is written down with no name at all.
-        // (Before, it became "Chapter 3" — a made-up chapter in the school syllabus.)
-        const rawItems: any[] = Array.isArray(data?.result?.content) ? data.result.content : [];
-        const chapters = rawItems
-            .map((item: any, idx: number) => ({
-                item,
-                idx,
-                title: String(item?.name || item?.title || '').trim(),
-            }))
-            .filter((x: any) => x.title.length > 0)      // no name -> not a chapter
-            .map((x: any, order: number) => {
-                const item = x.item;
-                const idx = x.idx;
-                return {
-                    chapterNumber: order + 1,
-                    chapterId: item.identifier || `CH${idx + 1}`,
-                    title: x.title,
-                    titleLocal: item.nameLocal,
-                    topics: (Array.isArray(item.children) ? item.children : [])
-                        .map((child: any, tIdx: number) => ({
-                            topicId: child.identifier || `CH${idx + 1}_T${tIdx + 1}`,
-                            title: String(child.name || child.title || '').trim(),
-                            titleLocal: child.nameLocal,
-                            subTopics: Array.isArray(child.children) ? child.children.map((gc: any) => gc.name).filter(Boolean) : [],
-                            learningOutcomes: child.learningOutcomes
-                        }))
-                        .filter((t: any) => t.title.length > 0)   // a topic without a name is not a topic
-                    ,
-                    sourceRef: {
-                        documentUrl: source.sourceUrl,
-                        sectionId: item.identifier
-                    },
-                    order,
-                    isOptional: false
-                };
-            });
-
-        return {
-            chapters,
-            rawContentHash: crypto.createHash('sha256').update(JSON.stringify(data)).digest('hex'),
-            totalChapters: chapters.length,
-            totalTopics: chapters.reduce((sum, ch) => sum + ch.topics.length, 0)
-        };
-    },
-
-    async extractFromPdf(pdfBuffer: Buffer, source: CurriculumSourceConfig): Promise<ExtractedCurriculum> {
-        const data = await parsePdf(pdfBuffer);
-        const text = data.text;
-
-        // Simple chapter detection from PDF text
-        // In production, would use more sophisticated parsing
-        const chapterRegex = /(?:Chapter|CHAPTER|अध्याय|પાઠ)\s*(\d+)[\s:.-]*([^\n]+)/g;
-        const chapters = [];
-        let match;
-        let chapterNum = 0;
-
-        while ((match = chapterRegex.exec(text)) !== null) {
-            chapterNum++;
-            const title = match[2].trim();
-
-            // Extract topics from following text (simplified)
-            const chapterStart = match.index + match[0].length;
-            const nextChapter = chapterRegex.exec(text);
-            const chapterEnd = nextChapter ? nextChapter.index : text.length;
-            const chapterText = text.slice(chapterStart, chapterEnd);
-
-            const topicLines = chapterText.split('\n')
-                .map(l => l.trim())
-                .filter(l => l.length > 5 && /^[\d\w\-\•\*\.]/.test(l))
-                .slice(0, 20);
-
-            chapters.push({
-                chapterNumber: chapterNum,
-                chapterId: `CH${chapterNum}`,
-                title,
-                titleLocal: null,
-                topics: topicLines.map((t, idx) => ({
-                    topicId: `CH${chapterNum}_T${idx + 1}`,
-                    title: t.replace(/^[\d\w\-\•\*\.]\s*/, ''),
-                    titleLocal: null
-                })),
-                sourceRef: { documentUrl: source.sourceUrl },
-                order: chapterNum - 1
-            });
-        }
-
-        return {
-            chapters,
-            rawContentHash: crypto.createHash('sha256').update(pdfBuffer).digest('hex'),
-            totalChapters: chapters.length,
-            totalTopics: chapters.reduce((sum, ch) => sum + ch.topics.length, 0)
-        };
-    },
-
-    async extractFromHtml(html: string, source: CurriculumSourceConfig): Promise<ExtractedCurriculum> {
-        const $ = cheerio.load(html);
-        const chapters = [];
-
-        // Is this really a syllabus page? An error page, a "not found" page or a login page
-        // has headings too, and the scrape used to turn those into chapters of the school
-        // syllabus. Now such a page is refused: the school gets nothing instead of a wrong
-        // syllabus.
-        const pageText = $('body').text().replace(/\s+/g, ' ').trim().slice(0, 4000).toLowerCase();
-        const looksLikeAnErrorPage = [
-            'page not found', '404 not found', '404 error', 'access denied', 'please log in',
-            'sign in to continue', 'page you are looking for', 'does not exist', 'error 404',
-            'service unavailable', 'request failed', 'captcha', 'enable javascript',
-        ].some((phrase) => pageText.includes(phrase));
-        if (looksLikeAnErrorPage) {
-            throw new Error(`The page at ${source.sourceUrl} is not a syllabus page (it looks like an error or a login page), so nothing was taken from it.`);
-        }
-        // The page must at least say what it is about (a board, a class, a subject or a syllabus).
-        const looksLikeASyllabus = ['syllabus', 'curriculum', 'course structure', 'chapter', 'contents', 'subject', 'class ', 'standard']
-            .some((word) => pageText.includes(word));
-        if (!looksLikeASyllabus) {
-            throw new Error(`The page at ${source.sourceUrl} does not look like a syllabus, so nothing was taken from it.`);
-        }
-
-        // Try common selectors
-        const chapterElements = $(source.selectors?.chapterList || '.chapter, .unit, .module, h2, h3');
-
-        chapterElements.each((idx, el) => {
-            const $el = $(el);
-            const title = $el.find(source.selectors?.chapterTitle || 'h3, h4, .title').first().text().trim()
-                       || $el.text().trim().split('\n')[0];
-
-            if (!title || title.length < 3) return;
-
-            const topics: any[] = [];
-            const topicElements = $el.find(source.selectors?.chapterTopics || 'li, .topic, .sub-topic');
-
-            topicElements.each((tIdx, tEl) => {
-                const topicTitle = $(tEl).find(source.selectors?.topicTitle || 'span, .name').first().text().trim()
-                                || $(tEl).text().trim();
-                if (topicTitle && topicTitle.length > 2) {
-                    topics.push({
-                        topicId: `CH${idx + 1}_T${tIdx + 1}`,
-                        title: topicTitle,
-                        titleLocal: null
-                    });
+                const matching = (await diksha.findTextbooks({ boards, medium: med || undefined, grade, subject: diksha.dikshaSubject(subject) }))
+                    .filter(b => b.grades.includes(grade) && b.subjects.some(s => s.toLowerCase() === diksha.dikshaSubject(subject)));
+                // the class textbooks (one class, one subject) when there are any; books for many
+                // classes or subjects only when there is nothing else
+                const single = matching.filter(b => b.grades.length === 1 && b.subjects.length === 1);
+                const found = (single.length ? single : matching).sort((a, b) => rank(b) - rank(a)).slice(0, 3);
+                for (const b of found) {
+                    await saveBook(b, { board: b.boards.find(x => boards.includes(x)) || boards[0], medium: med || b.mediums[0], grade, subject: diksha.dikshaSubject(subject) });
                 }
-            });
-
-            chapters.push({
-                chapterNumber: idx + 1,
-                chapterId: `CH${idx + 1}`,
-                title,
-                titleLocal: null,
-                topics,
-                sourceRef: { documentUrl: source.sourceUrl },
-                order: idx
-            });
-        });
-
-        return {
-            chapters: chapters.length > 0 ? chapters : [{
-                chapterNumber: 1,
-                chapterId: 'CH1',
-                title: 'Full Document',
-                topics: [{ topicId: 'T1', title: 'Content extracted from HTML' }],
-                sourceRef: { documentUrl: source.sourceUrl },
-                order: 0
-            }],
-            rawContentHash: crypto.createHash('sha256').update(html).digest('hex'),
-            totalChapters: chapters.length || 1,
-            totalTopics: chapters.reduce((sum, ch) => sum + ch.topics.length, 0)
-        };
-    },
-
-    async extractFromOcr(content: any, source: CurriculumSourceConfig): Promise<ExtractedCurriculum> {
-        throw new Error('OCR extraction not yet implemented');
-    },
-
-    // ---------------------------------------------------------
-    // 5. Verification Against Alternatives
-    // ---------------------------------------------------------
-    async findAlternativeSources(source: CurriculumSourceConfig): Promise<any[]> {
-        return CurriculumSync.find({
-            board: source.board,
-            medium: source.medium,
-            class: source.class,
-            subject: source.subject,
-            academicYear: source.academicYear,
-            source: { $ne: source.source },
-            isActive: true
-        }).sort({ version: -1 });
-    },
-
-    async verifyAgainstAlternatives(extracted: ExtractedCurriculum, alternatives: any[]): Promise<{ status: 'VERIFIED' | 'PARTIAL' | 'MISMATCH'; details: string }> {
-        if (alternatives.length === 0) return { status: 'VERIFIED', details: 'No alternative sources for comparison' };
-
-        const alt = alternatives[0]; // Compare with latest alternative
-        const altChapters = alt.chapters;
-
-        let matched = 0;
-        let total = extracted.chapters.length;
-        const mismatches: string[] = [];
-
-        for (const ch of extracted.chapters) {
-            const altCh = altChapters.find((a: any) =>
-                a.chapterNumber === ch.chapterNumber ||
-                this.normalizeTitle(a.title) === this.normalizeTitle(ch.title)
-            );
-
-            if (altCh) {
-                const topicMatch = ch.topics.filter((t: any) =>
-                    altCh.topics.some((at: any) => this.normalizeTitle(at.title) === this.normalizeTitle(t.title))
-                ).length;
-
-                if (topicMatch > 0) matched++;
-                else mismatches.push(`Chapter ${ch.chapterNumber}: ${ch.title} - topics don't match`);
-            } else {
-                mismatches.push(`Chapter ${ch.chapterNumber}: ${ch.title} - missing in alternative`);
+                docs = await CurriculumSync.find(filter).sort({ publishedAt: -1 }).lean();
+            } catch (err: any) {
+                if (!docs.length) return none(`DIKSHA did not answer (${err.message}). Try again in a few minutes.`);
             }
         }
+        if (!docs.length) return none(`DIKSHA has no ${grade} ${subject} textbook for ${board}${med ? ` in ${med}` : ''} yet.`);
 
-        const matchRatio = total > 0 ? matched / total : 1;
-
-        if (matchRatio >= 0.9) return { status: 'VERIFIED', details: 'High match with alternative source' };
-        if (matchRatio >= 0.5) return { status: 'PARTIAL', details: `Partial match (${Math.round(matchRatio * 100)}%). Mismatches: ${mismatches.slice(0, 3).join('; ')}` };
-        return { status: 'MISMATCH', details: `Low match (${Math.round(matchRatio * 100)}%). ${mismatches.slice(0, 5).join('; ')}` };
-    },
-
-    normalizeTitle(title: string): string {
-        return title.toLowerCase()
-            .replace(/[^\w\s]/g, '')
-            .replace(/\s+/g, ' ')
-            .trim();
-    },
-
-    // ---------------------------------------------------------
-    // 6. Get Curriculum (Main API for all features)
-    // ---------------------------------------------------------
-    async getCurriculum(board: string, medium: string, class_: string, subject: string): Promise<any> {
-        const now = new Date();
-        const academicYear = this.getCurrentAcademicYear();
-
-        const curriculum = await CurriculumSync.findOne({
-            board,
-            medium,
-            class: class_,
-            subject,
-            academicYear,
-            isActive: true,
-            effectiveFrom: { $lte: now },
-            $or: [
-                { effectiveUntil: { $exists: false } },
-                { effectiveUntil: { $gte: now } }
-            ]
-        }).sort({ version: -1 });
-
-        if (!curriculum) {
-            return {
-                status: 'NOT_AVAILABLE',
-                message: `Official syllabus for ${board}/${medium}/${class_}/${subject} not available yet`,
-                board, medium, class: class_, subject,
-                academicYear,
-                chapters: [],
-                aiSuggestionAllowed: true
-            };
-        }
-
+        // the class textbook first (one subject, one class, not a teacher guide or workbook)
+        const score = (d: any) => (SUPPLEMENTARY.test(d.textbookName || '') ? -5 : 0) + (d.singleClass ? 3 : 0) + (d.totalChapters > 3 ? 1 : 0);
+        docs.sort((a, b) => score(b) - score(a));
+        const pick = (bookId && docs.find(d => d.sourceIdentifier === bookId || String(d._id) === bookId)) || docs[0];
         return {
-            status: curriculum.status,
-            curriculumId: curriculum._id,
-            version: curriculum.version,
-            board: curriculum.board,
-            medium: curriculum.medium,
-            class: curriculum.class,
-            subject: curriculum.subject,
-            academicYear: curriculum.academicYear,
-            language: curriculum.language,
-            chapters: curriculum.chapters.map(ch => ({
-                chapterNumber: ch.chapterNumber,
-                chapterId: ch.chapterId,
-                title: ch.title,
-                titleLocal: ch.titleLocal,
-                topics: ch.topics.map(t => ({
-                    topicId: t.topicId,
-                    title: t.title,
-                    titleLocal: t.titleLocal,
-                    subTopics: t.subTopics,
-                    learningOutcomes: t.learningOutcomes
-                })),
-                sourceRef: ch.sourceRef,
-                order: ch.order,
-                isOptional: ch.isOptional,
-                estimatedHours: ch.estimatedHours
-            })),
-            totalChapters: curriculum.totalChapters,
-            totalTopics: curriculum.totalTopics,
-            effectiveFrom: curriculum.effectiveFrom,
-            effectiveUntil: curriculum.effectiveUntil,
-            verifiedAt: curriculum.verifiedAt,
-            source: curriculum.source,
-            mismatchDetails: curriculum.mismatchDetails
+            ...shape(pick),
+            books: docs.map(d => ({ id: d.sourceIdentifier, name: d.textbookName, chapters: d.totalChapters, publishedAt: d.publishedAt, url: d.sourceUrl })),
         };
     },
 
-    getCurrentAcademicYear(): string {
-        const now = new Date();
-        const year = now.getMonth() >= 5 ? now.getFullYear() : now.getFullYear() - 1; // June start
-        return `${year}-${String(year + 1).slice(2)}`;
+    /** What DIKSHA has, for the dropdowns (cached 6 hours). */
+    async catalog(filters: { board?: string; medium?: string; class?: string } = {}) {
+        const f: Record<string, string[]> = {};
+        if (filters.board) { const b = diksha.dikshaBoards(filters.board); if (!b.length) return { total: 0, se_mediums: [], se_gradeLevels: [], se_subjects: [], se_boards: [] }; f.se_boards = b; }
+        if (filters.medium) f.se_mediums = [diksha.dikshaMedium(filters.medium)];
+        if (filters.class) f.se_gradeLevels = [diksha.dikshaGrade(filters.class)];
+        const key = JSON.stringify(f);
+        if (!Object.keys(f).length && facetCache && Date.now() - facetCache.at < 6 * 3600 * 1000) return facetCache.data;
+        const data = await diksha.facets(f);
+        if (!Object.keys(f).length) facetCache = { at: Date.now(), data };
+        return { ...data, filters: key };
     },
 
-    // ---------------------------------------------------------
-    // 7. Notification on Syllabus Change
-    // ---------------------------------------------------------
-    async notifySyllabusChange(curriculum: any): Promise<void> {
-        // Find affected users
-        const users = await require('../auth/user.model').default.find({
-            board: curriculum.board,
-            medium: curriculum.medium,
-            standard: curriculum.class,
-            $or: [
-                { 'teacherDetails.subject': curriculum.subject },
-                { subject: curriculum.subject }
-            ]
-        }).select('email firstName lastName');
+    /**
+     * The change watcher: the textbooks DIKSHA published or changed since the last run. A book the
+     * master keeps is read again; a changed one becomes a new version and goes to the review queue.
+     */
+    async watchChanges(): Promise<{ checked: number; kept: number; updated: number; errors: string[] }> {
+        if (watching) return { checked: 0, kept: 0, updated: 0, errors: ['already running'] };
+        watching = true;
+        const errors: string[] = [];
+        let kept = 0;
+        let updated = 0;
+        try {
+            const newest: any = await CurriculumSync.findOne({}).sort({ lastCheckedAt: -1 }).select('lastCheckedAt').lean();
+            const since = new Date((lastWatch || newest?.lastCheckedAt || new Date(Date.now() - 24 * 3600 * 1000)).getTime() - 60 * 60 * 1000);
+            const startedAt = new Date();
+            const changed = await diksha.changedSince(since);
+            const ids = new Set((await CurriculumSync.find({ sourceIdentifier: { $in: changed.map(b => b.identifier) }, isActive: true }).select('sourceIdentifier').lean()).map((d: any) => d.sourceIdentifier));
+            for (const book of changed.filter(b => ids.has(b.identifier))) {
+                kept++;
+                try {
+                    const cur: any = await CurriculumSync.findOne({ sourceIdentifier: book.identifier, isActive: true }).lean();
+                    const r = await saveBook(book, { board: cur?.board, medium: cur?.medium, grade: cur?.class, subject: cur?.subject });
+                    if (r.changed && r.doc) { updated++; await this.notifySyllabusChange(r.doc, r.previous); }
+                } catch (e: any) { errors.push(`${book.identifier}: ${e.message}`); }
+            }
+            lastWatch = startedAt;
+            return { checked: changed.length, kept, updated, errors };
+        } catch (e: any) {
+            errors.push(e.message);
+            return { checked: 0, kept, updated, errors };
+        } finally { watching = false; }
+    },
 
-        // Log for admin review queue
-        await require('../admin/settings.model').default.findOneAndUpdate(
+    /** Kept for the old route name. */
+    async runDailySync() {
+        const r = await this.watchChanges();
+        return { processed: r.kept, updated: r.updated, errors: r.errors, checked: r.checked };
+    },
+
+    getCurrentAcademicYear: academicYearNow,
+
+    /** A changed textbook goes to the admin review queue with what changed. */
+    async notifySyllabusChange(doc: any, previous: any): Promise<void> {
+        const before = new Set((previous?.chapters || []).map((c: any) => c.title));
+        const after = new Set((doc.chapters || []).map((c: any) => c.title));
+        const added = [...after].filter(t => !before.has(t));
+        const removed = [...before].filter(t => !after.has(t));
+        const Settings = require('../../admin/settings.model').default;
+        await Settings.findOneAndUpdate(
             { key: 'CURRICULUM_REVIEW_QUEUE' },
-            { $push: { value: { curriculumId: curriculum._id, affectedUsers: users.length, at: new Date() } } },
-            { upsert: true }
+            { $push: { value: { $each: [{ curriculumId: doc._id, textbook: doc.textbookName, board: doc.board, class: doc.class, subject: doc.subject, version: doc.version, added, removed, at: new Date() }], $slice: -200 } } },
+            { upsert: true },
         );
+        console.log(`[Curriculum] ${doc.board} ${doc.class} ${doc.subject} "${doc.textbookName}" changed on DIKSHA: version ${doc.version} (+${added.length} / -${removed.length} chapters)`);
+    },
+};
 
-        // Could send email/push notification here
-        console.log(`[Curriculum Sync] Syllabus changed: ${curriculum.board}/${curriculum.medium}/${curriculum.class}/${curriculum.subject} - ${users.length} users affected`);
-    }
+/** Start the watcher (every CURRICULUM_WATCH_MINUTES, default 20; "off" turns it off). */
+export const startCurriculumWatcher = () => {
+    const v = String(process.env.CURRICULUM_WATCH_MINUTES || '20');
+    if (v === 'off' || v === '0') return null;
+    const minutes = Math.max(5, Number(v) || 20);
+    const run = () => curriculumSyncService.watchChanges()
+        .then(r => { if (r.updated || r.errors.length) console.log(`[Curriculum watcher] DIKSHA changes ${r.checked}, ours ${r.kept}, updated ${r.updated}${r.errors.length ? `, errors: ${r.errors.slice(0, 3).join('; ')}` : ''}`); })
+        .catch(() => undefined);
+    const timer = setInterval(run, minutes * 60 * 1000);
+    timer.unref?.();
+    return timer;
 };

@@ -699,6 +699,9 @@ const startServer = async () => {
             console.warn('⚠️ [Seed] Skipping seed data — DB not ready yet:', seedErr.message);
         }
 
+        // the curriculum master follows DIKSHA: textbooks changed by a board are read again within minutes
+        require('./modules/minerva/services/curriculum_sync.service').startCurriculumWatcher();
+
         // no AI key stays in the database as plain text (sealed, or removed when it was only a copy of the .env)
         try {
             const { migrateAiKeysAtStart } = await import('./shared/utils/dynamicConfig');

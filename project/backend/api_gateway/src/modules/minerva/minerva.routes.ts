@@ -2,7 +2,7 @@
 import express from 'express';
 import { minervaController } from './minerva.controller';
 import { exportMinervaAnswer } from '../../shared/services/files/exportRoutes';
-import { authMiddleware, guestOrAuthMiddleware } from '../../shared/middleware/auth.middleware';
+import { authMiddleware, guestOrAuthMiddleware, adminMiddleware } from '../../shared/middleware/auth.middleware';
 
 import multer from 'multer';
 import path from 'path';
@@ -187,32 +187,36 @@ router.get('/spaced-repetition/due-reviews', authMiddleware, async (req: any, re
 router.get('/chapter-pdf/download', minervaController.generateChapterPdf);
 router.get('/chapter-pdf/details', minervaController.getChapterPdfDetails);
 
-// ─── PHASE B: CURRICULUM SYNC (Track W) ───────────────────────
+// ─── CURRICULUM MASTER (official textbooks from DIKSHA) ───────
 import { curriculumSyncService } from './services/curriculum_sync.service';
-router.get('/curriculum/sync/status', authMiddleware, async (req: any, res: any) => {
+const curriculumFail = (res: any, err: any) => {
+    const ref = Math.random().toString(36).slice(2, 10);
+    console.error(`[curriculum] ref ${ref}`, err);
+    res.status(500).json({ success: false, message: `Something went wrong (ref ${ref})` });
+};
+// the change watcher, run now (admin): which textbooks changed on DIKSHA since the last run
+router.post('/curriculum/sync/run', authMiddleware, adminMiddleware, async (_req: any, res: any) => {
+    try { res.json({ success: true, ...(await curriculumSyncService.runDailySync()) }); } catch (err) { curriculumFail(res, err); }
+});
+// what DIKSHA has (boards, mediums, classes, subjects with their number of textbooks), for the dropdowns
+router.get('/curriculum/catalog', guestOrAuthMiddleware, async (req: any, res: any) => {
     try {
-        const result = await curriculumSyncService.runDailySync();
-        res.json({ success: true, ...result });
+        const q = req.query || {};
+        res.json({ success: true, catalog: await curriculumSyncService.catalog({ board: q.board ? String(q.board) : undefined, medium: q.medium ? String(q.medium) : undefined, class: q.class ? String(q.class) : undefined }) });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        res.status(502).json({ success: false, code: 'SOURCE_UNAVAILABLE', message: 'DIKSHA did not answer. Try again in a few minutes.' });
     }
 });
-router.get('/curriculum/:board/:medium/:class/:subject', authMiddleware, async (req: any, res: any) => {
+router.get('/curriculum/sources', authMiddleware, (_req: any, res: any) => {
+    res.json({ success: true, sources: curriculumSyncService.getSourceRegistry() });
+});
+// the chapters of one board / medium / class / subject (?book= picks one of the textbooks found)
+router.get('/curriculum/:board/:medium/:class/:subject', guestOrAuthMiddleware, async (req: any, res: any) => {
     try {
         const { board, medium, class: class_, subject } = req.params;
-        const curriculum = await curriculumSyncService.getCurriculum(board, medium, class_, subject);
-        res.json({ success: true, curriculum });
-    } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
-    }
-});
-router.get('/curriculum/sources', authMiddleware, async (req: any, res: any) => {
-    try {
-        const sources = curriculumSyncService.getSourceRegistry();
-        res.json({ success: true, sources });
-    } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
-    }
+        const curriculum = await curriculumSyncService.getCurriculum(board, medium === '-' ? '' : medium, class_, subject, req.query?.book ? String(req.query.book) : undefined);
+        res.status(curriculum.status === 'NOT_AVAILABLE' ? 404 : 200).json({ success: curriculum.status !== 'NOT_AVAILABLE', curriculum });
+    } catch (err) { curriculumFail(res, err); }
 });
 
 // ─── PHASE B: MEDIA & LANGUAGE ENGINE (Track V) ───────────────
@@ -743,8 +747,6 @@ router.post('/exam-generator/paper/from-old-paper', authMiddleware, async (req: 
 // ─── PHASE C: SCHOOL FILES PROXY (B-17) ─────────────────────────
 router.use('/school/files', schoolFilesProxyRouter);
 
-// Initialize NEP presets on startup
-nepBlueprintPresetsService.initializePresets().catch(console.error);
 
 export default router;
 // Touched for rebuild

@@ -5,7 +5,7 @@
 //
 // If there is no curriculum for that class, the caller is told so — the screen then says that
 // the questions are not from the syllabus. Nothing is invented silently.
-import CurriculumSync from './models/curriculum_sync.model';
+import { curriculumSyncService } from './services/curriculum_sync.service';
 
 export interface ChapterGround {
   /** The chapter of the curriculum master was found. */
@@ -78,17 +78,12 @@ export const findChapterGround = async (p: {
     return { ...empty, reason: 'The board, class or subject is not known, so the questions are not from the syllabus.' };
   }
 
-  // the curriculum of that board, class and subject (the newest one that is in force)
-  const filter: any = {
-    board: { $regex: `^${esc(board)}$`, $options: 'i' },
-    class: { $regex: `^${esc(className)}$`, $options: 'i' },
-    subject: { $regex: `^${esc(subject)}$`, $options: 'i' },
-    isActive: true,
-  };
-  if (p.medium) filter.medium = { $regex: `^${esc(norm(p.medium))}$`, $options: 'i' };
-  if (p.academicYear) filter.academicYear = { $regex: `^${esc(norm(p.academicYear))}$`, $options: 'i' };
-
-  const docs: any[] = await CurriculumSync.find(filter).sort({ effectiveFrom: -1, version: -1 }).limit(5).lean();
+  // the curriculum of that board, medium, class and subject: the master (read from DIKSHA when it has none yet)
+  const cur: any = await curriculumSyncService.getCurriculum(String(p.board || ''), String(p.medium || ''), String(p.className || ''), String(p.subject || ''));
+  const docs: any[] = cur.status === 'NOT_AVAILABLE' ? [] : [cur];
+  if (!docs.length && cur.message) {
+    return { ...empty, reason: `${cur.message} The questions are not from the syllabus.` };
+  }
   if (!docs.length) {
     return { ...empty, reason: `There is no curriculum for ${p.board} · class ${p.className} · ${p.subject} yet, so the questions are not from the syllabus.` };
   }

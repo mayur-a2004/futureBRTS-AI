@@ -25,6 +25,21 @@ const generateLiveExamQuestions = async (
         logger.error(`[LiveExamController] Error fetching past questions: ${e}`);
     }
 
+    // the ground: the chapter of the official textbook (curriculum master) and, when uploaded, its pages
+    let ground = '';
+    let grounded = false;
+    try {
+        const { findChapterGround, groundBlock } = require('./groundedQuestions');
+        const g = await findChapterGround({ board, medium: language, className: standard, subject, topic });
+        ground += groundBlock(g);
+        grounded = g.found;
+        const { bookTool } = require('./textbooks');
+        const pages = await bookTool(`${subject} ${topic}`, standard);
+        if (pages.ok) { grounded = true; ground += '\n\nTEXTBOOK PAGES (write the questions from these):\n' + pages.items.map((i: any) => `[${i.title}]\n${i.text}`).join('\n\n'); }
+    } catch (e) {
+        logger.error(`[LiveExamController] ground lookup failed: ${e}`);
+    }
+
     const seed = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
     const excludeInstructions = excludeList.length > 0
         ? `\nCRITICAL EXCLUSION LIST: You MUST NOT generate any of the following questions (they were already used in recent sessions):\n${excludeList.map((q, idx) => `${idx + 1}. "${q}"`).join('\n')}`
@@ -47,7 +62,10 @@ VARIETY & DEPTH REQUIREMENT:
 
 CRITICAL INSTRUCTION: You MUST write the ENTIRE question text, ALL 4 options (A, B, C, D), and the explanation strictly in the "${language}" language (for example, if ${language} is Gujarati write in Gujarati script, if Hindi write in Devanagari Hindi script, if English write in English).
 
-Generate exactly ${totalQuestions} high-quality Multiple Choice Questions (MCQs) for this topic.
+${ground}
+
+Generate exactly ${totalQuestions} Multiple Choice Questions (MCQs) for this topic.${grounded ? ' Use only what the syllabus chapter and the textbook pages above contain.' : ''}
+Every question has exactly 4 different options and exactly one correct option; "correctAnswer" is its index (0, 1, 2 or 3). Check the answer before writing it.
 Respond ONLY with a raw JSON array. Do NOT use markdown code blocks or backticks.
 Format:
 [
@@ -67,8 +85,8 @@ Format:
             { role: 'system', content: 'You generate accurate curriculum-aligned MCQ exam papers in JSON format with maximum question variety.' },
             { role: 'user', content: prompt }
         ];
-        // Set temperature to 0.7 for high randomness and creativity, avoiding repetitions
-        const res = await getProviderResponse(messages, { jsonMode: true, maxTokens: 4000, temperature: 0.7, taskType: 'chat' });
+        // variety comes from the exclusion list and the seed; a low temperature keeps the answers right
+        const res = await getProviderResponse(messages, { jsonMode: true, maxTokens: 4000, temperature: 0.4, taskType: 'chat' });
         let text = res?.choices?.[0]?.message?.content || '[]';
         if (text.includes('```')) {
             text = text.replace(/```json/gi, '').replace(/```/g, '').trim();
@@ -77,15 +95,20 @@ Format:
         const list = Array.isArray(parsed) ? parsed : (parsed.questions || parsed.data || []);
         
         if (Array.isArray(list) && list.length > 0) {
-            const mapped = list.map((q: any, idx: number) => ({
-                question_number: idx + 1,
-                question: q.question || `Question ${idx + 1} on ${topic}`,
-                options: Array.isArray(q.options) && q.options.length >= 4 ? q.options.slice(0, 4) : ['Option A', 'Option B', 'Option C', 'Option D'],
-                correctAnswer: typeof q.correctAnswer === 'number' ? q.correctAnswer : 0,
-                marks: q.marks || 1,
-                topic: q.topic || topic,
-                explanation: q.explanation || 'Refer to textbook concepts for detailed solution.'
-            }));
+            const letter: Record<string, number> = { A: 0, B: 1, C: 2, D: 3 };
+            const mapped = list
+                .map((q: any) => {
+                    const options = Array.isArray(q.options) ? q.options.map((o: any) => String(o ?? '').trim()) : [];
+                    const raw = q.correctAnswer;
+                    const answer = typeof raw === 'number' ? raw : typeof raw === 'string' && /^[0-3]$/.test(raw.trim()) ? Number(raw.trim()) : letter[String(raw || '').trim().toUpperCase()];
+                    const question = String(q.question || '').trim();
+                    const valid = question && options.length === 4 && options.every((o: string) => o) && new Set(options.map((o: string) => o.toLowerCase())).size === 4
+                        && Number.isInteger(answer) && answer >= 0 && answer <= 3;
+                    return valid ? { question, options, correctAnswer: answer, marks: Number(q.marks) > 0 ? Number(q.marks) : 1, topic: q.topic || topic, explanation: String(q.explanation || '').trim() } : null;
+                })
+                .filter(Boolean)
+                .map((q: any, idx: number) => ({ question_number: idx + 1, ...q }));
+            if (mapped.length < list.length) logger.warn(`[LiveExamController] ${list.length - mapped.length} question(s) without a valid answer key were dropped`);
 
             return mapped.slice(0, totalQuestions);
         }
@@ -107,18 +130,24 @@ export const liveExamController = {
 
             const {
                 mode = 'PEER_GROUP',
-                standard = '10',
-                board = 'CBSE',
-                subject = 'Science',
-                topic = 'General',
+                standard,
+                board,
+                subject,
+                topic,
                 totalQuestions = 10,
                 durationMinutes = 15,
                 language = 'English',
                 title
             } = req.body;
 
+            if (!standard || !board || !subject || !topic) {
+                return res.status(400).json({ success: false, code: 'VALIDATION_FAILED', message: 'standard, board, subject and topic are required.' });
+            }
             const roomCode = 'LIVE-' + Math.floor(1000 + Math.random() * 9000);
             const questions = await generateLiveExamQuestions(subject, standard, topic, board, Number(totalQuestions) || 10, language);
+            if (!questions.length) {
+                return res.status(503).json({ success: false, code: 'NO_QUESTIONS', message: 'The questions could not be made right now (the AI is not connected or gave no checked answers). Try again.' });
+            }
 
             const room = new LiveExamRoom({
                 roomCode,

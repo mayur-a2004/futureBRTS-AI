@@ -106,7 +106,7 @@ const MinervaKnowledgeNodeSchema = new Schema({
     order_index: { type: Number, default: 0 },
     index_code: { type: String, default: '1.1' },
     weightage_marks: { type: Number, default: 5 },
-    is_board_high_priority: { type: Boolean, default: true },
+    is_board_high_priority: { type: Boolean, default: false },
     explanation_simple: { type: String, default: '' },
     explanation_detailed: { type: String, default: '' },
     real_world_example: { type: String, default: '' },

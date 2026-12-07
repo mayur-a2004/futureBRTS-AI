@@ -121,7 +121,7 @@ const getOrCreateProfile = async (userId: string) => {
 
     if (!profile) {
         let education_type = 'school';
-        let grade_level = userStandard ? (userStandard.startsWith('class_') ? userStandard : `class_${userStandard}`) : 'class_10';
+        let grade_level = userStandard ? (userStandard.startsWith('class_') ? userStandard : `class_${userStandard}`) : '';
         let onboarding_done = false;
 
         try {
@@ -130,7 +130,7 @@ const getOrCreateProfile = async (userId: string) => {
                 const stage = onboarding.life_stage;
                 if (stage === 'School (8-10)' || stage === 'High School (11-12)') {
                     education_type = 'school';
-                    grade_level = stage === 'School (8-10)' ? 'class_10' : 'class_12';
+                    grade_level = userStandard ? grade_level : '';  // the class is asked, never guessed from the life stage
                 } else if (stage && stage.toLowerCase().includes('college')) {
                     education_type = 'college';
                     grade_level = 'undergraduate';
@@ -645,8 +645,8 @@ export const minervaController = {
                     }
                 }
 
-                const board = intent.board || profile.board || 'gseb';
-                const grade = intent.grade_level || profile.grade_level || '11_COMMERCE';
+                const board = intent.board || profile.board || '';
+                const grade = intent.grade_level || profile.grade_level || '';
 
                 // Truncate file content if passing to roadmap to keep it within safe token limits (e.g. max 3000 chars)
                 const sourceContent = fullExtractedText ? fullExtractedText.substring(0, 3000) : undefined;
@@ -698,7 +698,7 @@ export const minervaController = {
                             status: i === 0 ? 'UNLOCKED' : 'LOCKED',
                             order_index: n.order_index || i + 1,
                             index_code: n.index_code || `1.${i + 1}`,
-                            weightage_marks: n.weightage_marks || (n.priority === 'HIGH' ? 5 : 3),
+                            weightage_marks: n.weightage_marks || 0,
                             is_board_high_priority: n.priority === 'HIGH',
                             explanation_simple: n.explanation_simple || '',
                             explanation_detailed: n.explanation_detailed || '',
@@ -722,14 +722,14 @@ export const minervaController = {
 
                     const originalReply = `✅ Tera roadmap ready hai! 🎓
 
-**${roadmapData.title}** ke liye maine **${roadmapData.nodes.length} topics** create kiye hain — HIGH priority se start kar rahe hain.
+**${roadmapData.title}** ke liye maine **${roadmapData.nodes.length} topics** create kiye hain — book ke order mein.
 
 Pehla topic **"${roadmapData.nodes[0]?.title}"** already unlock hai. Chalo padhe! 👇`;
 
                     if (targetLang === 'english') {
                         reply = `✅ Your roadmap is ready! 🎓
 
-I have created **${roadmapData.nodes.length} topics** for **${roadmapData.title}** — starting with HIGH priority first.
+I have created **${roadmapData.nodes.length} topics** for **${roadmapData.title}**, in the order of the book.
 
 The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's study! 👇`;
                     } else if (targetLang !== 'hinglish') {
@@ -781,10 +781,10 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
                 if (!metadata) metadata = {};
                 const parsedTopic = studentQuery.replace('/lab', '').trim();
                 metadata.lab_config = {
-                    subject: 'physics', // default subject fallback
+                    subject: '',
                     topic: parsedTopic,
-                    grade_level: profile.grade_level || 'class_10',
-                    board: profile.board || 'cbse',
+                    grade_level: profile.grade_level || '',
+                    board: profile.board || '',
                     sensitivity_level: 0,
                     content_layers: ['text', 'diagram', 'youtube', 'threejs', 'sketchfab'],
                     diagram_type: 'dynamic_mermaid',
@@ -811,8 +811,8 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
                 metadata.lab_config = {
                     subject: 'mathematics',
                     topic: parsedTopic + ' Coding',
-                    grade_level: profile.grade_level || 'class_10',
-                    board: profile.board || 'cbse',
+                    grade_level: profile.grade_level || '',
+                    board: profile.board || '',
                     sensitivity_level: 0,
                     content_layers: ['text', 'sandbox', 'sketchfab'],
                     diagram_type: null,
@@ -2678,8 +2678,8 @@ ${ans.correction ? `- *Ideal Correction:* ${ans.correction}` : ''}`;
                 session.title,
                 type,
                 language,
-                profile.grade_level || 'class_10',
-                profile.board || 'cbse'
+                profile.grade_level || '',
+                profile.board || ''
             );
 
             // Save generated material to user's history
@@ -3438,94 +3438,61 @@ Guidelines:
         }
     },
 
+    // The official textbook of a chapter. No PDF is made up here: the reader is sent to the board's
+    // textbook on DIKSHA (direct=true), or shown a short page with the official chapter list and the
+    // link. When the master has no textbook, it says so.
     generateChapterPdf: async (req: Request | any, res: Response) => {
+        const escHtml = (s: any) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as any)[c]);
         try {
-            const { chapterTitle, board, standard, subject, medium, subtopics, direct } = req.query;
-            const b = (board || 'GSEB').toString();
-            const std = (standard || '10').toString();
-            const sub = (subject || 'Mathematics').toString();
-            const rawTitle = (chapterTitle || 'Chapter 1: Official Textbook Module').toString();
-            const med = (medium || 'Gujarati').toString();
-
+            const { chapterTitle, board, standard, subject, medium, direct, book } = req.query;
+            if (!board || !standard || !subject) return res.status(400).json({ success: false, code: 'VALIDATION_FAILED', message: 'board, standard and subject are required.' });
             const { resolveOfficialCurriculum } = require('./services/curriculum_resolver.service');
-            const curriculumInfo = await resolveOfficialCurriculum(b, med, std, sub);
-
-            // If direct PDF/Portal link is requested and available, redirect to official government source
-            if (direct === 'true' && curriculumInfo && (curriculumInfo.officialPdfUrl || curriculumInfo.officialBookUrl)) {
-                const targetUrl = curriculumInfo.officialPdfUrl || curriculumInfo.officialBookUrl;
-                if (targetUrl && targetUrl.startsWith('http')) {
-                    return res.redirect(targetUrl);
-                }
+            const cur = await resolveOfficialCurriculum(String(board), String(medium || ''), String(standard), String(subject), book ? String(book) : undefined);
+            if (direct === 'true') {
+                if (cur.found && cur.officialBookUrl) return res.redirect(cur.officialBookUrl);
+                return res.status(404).json({ success: false, code: 'NOT_FOUND', message: cur.error || 'Official textbook not available.' });
             }
-
-            const subs = subtopics ? subtopics.toString().split(',') : ['1. Pehle Samjho / Why (Motivation & Context)', '2. Kya Hai / What (Definitions & Concepts)', '3. Kaise Kaam Karta Hai / How (Mechanism & Analysis)', '4. Kahan Use Hota Hai / Where (Applications)', '5. Summary & Exam Board Blueprint'];
-
-            const PDFDocument = require('pdfkit');
-            const doc = new PDFDocument({ 
-                layout: 'portrait', 
-                size: 'A4',
-                margin: 40,
-                bufferPages: true 
-            });
-
-            // Safe String Sanitizer for PDFKit Helvetica font
-            const safePdfText = (input: string, fallback: string = 'Official Chapter Material') => {
-                if (!input) return fallback;
-                const asciiClean = input.replace(/[^\x20-\x7E]/g, ' ').replace(/\s+/g, ' ').trim();
-                return asciiClean.length > 2 ? asciiClean : `${fallback} (${input.substring(0, 30)})`.replace(/[^\x20-\x7E]/g, '');
-            };
-
-            const safeTitle = safePdfText(rawTitle, 'Official Textbook Chapter');
-            const safeSub = safePdfText(sub, 'Subject Notes');
-            const sourceAuthority = curriculumInfo?.referenceSource || `${b.toUpperCase()} SCERT / NCERT / DIKSHA Portal`;
-            const officialUrl = curriculumInfo?.officialBookUrl || curriculumInfo?.officialSyllabusUrl || 'https://ncert.ncert.org.in';
-
-            const cleanFileName = `${b}_Class${std}_${safeSub}_${safeTitle}`.replace(/[^a-zA-Z0-9]/g, '_');
-            res.setHeader('Content-Type', 'application/pdf');
-            res.setHeader('Content-Disposition', `inline; filename="${cleanFileName}.pdf"`);
-
-            doc.pipe(res);
-
-            // Title Banner
-            doc.rect(40, 40, 515, 65).fillColor('#1e1b4b').fill();
-            doc.font('Helvetica-Bold').fontSize(14).fillColor('#ffffff').text(`OFFICIAL GOVERNMENT TEXTBOOK MODULE (${b.toUpperCase()})`, 55, 52);
-            doc.font('Helvetica').fontSize(8.5).fillColor('#fbbf24').text(`BOARD: ${b.toUpperCase()} | CLASS: ${std} | SUBJECT: ${safeSub.toUpperCase()} | MEDIUM: ${med.toUpperCase()}`, 55, 74);
-
-            doc.moveDown(3);
-            doc.font('Helvetica-Bold').fontSize(13).fillColor('#0f172a').text(`Chapter Title: ${safeTitle}`);
-            doc.font('Helvetica').fontSize(8.5).fillColor('#475569').text(`Government Authority: ${safePdfText(sourceAuthority)} | Portal: ${safePdfText(officialUrl)}`);
-            doc.moveDown(0.5);
-
-            doc.rect(40, doc.y, 515, 2).fillColor('#6366f1').fill();
-            doc.moveDown(1);
-
-            doc.font('Helvetica-Bold').fontSize(11).fillColor('#4f46e5').text('Official Textbook Chapter Learning Sections & Exercise Topics:');
-            doc.moveDown(0.5);
-
-            subs.forEach((st: string, idx: number) => {
-                const safeSt = safePdfText(st, `Subtopic ${idx + 1}`);
-                doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#1e293b').text(`${idx + 1}. ${safeSt}`);
-                doc.font('Helvetica').fontSize(8.5).fillColor('#334155').text(`Official ${b} Textbook Concept Coverage: Key definitions, formulas, real-world applications, and step-by-step solved exercises for ${safeSt}.`);
-                doc.moveDown(0.4);
-            });
-
-            doc.moveDown(1);
-            doc.font('Helvetica-Bold').fontSize(11).fillColor('#4f46e5').text('Board Examination Blueprint & Syllabus Weightage:');
-            doc.moveDown(0.5);
-            doc.font('Helvetica').fontSize(8.5).fillColor('#334155').text(`- Board Weightage: 8 to 14 Marks in ${b} Class ${std} ${safeSub} Board Examinations.`);
-            doc.text(`- Medium of Instruction: ${med}. Solved textbook exercises, grammar rules, and key definitions included.`);
-            doc.text(`- Official Source Verification: 100% aligned with official ${safePdfText(sourceAuthority)} government textbook syllabus.`);
-            doc.text(`- Direct Government Portal: ${safePdfText(officialUrl)}`);
-
-            doc.moveDown(2);
-            doc.font('Helvetica-Oblique').fontSize(8).fillColor('#94a3b8').text(`Official ${b} Class ${std} Government Textbook Curriculum System • ${safePdfText(sourceAuthority)} (${med} Medium)`, { align: 'center' });
-
-            doc.end();
+            const wanted = String(chapterTitle || '').toLowerCase();
+            const rows = (cur.chapters || []).map((c: any) => `<li${wanted && String(c.chapter_name).toLowerCase().includes(wanted) ? ' style="font-weight:bold"' : ''}>${escHtml(c.chapter_number)}. ${escHtml(c.chapter_name)}</li>`).join('');
+            const body = cur.found
+                ? `<h2>${escHtml(cur.bookTitle)}</h2><p>${escHtml(cur.referenceSource)}${cur.edition ? ` · ${escHtml(cur.edition)}` : ''}</p><ol style="list-style:none;padding:0">${rows}</ol><p><a href="${escHtml(cur.officialBookUrl)}" target="_blank" rel="noopener">Open the official textbook on DIKSHA</a></p>`
+                : `<p>${escHtml(cur.error || 'Official textbook not available.')}</p>`;
+            res.setHeader('Content-Type', 'text/html; charset=utf-8');
+            return res.status(cur.found ? 200 : 404).send(`<!doctype html><html><head><meta charset="utf-8"><title>Official textbook</title></head><body style="font-family:sans-serif;padding:16px">${body}</body></html>`);
         } catch (err: any) {
-            console.error('[generateChapterPdf Error]', err);
-            res.status(500).json({ success: false, error: err.message });
+            const ref = Math.random().toString(36).slice(2, 10);
+            console.error(`[chapter-pdf] ref ${ref}`, err);
+            return res.status(500).json({ success: false, message: `Something went wrong (ref ${ref})` });
         }
     },
+
+    getChapterPdfDetails: async (req: Request | any, res: Response) => {
+        try {
+            const { board, standard, subject, medium, book } = req.query;
+            if (!board || !standard || !subject) return res.status(400).json({ success: false, code: 'VALIDATION_FAILED', message: 'board, standard and subject are required.' });
+            const { resolveOfficialCurriculum } = require('./services/curriculum_resolver.service');
+            const result = await resolveOfficialCurriculum(String(board), String(medium || ''), String(standard), String(subject), book ? String(book) : undefined);
+            if (!result.found) return res.status(404).json({ success: false, error: result.error || 'Official curriculum not found.' });
+            return res.json({
+                success: true,
+                board: result.board,
+                class_level: result.class_level,
+                subject: result.subject,
+                medium: result.medium,
+                textbook_name: result.bookTitle,
+                edition: result.edition,
+                official_book_url: result.officialBookUrl,
+                reference_source: result.referenceSource,
+                chapters: result.chapters.map((ch: any) => ch.chapter_name),
+                books: result.books,
+            });
+        } catch (err: any) {
+            const ref = Math.random().toString(36).slice(2, 10);
+            console.error(`[chapter-details] ref ${ref}`, err);
+            return res.status(500).json({ success: false, message: `Something went wrong (ref ${ref})` });
+        }
+    },
+
 
     saveSmartBoardSession: async (req: any, res: Response) => {
         try {
@@ -3619,59 +3586,14 @@ Guidelines:
         }
     },
 
-    getChapterPdfDetails: async (req: Request | any, res: Response) => {
-        try {
-            const { chapterTitle, board, standard, subject, medium } = req.query;
-            const b = (board || 'CBSE').toString();
-            const std = (standard || '10').toString();
-            const sub = (subject || 'Mathematics').toString();
-            const title = (chapterTitle || 'Chapter 1: Real Numbers').toString();
-            const med = (medium || 'English').toString();
-
-            const promptMsg = `Provide exact official textbook chapter study details for Chapter: "${title}". Board: ${b}. Standard/Grade: Class ${std}. Subject: ${sub}. Medium/Language: ${med}. Include key definitions, formulas, board exam weightage marks, and 3 sample textbook solved questions with step-by-step solutions in ${med} language. Return output formatted as clean JSON with fields: summary, weightage, keyFormulas (array of strings), solvedQuestions (array of {question, solution}).`;
-
-            let aiOutput: any = null;
-            try {
-                const aiRes = await getProviderResponse([{ role: 'user', content: promptMsg }], { jsonMode: true });
-                const content = aiRes?.choices?.[0]?.message?.content || aiRes?.message || aiRes?.output;
-                if (content) {
-                    aiOutput = JSON.parse(content);
-                }
-            } catch (e) {}
-
-            return res.json({
-                success: true,
-                board: b,
-                standard: std,
-                subject: sub,
-                chapterTitle: title,
-                medium: med,
-                pdfDownloadUrl: `/api/v1/minerva/chapter-pdf/download?chapterTitle=${encodeURIComponent(title)}&board=${encodeURIComponent(b)}&standard=${encodeURIComponent(std)}&subject=${encodeURIComponent(sub)}&medium=${encodeURIComponent(med)}`,
-                details: aiOutput || {
-                    summary: `Official ${b} Class ${std} Textbook chapter coverage for ${title} in ${med} medium.`,
-                    weightage: '8-12 Marks in Board Examination',
-                    keyFormulas: [
-                        'Euclid\'s Division Lemma: a = bq + r (0 <= r < b)',
-                        'Fundamental Theorem of Arithmetic: HCF(a,b) * LCM(a,b) = a * b',
-                        'Proof of Irrationality for prime square roots'
-                    ],
-                    solvedQuestions: [
-                        { question: 'Find HCF of 135 and 225 using Euclid Division Algorithm', solution: '225 = 135 * 1 + 90; 135 = 90 * 1 + 45; 90 = 45 * 2 + 0. Hence HCF = 45.' }
-                    ]
-                }
-            });
-        } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
-        }
-    },
-
     getOfficialChapters: async (req: Request | any, res: Response) => {
         try {
             const { board, standard, subject, medium, book } = req.query;
-            const b = (board || 'gseb').toString();
-            const std = (standard || '10').toString();
-            const sub = (subject || 'mathematics').toString();
-            const med = (medium || 'gujarati').toString();
+            if (!board || !standard || !subject) return res.status(400).json({ success: false, code: 'VALIDATION_FAILED', message: 'board, standard and subject are required.' });
+            const b = board.toString();
+            const std = standard.toString();
+            const sub = subject.toString();
+            const med = (medium || '').toString();
             const bk = book ? book.toString() : undefined;
 
             const { resolveOfficialCurriculum } = require('./services/curriculum_resolver.service');
@@ -3691,7 +3613,9 @@ Guidelines:
                     official_book_url: result.officialBookUrl,
                     official_syllabus_url: result.officialSyllabusUrl,
                     reference_source: result.referenceSource,
-                    chapters: result.chapters.map(ch => ch.chapter_name)
+                    chapters: result.chapters.map(ch => ch.chapter_name),
+                    chapter_details: result.chapters,
+                    books: result.books
                 });
             }
 
