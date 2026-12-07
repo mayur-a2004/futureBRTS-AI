@@ -68,8 +68,8 @@ export const GoogleOneTapPrompt: React.FC = () => {
 
   const handleOneTapCallback = async (response: any) => {
     try {
-      const API_URL = (import.meta as any).env?.VITE_API_URL || 'http://localhost:7001';
-      const res = await axios.post(`${API_URL}/api/auth/google-one-tap`, {
+      // same site as the page (never a build-time address of another server)
+      const res = await axios.post('/api/auth/google-one-tap', {
         credential: response.credential
       });
 

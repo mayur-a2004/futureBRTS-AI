@@ -133,8 +133,7 @@ export default function GuestChat() {
         setIsTyping(true);
 
         try {
-            const API_URL = (import.meta as any).env?.VITE_API_URL || 'http://localhost:7001';
-            const res = await axios.post(`${API_URL}/api/guest/chat`, {
+            const res = await axios.post('/api/guest/chat', {
                 message: finalPrompt,
                 attachments: currentAttachments,
                 history: messages.concat(userMsg),

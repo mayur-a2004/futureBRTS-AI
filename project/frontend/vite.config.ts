@@ -25,6 +25,12 @@ export default defineConfig({
                     });
                 },
             },
+            // the live connection (quiz battle, notices, build progress) goes to the same gateway
+            '/socket.io': {
+                target: 'http://127.0.0.1:7001',
+                changeOrigin: true,
+                ws: true,
+            },
             '/downloads': {
                 target: 'http://127.0.0.1:7001',
                 changeOrigin: true,

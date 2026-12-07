@@ -18,8 +18,8 @@ export const AIMemoryCompanionWidget: React.FC = () => {
           return;
         }
 
-        const API_URL = (import.meta as any).env?.VITE_API_URL || 'http://localhost:7001';
-        const res = await axios.get(`${API_URL}/api/minerva/student-digest`, {
+        // same site as the page: the login token never goes to another server
+        const res = await axios.get('/api/minerva/student-digest', {
           headers: { Authorization: `Bearer ${token}` }
         });
 

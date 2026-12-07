@@ -1016,7 +1016,7 @@ export const SchoolManagementAdmin: React.FC = () => {
 <!-- Paste this single line inside any School ERP HTML <body> tag -->
 
 <script 
-  src="http://localhost:7001/sdk/future-ai.js" 
+  src="${window.location.origin}/sdk/future-ai.js" 
   data-tenant="${embedModalTenant.orgId}" 
   data-api-key="${embedModalTenant.apiKey || 'YOUR_API_KEY'}">
 </script>`}
@@ -1024,7 +1024,7 @@ export const SchoolManagementAdmin: React.FC = () => {
               {codeTab === 'nodejs' && `const axios = require('axios');
 
 async function gradeHomework() {
-  const response = await axios.post('http://localhost:7001/api/v1/tenant/grade-homework', {
+  const response = await axios.post('${window.location.origin}/api/v1/tenant/grade-homework', {
     tenantId: '${embedModalTenant.orgId}',
     externalId: 'STUDENT_ID',
     studentName: 'STUDENT_NAME',
@@ -1041,7 +1041,7 @@ async function gradeHomework() {
 
               {codeTab === 'python' && `import requests
 
-url = "http://localhost:7001/api/v1/tenant/grade-homework"
+url = "${window.location.origin}/api/v1/tenant/grade-homework"
 headers = {
     "X-Tenant-Org-ID": "${embedModalTenant.orgId}",
     "X-API-Key": "${embedModalTenant.apiKey || 'YOUR_API_KEY'}"
@@ -1058,7 +1058,7 @@ response = requests.post(url, json=payload, headers=headers)
 print(response.json())`}
 
               {codeTab === 'php' && `<?php
-$ch = curl_init('http://localhost:7001/api/v1/tenant/grade-homework');
+$ch = curl_init('${window.location.origin}/api/v1/tenant/grade-homework');
 $payload = json_encode([
     'tenantId' => '${embedModalTenant.orgId}',
     'externalId' => 'STUDENT_ID',

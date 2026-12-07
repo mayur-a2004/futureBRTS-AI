@@ -11,6 +11,7 @@ import { io } from 'socket.io-client';
 import { toast } from 'react-toastify';
 import CollageProjectModal from '@/components/builder/CollageProjectModal';
 import AnswerDownload from '@/components/common/AnswerDownload';
+import { socketOrigin } from '@/utils/socketOrigin';
 
 // 🧠 Neural Loading Pulse (Infinite Cycle)
 const NeuralLoadingText = () => {
@@ -123,20 +124,7 @@ export default function Builder() {
     // Socket Integration
 
     useEffect(() => {
-        const isProd = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
-        // 🔧 PROD FIX: VITE_API_URL is baked at build-time (points to localhost:7001).
-        // On futurebrts.com we MUST use window.location.origin, never the inlined localhost URL.
-        let socketUrl = (import.meta as any).env?.VITE_SOCKET_URL;
-        if (!socketUrl) {
-            if (isProd) {
-                socketUrl = window.location.origin;
-            } else {
-                const viteApiUrl = (import.meta as any).env?.VITE_API_URL;
-                socketUrl = viteApiUrl
-                    ? (() => { try { return new URL(viteApiUrl).origin; } catch { return viteApiUrl; } })()
-                    : window.location.origin.replace(/:\d+$/, ':7001');
-            }
-        }
+        const socketUrl = socketOrigin();
         const newSocket = io(socketUrl); // Direct connection to API Port
 
         newSocket.on('connect', () => {
@@ -879,9 +867,7 @@ export default function Builder() {
 
     // Handle Socket Updates for Build Completion
     useEffect(() => {
-        const isProd = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
-        const socketUrl = (import.meta as any).env?.VITE_SOCKET_URL || 
-            (isProd ? window.location.origin : window.location.origin.replace(/:\d+$/, ':7001'));
+        const socketUrl = socketOrigin();
         const socket = io(socketUrl);
         socket.on('job_update', (data: any) => {
             if (data.status === 'completed' && data.result?.download_url) {
