@@ -948,7 +948,7 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
 
         } catch (err: any) {
             console.error('[Minerva Chat Error]', err);
-            if (err?.code === 'AI_UNAVAILABLE') { const m = /switched off/i.test(String(err?.message)) ? 'AI abhi admin ne band (switched off) kiya hua hai. Thodi der baad try karo.' : 'AI teacher abhi connected nahi hai (koi AI provider jawab nahi de raha). Thodi der baad try karo.'; return res.status(503).json({ success: false, code: 'AI_UNAVAILABLE', error: m, message: m }); }
+            if (err?.code === 'AI_UNAVAILABLE') { const m = /switched off/i.test(String(err?.message)) ? 'AI abhi admin ne band (switched off) kiya hua hai. Thodi der baad try karo.' : /limit is used up/i.test(String(err?.message)) ? 'AI ki free limit abhi bhar gayi hai. 2-3 minute baad dobara try karo.' : 'AI teacher abhi connected nahi hai (koi AI provider jawab nahi de raha). Thodi der baad try karo.'; return res.status(503).json({ success: false, code: 'AI_UNAVAILABLE', error: m, message: m }); }
             return res.status(500).json({ success: false, error: 'AI teacher ka connection problem hai. Dobara try karo!' });
         }
     },

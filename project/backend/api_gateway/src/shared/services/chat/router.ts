@@ -5,6 +5,7 @@
 
 import { askModel, ChatMessage } from './llm';
 import { nowInIndia, isSmallTalk } from '../liveFacts';
+import { evaluate } from './calc';
 
 export type Surface = 'builder' | 'minerva';
 export type Mode =
@@ -26,6 +27,7 @@ export interface RoutePlan {
     topic: string;            // short topic name
     ask_back: string;         // a clarifying question, only when the answer truly depends on it
     followups: string[];      // 3 short next questions the user may tap
+    calc: string[];           // calculations the server works out exactly (calc.ts)
     source: 'model' | 'rules';
 }
 
@@ -48,7 +50,8 @@ Read the LAST user message (earlier turns only give context) and return ONLY a J
  "subject": "subject or domain, '' if none",
  "topic": "short topic name",
  "ask_back": "one short clarifying question ONLY if a correct answer is impossible without it, else ''",
- "followups": ["3 short follow-up questions the user may want next, in the answer language"]
+ "followups": ["3 short follow-up questions the user may want next, in the answer language"],
+ "calc": ["every exact calculation the answer needs, as plain expressions the server will work out: numbers without commas, + - * / ^ ( ), and sqrt, round(x,d), pct(p,x), emi(P, yearly%, months), si(P, %, years), ci(P, %, years[, times/yr]), amount(P, %, years[, times/yr]), sip(monthly, yearly%, years), gst(amount, %), cagr(start, end, years), ncr, npr, fact, gcd, lcm, ln, log, sin/cos/tan (degrees). [] if none"]
 }
 Mode guide:
 - smalltalk: greetings, thanks, how are you.
@@ -66,10 +69,10 @@ Mode guide:
 Tool guide:
 - news for current events (set news_topic). stock (+stock_queries) for any live price. fx for currency. weather (+place).
 - web for facts that change or that you may not know: recent launches, prices of products, laws/rates/schemes, people in office, company facts, "latest", "2025/2026", local businesses, comparisons of current products.
-- wiki for stable encyclopedic facts about a named person/place/thing/event.
+- wiki for any fact question with one right answer about a named person/place/thing/event/symbol (who/what/which/when/where, capitals, national symbols, inventors, founders, dates in history). search_query = the English Wikipedia article to read (e.g. "National symbols of India", "Photosynthesis").
 - youtube only if the user asks for a video, or for a teacher answer on a concept where a video helps.
 - arxiv only for research papers.
-- Timeless knowledge (maths, grammar, coding, definitions, how-to, advice) needs no tool.
+- Timeless knowledge (maths, grammar, coding, how-to, advice) needs no tool; arithmetic goes in calc.
 Language: if the user writes Hindi words in Latin letters (e.g. "kya", "kaise", "batao", "mera"), answer language is Hinglish. Devanagari → Hindi. Gujarati script → Gujarati. Otherwise English.`;
 
 const safeParse = (s: string): any => {
@@ -91,6 +94,18 @@ export const detectLanguage = (msg: string): string => {
     return hits >= 2 || (hits >= 1 && words <= 4) ? 'Hinglish' : 'English';
 };
 
+/** "17 x 23", "what is 15% of 2400?", "2^10 kitna hota hai" → the expression, else ''. */
+export const bareExpression = (msg: string): string => {
+    let t = String(msg || '').toLowerCase()
+        .replace(/\b(what is|what's|calculate|compute|solve|find|how much is|kitna hota hai|kitna hai|kitna|kya hai|kya hoga|hota hai|batao|equals?)\b/g, ' ')
+        .replace(/(\d+(?:\.\d+)?)\s*%\s*of\s*(\d[\d,]*(?:\.\d+)?)/g, 'pct($1,$2)')
+        .replace(/(\d),(?=\d{2,3}\b)/g, '$1')
+        .replace(/\s+x\s+/g, ' * ').replace(/[?=!]/g, ' ').trim();
+    if (!/\d/.test(t) || !/[-+*/^×÷]|pct\(|sqrt\(/.test(t) || t.length > 120) return '';
+    if (/[a-wyz]/.test(t.replace(/\b(pct|sqrt|emi|sip|gst)\b/g, ''))) return '';
+    try { evaluate(t); return t; } catch { return ''; }
+};
+
 /** The plan used when the router model cannot be reached: plain rules, no guessing of facts. */
 export const rulePlan = (msg: string, surface: Surface): RoutePlan => {
     const m = String(msg || '');
@@ -98,8 +113,10 @@ export const rulePlan = (msg: string, surface: Surface): RoutePlan => {
     const plan: RoutePlan = {
         mode: surface === 'minerva' ? 'teacher' : 'general', tools: [], search_query: m.slice(0, 120), news_topic: '',
         stock_queries: [], fx: null, place: '', language: detectLanguage(m), effort: 'medium', subject: '', topic: m.slice(0, 60),
-        ask_back: '', followups: [], source: 'rules',
+        ask_back: '', followups: [], source: 'rules', calc: [],
     };
+    const bare = bareExpression(m);
+    if (bare) return { ...plan, mode: surface === 'minerva' ? 'teacher' : 'general', subject: 'maths', calc: [bare], effort: 'low' };
     if (isSmallTalk(m)) return { ...plan, mode: 'smalltalk', search_query: '', effort: 'low' };
     if (/\b(news|khabar|khabre|khabrein|samachar|headlines?)\b/i.test(low)) {
         plan.mode = 'news'; plan.tools = ['news'];
@@ -124,6 +141,9 @@ export const rulePlan = (msg: string, surface: Surface): RoutePlan => {
     return plan;
 };
 
+// who / what / which / when / where questions with one right answer (English + Hinglish)
+const FACT_QUESTION = /\b(who (is|was|were|invented|discovered|founded|wrote|built)|which (is|was|country|city|state|river|animal|bird)|when (was|did|is)|where (is|was)|capital of|national (animal|bird|flower|fruit|tree|song|anthem|game|sport|symbol)|founder of|invented|discovered|kaun (hai|tha|thi|the|sa|si)|kis ne|kisne|kab (hua|huyi|hui|tha|bana|bani)|kahan (hai|tha)|rashtriya|rajdhani|ki khoj)\b/i;
+
 const normalise = (j: any, msg: string, surface: Surface): RoutePlan => {
     const base = rulePlan(msg, surface);
     let mode: Mode = MODES.includes(j?.mode) ? j.mode : base.mode;
@@ -137,6 +157,9 @@ const normalise = (j: any, msg: string, surface: Surface): RoutePlan => {
     if (mode === 'market' && !(Array.isArray(j?.stock_queries) && j.stock_queries.length) && base.stock_queries.length) j = { ...j, stock_queries: base.stock_queries };
     const fx = j?.fx && typeof j.fx === 'object' && str(j.fx.from) && str(j.fx.to) ? { from: str(j.fx.from, 3).toUpperCase(), to: str(j.fx.to, 3).toUpperCase() } : null;
     const lang = str(j?.language, 30) || base.language;
+    const calc = [...new Set([...(Array.isArray(j?.calc) ? j.calc : []).map((c: any) => str(c, 160)).filter(Boolean), ...base.calc])].slice(0, 8);
+    // a fact question with one right answer is read from Wikipedia, not from the model's memory
+    if (['general', 'teacher'].includes(mode) && !tools.includes('wiki') && !tools.includes('web') && FACT_QUESTION.test(msg) && !calc.length && !/math|code|program/i.test(str(j?.subject))) tools.push('wiki');
     return {
         mode,
         tools: [...new Set(tools)].slice(0, 4),
@@ -156,8 +179,12 @@ const normalise = (j: any, msg: string, surface: Surface): RoutePlan => {
         ask_back: str(j?.ask_back, 200) || (mode === 'weather' && !(str(j?.place) || base.place) ? 'Which city or town should I check?' : ''),
         followups: (Array.isArray(j?.followups) ? j.followups : []).map((s: any) => str(s, 70)).filter(Boolean).slice(0, 3),
         source: 'model',
+        calc,
     };
 };
+
+/** For the tests: the plan made from a router answer. */
+export const planFromRouterAnswer = normalise;
 
 export const routeQuestion = async (msg: string, history: { role: string; content: string }[], surface: Surface): Promise<RoutePlan> => {
     if (isSmallTalk(msg)) return rulePlan(msg, surface);

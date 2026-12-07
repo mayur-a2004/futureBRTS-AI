@@ -94,7 +94,9 @@ const sourcesBlock = (results: ToolResult[]): { text: string; list: { n: number;
     let budget = 6500; // characters of source text in the prompt
     for (const r of results) {
         if (!r.ok) continue;
-        if (r.facts) parts.push(`LIVE DATA (${r.tool}):\n${r.facts}`);
+        if (r.facts) parts.push(r.tool === 'calc'
+            ? `CALCULATOR (worked out exactly by the server — use these results as they are; never redo them differently):\n${r.facts}`
+            : `LIVE DATA (${r.tool}):\n${r.facts}`);
         for (const it of r.items) {
             const n = list.length + 1;
             list.push({ n, title: it.title, url: it.url, source: it.source, date: it.date });
@@ -133,6 +135,9 @@ TRUTH RULES (most important):
 - Facts that change (news, prices, rates, laws, schemes, office holders, product specs/prices, company figures, results, dates of upcoming events) come ONLY from the SOURCES / LIVE DATA below. If they are not there, say you could not verify it right now — never guess.
 - Never invent statistics, quotes, studies, names, reviews, links or sources. Only cite [n] numbers that exist below. Do not write URLs that are not in the SOURCES.
 - Timeless knowledge (maths, science, grammar, history basics, coding, how-to, frameworks) you may answer from your own knowledge — carefully and correctly.
+- When a Wikipedia source is given, every name, date and fact in your answer must agree with it. If your memory says otherwise, the source wins.
+- Laws, taxes, rates and government schemes: use official sources (gov.in, nic.in, rbi.org.in, sebi.gov.in) from the SOURCES first and give their date. Without one, say the user should confirm on the official website (name it).
+- Arithmetic: use the CALCULATOR results when given. Write each step as "a × b = c" with the exact result.
 - If you are not sure, say so in one line and say how to check. A short honest answer beats a long wrong one.
 - Health, legal and money decisions: give clear general guidance and say when a professional should be consulted.
 

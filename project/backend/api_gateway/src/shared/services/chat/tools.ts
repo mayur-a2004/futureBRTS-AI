@@ -100,11 +100,11 @@ const parseRss = (xml: string): SourceItem[] => {
     return out;
 };
 
-export const newsTool = async (topicOrQuery: string, max = 8): Promise<ToolResult> => {
+export const newsTool = async (topicOrQuery: string, max = 8, days = 7): Promise<ToolResult> => {
     const key = String(topicOrQuery || 'TOP').trim();
     const upper = key.toUpperCase();
-    const url = NEWS_TOPICS[upper] || `https://news.google.com/rss/search?q=${encodeURIComponent(key + ' when:7d')}&hl=en-IN&gl=IN&ceid=IN:en`;
-    return cached(`news:${upper}`, 10 * 60 * 1000, async () => {
+    const url = NEWS_TOPICS[upper] || `https://news.google.com/rss/search?q=${encodeURIComponent(`${key} when:${days}d`)}&hl=en-IN&gl=IN&ceid=IN:en`;
+    return cached(`news:${upper}:${days}`, 10 * 60 * 1000, async () => {
         const xml = await getText(url, 8000);
         const items = parseRss(xml)
             .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
@@ -183,6 +183,9 @@ export const readPage = async (url: string, maxChars = 1800): Promise<string> =>
     return stripTags(main).slice(0, maxChars);
 };
 
+// questions whose answer is set by the government, RBI or SEBI
+const GOVT_TOPIC = /\b(scheme|yojana|yojna|gst|income tax|tax slab|itr|tds|rbi|repo rate|reverse repo|crr|slr|sebi|law|act|bill|rule|rules|notification|circular|ministry|government|govt|sarkar|sarkari|niyam|kanoon|pension|subsidy|aadhaar|pan card|ration|minimum wage|epf|pf|esic|msme|udyam)\b/i;
+
 export const webTool = async (query: string, max = 6, readTop = 2): Promise<ToolResult> => {
     const q = String(query || '').trim();
     if (!q) return { tool: 'web', ok: false, items: [], note: 'no query' };
@@ -195,8 +198,13 @@ export const webTool = async (query: string, max = 6, readTop = 2): Promise<Tool
         if (!items.length) {
             // no full web search connected: official free answers + recent news on the query
             engine = 'basic';
-            const [ia, news] = await Promise.all([ddgInstant(q), newsTool(q, 4)]);
-            items = [...ia, ...news.items].slice(0, max);
+            // rules, rates and schemes: what the government / RBI published in the last 30 days first
+            const official = GOVT_TOPIC.test(q)
+                ? newsTool(`${q} (site:gov.in OR site:nic.in OR site:rbi.org.in OR site:sebi.gov.in)`, 4, 30)
+                : Promise.resolve({ items: [] as SourceItem[] } as ToolResult);
+            const [ia, gov, news] = await Promise.all([ddgInstant(q), official, newsTool(q, 4)]);
+            const seen = new Set<string>();
+            items = [...ia, ...gov.items, ...news.items].filter(i => !seen.has(i.title) && seen.add(i.title)).slice(0, max);
         }
         if (!items.length) return { tool: 'web', ok: false, items: [], note: engine === 'basic' ? 'full web search is not connected (add a free BRAVE_SEARCH_API_KEY or SEARXNG_URL) and no news/instant answer matched' : 'web search found nothing' };
         // the text of the top pages, so the answer rests on more than a one-line snippet
@@ -209,22 +217,61 @@ export const webTool = async (query: string, max = 6, readTop = 2): Promise<Tool
 };
 
 // ── Wikipedia ────────────────────────────────────────────────────────────────────────────────
-export const wikiTool = async (query: string, lang = 'en'): Promise<ToolResult> => {
+// words that say nothing about what is asked
+const STOP = new Set('what which when where whom whose that this with from into about there their have been were will would could should does kaun hain kisne kahan bharat india indian answer explain tell batao please'.split(' '));
+
+/** The lines of a Wikipedia page (tables included) that match the question, with the line after each. */
+const relevantLines = async (title: string, focus: string, lang: string, maxChars = 1200): Promise<string> => {
+    const words = [...new Set(String(focus || '').toLowerCase().split(/[^a-zऀ-ॿ]+/).filter(w => w.length >= 4 && !STOP.has(w)))];
+    if (!words.length) return '';
+    const html = await getText(`https://${lang}.wikipedia.org/api/rest_v1/page/html/${encodeURIComponent(title.replace(/ /g, '_'))}`, 8000);
+    if (!html) return '';
+    const text = html
+        .replace(/<(style|script)[\s\S]*?<\/\1>/gi, '')
+        .replace(/<\/(tr|p|li|h[1-6]|caption|div|dd|dt)>/gi, '\n')
+        .replace(/<\/t[dh]>/gi, ' | ')
+        .replace(/<[^>]+>/g, '')
+        .replace(/\[\d+\]/g, '');
+    const lines = decodeEntities(text).split('\n').map(s => s.replace(/\s+/g, ' ').replace(/(\s*\|\s*)+$/, '').trim()).filter(s => s.length > 3);
+    const low = lines.map(l => l.toLowerCase());
+    // a word found on few lines ("gujarat") says more than one found everywhere ("capital")
+    const weight = Object.fromEntries(words.map(w => [w, 1 / Math.max(1, low.filter(l => l.includes(w)).length)]));
+    const scored = low.map((l, i) => ({ i, s: words.reduce((a, w) => a + (l.includes(w) ? weight[w] : 0), 0) })).filter(x => x.s > 0);
+    // the best lines first (until the room is used), then shown in page order
+    const best = scored.sort((a, b) => b.s - a.s || a.i - b.i).slice(0, 6).map(x => x.i);
+    const picked: { i: number; chunk: string }[] = [];
+    const taken = new Set<number>();
+    let used = 0;
+    for (const i of best) {
+        if (taken.has(i)) continue;
+        // a table heading row ("National animal") is followed by its value row
+        const chunk = [lines[i], lines[i + 1]].filter(Boolean).join(' → ').slice(0, 400);
+        if (used + chunk.length > maxChars) continue;
+        picked.push({ i, chunk });
+        taken.add(i).add(i + 1);
+        used += chunk.length;
+    }
+    return picked.sort((a, b) => a.i - b.i).map(p => p.chunk).join('\n');
+};
+
+/** Wikipedia search + summary; with a focus (the question), also the matching lines of the best page. */
+export const wikiTool = async (query: string, lang = 'en', focus = ''): Promise<ToolResult> => {
     const q = String(query || '').trim();
     if (!q) return { tool: 'wiki', ok: false, items: [], note: 'no query' };
-    return cached(`wiki:${lang}:${q.toLowerCase()}`, 6 * 60 * 60 * 1000, async () => {
+    return cached(`wiki:${lang}:${q.toLowerCase()}:${focus.toLowerCase().slice(0, 80)}`, 6 * 60 * 60 * 1000, async () => {
         const s = await getJson(`https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&srlimit=2&format=json&origin=*`);
         const hits: any[] = s?.query?.search || [];
         const items: SourceItem[] = [];
-        for (const h of hits) {
+        for (const [k, h] of hits.entries()) {
             const sum = await getJson(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(String(h.title).replace(/ /g, '_'))}`);
             if (!sum?.extract) continue;
+            const parts = k === 0 && focus ? await relevantLines(String(h.title), focus, lang) : '';
             items.push({
                 title: sum.title,
                 url: sum.content_urls?.desktop?.page || `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(h.title)}`,
                 source: 'Wikipedia',
                 date: sum.timestamp || '',
-                text: String(sum.extract).slice(0, 1400),
+                text: String(sum.extract).slice(0, 900) + (parts ? `\nFrom the page:\n${parts}` : ''),
             });
         }
         return items.length ? { tool: 'wiki', ok: true, items } : { tool: 'wiki', ok: false, items: [], note: 'no Wikipedia page found' };

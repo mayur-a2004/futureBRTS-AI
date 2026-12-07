@@ -10,6 +10,7 @@ import { newsTool, webTool, wikiTool, stockTool, fxTool, weatherTool, youtubeToo
 import { buildSystemPrompt, UserProfile } from './prompts';
 import { unsupportedFigures, cleanLinksAndCitations, splitSuggestions, looksCut, Evidence } from './verify';
 import { nowInIndia, dateTimeAnswer } from '../liveFacts';
+import { runCalculations, wrongArithmetic } from './calc';
 
 export { LlmUnavailableError } from './llm';
 export type { UserProfile } from './prompts';
@@ -51,7 +52,7 @@ const runTools = async (plan: RoutePlan, message: string, think?: (t: string) =>
     for (const t of plan.tools) {
         if (t === 'news') { say(`[NEWS] Google News: ${plan.news_topic || 'TOP'}`); jobs.push(newsTool(plan.news_topic || 'TOP')); }
         if (t === 'web') { say(`[SEARCH] Web: ${plan.search_query || message.slice(0, 80)}`); jobs.push(webTool(plan.search_query || message.slice(0, 120))); }
-        if (t === 'wiki') { say(`[WIKI] Wikipedia: ${plan.search_query || plan.topic}`); jobs.push(wikiTool(plan.search_query || plan.topic)); }
+        if (t === 'wiki') { say(`[WIKI] Wikipedia: ${plan.search_query || plan.topic}`); jobs.push(wikiTool(plan.search_query || plan.topic, 'en', `${plan.topic} ${message}`)); }
         if (t === 'stock') {
             const qs = plan.stock_queries.length ? plan.stock_queries : [plan.topic];
             for (const q of qs) { say(`[MARKET] Yahoo Finance: ${q}`); jobs.push(stockTool(q)); }
@@ -143,8 +144,14 @@ export const answerChat = async (input: ChatInput): Promise<ChatOutput> => {
     if (!plan.language) plan.language = detectLanguage(message);
     input.onThink?.(`[PLAN] mode=${plan.mode}${plan.tools.length ? ` tools=${plan.tools.join(',')}` : ''} language=${plan.language}\n`);
 
-    // 2. read the sources
+    // 2. read the sources; the server works out the calculations itself
     const results = plan.tools.length ? await runTools(plan, message, input.onThink) : [];
+    if (plan.calc?.length) {
+        const lines = runCalculations(plan.calc);
+        input.onThink?.(lines.map(l => `[CALC] ${l.text}`).join('\n') + '\n');
+        const ok = lines.filter(l => l.ok);
+        results.push({ tool: 'calc', ok: ok.length > 0, items: [], facts: ok.map(l => l.text).join('\n'), note: ok.length ? undefined : 'the calculation could not be worked out' });
+    }
 
     // 3. prompt
     const { prompt, sourceList } = buildSystemPrompt(input.surface, plan, profile, results);
@@ -168,12 +175,16 @@ export const answerChat = async (input: ChatInput): Promise<ChatOutput> => {
 
     const maxTokens = plan.mode === 'smalltalk' ? 400 : plan.effort === 'low' ? 1500 : plan.effort === 'high' ? 4500 : 3000;
     // code and maths need the model to think before it writes; small talk and news do not
-    const effort = plan.effort === 'high' || plan.mode === 'coding' || (plan.mode === 'teacher' && /math|physics|chemistry|account|statistic/i.test(plan.subject)) ? 'medium' : 'low';
-    const checkFirst = LIVE_MODES.includes(plan.mode) || results.some(r => r.ok);
+    const numeric = /math|physics|chemistry|account|statistic|finance/i.test(plan.subject) || Boolean(plan.calc?.length);
+    const effort = plan.effort === 'high' || plan.mode === 'coding' || (plan.mode === 'teacher' && numeric) ? 'medium' : 'low';
+    // teaching, maths and code are answered only by the strongest models (no weak fallback)
+    const strong = plan.mode === 'teacher' || plan.mode === 'coding' || numeric;
+    // answers with numbers to check are checked before they are shown
+    const checkFirst = LIVE_MODES.includes(plan.mode) || results.some(r => r.ok) || numeric;
 
     // 4. answer
     const res = await askModel(messages, {
-        tier: 'answer', maxTokens, effort, temperature: plan.mode === 'writing' ? 0.7 : 0.35,
+        tier: 'answer', maxTokens, effort, strong, temperature: plan.mode === 'writing' ? 0.7 : 0.35,
         onToken: checkFirst ? undefined : input.onToken,
         onThink: input.onThink,
     });
@@ -189,20 +200,31 @@ export const answerChat = async (input: ChatInput): Promise<ChatOutput> => {
     };
     let { body, suggestions } = splitSuggestions(answer, plan);
     let flagged = unsupportedFigures(body, ev, plan);
+    let wrong = wrongArithmetic(body);
     let repaired = false;
-    if (flagged.length) {
-        input.onThink?.(`[CHECK] ${flagged.length} figure(s) not found in the sources — rewriting without them\n`);
+    if (flagged.length || wrong.length) {
+        if (flagged.length) input.onThink?.(`[CHECK] ${flagged.length} figure(s) not found in the sources — rewriting without them\n`);
+        if (wrong.length) input.onThink?.(`[CHECK] ${wrong.length} calculation(s) wrong — correcting: ${wrong.map(w => `${w.written} → ${w.correct}`).join('; ')}\n`);
+        const tasks: string[] = [];
+        if (flagged.length) tasks.push(`These figures are NOT in the SOURCES: ${flagged.join(' | ')} — remove each or replace it with a short honest phrase (e.g. "exact figure not verified"). Do not add new figures.`);
+        if (wrong.length) tasks.push(`These calculations are wrong (checked by a calculator): ${wrong.map(w => `"${w.written}" must be "${w.correct}"`).join('; ')}. Correct them, and every later step and the final answer that used the wrong value.`);
         try {
             const fix = await askModel([
-                { role: 'system', content: `You correct an answer so that it contains no unverified figures. Rewrite the ANSWER keeping its language, structure and all correct content. For each of these figures that are NOT in the SOURCES: ${flagged.join(' | ')} — remove it or replace it with a short honest phrase (e.g. "exact figure not verified"). Change ONLY those figures and the words right around them; leave every other line exactly as it is. Do not add new figures. Return only the corrected answer.\n\nSOURCES AND LIVE DATA:\n${ev.text.slice(0, 6000)}` },
+                { role: 'system', content: `You correct an answer. Rewrite the ANSWER keeping its language, structure and all correct content.\n${tasks.join('\n')}\nChange ONLY what is listed (and what depends on it); leave every other line exactly as it is. Return only the corrected answer.\n\nSOURCES AND LIVE DATA:\n${ev.text.slice(0, 6000)}` },
                 { role: 'user', content: body },
-            ], { tier: 'answer', maxTokens, effort: 'low', temperature: 0.1 });
+            ], { tier: 'answer', maxTokens, effort: wrong.length ? 'medium' : 'low', strong: wrong.length > 0, temperature: 0.1 });
             if (fix.text.trim().length > body.length * 0.4) {
                 body = splitSuggestions(fix.text, plan).body;
                 repaired = true;
                 flagged = unsupportedFigures(body, ev, plan);
+                wrong = wrongArithmetic(body);
             }
-        } catch { /* keep the first answer, with the note below */ }
+        } catch { /* keep the first answer, with the notes below */ }
+    }
+    if (wrong.length) {
+        // still wrong after the repair: the server writes the right value itself and says so
+        for (const w of wrong) body = body.split(w.written).join(w.correct);
+        body += `\n\n> ⚠️ The server's calculator corrected: ${wrong.map(w => w.correct).join('; ')}. Please re-check any later step that used these values.`;
     }
     const cleaned = cleanLinksAndCitations(body, ev);
     body = cleaned.text.trim();

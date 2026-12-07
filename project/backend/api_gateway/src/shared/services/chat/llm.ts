@@ -25,6 +25,7 @@ export interface LlmOptions {
     effort?: 'low' | 'medium' | 'high';
     onToken?: (t: string) => void;   // answer text as it arrives
     onThink?: (t: string) => void;   // model thinking as it arrives (shown folded on screen)
+    strong?: boolean;                // only the strongest models (teaching, maths, code): no weak fallback
 }
 
 export interface LlmResult {
@@ -101,6 +102,8 @@ const groqModels = async (tier: 'router' | 'answer'): Promise<string[]> => {
 };
 
 const isGptOss = (model: string) => model.startsWith('openai/gpt-oss');
+// models that make too many factual / arithmetic slips to teach with (used only for easy answers)
+const WEAK_MODELS = new Set(['qwen/qwen3.8-27b']);
 
 // ── one call to an OpenAI-compatible endpoint (stream or not) ─────────────────────────────────
 interface CallSpec { url: string; key: string; model: string; extra?: Record<string, any>; provider: string; headers?: Record<string, string> }
@@ -258,7 +261,7 @@ const buildAttempts = async (o: LlmOptions, messages: ChatMessage[], timeoutMs: 
         const key = await getAiKey(p);
         if (!key) continue;
         if (p === 'GROQ' && !image) {
-            for (const model of await groqModels(o.tier)) {
+            for (const model of (await groqModels(o.tier)).filter(m => !(o.strong && o.tier === 'answer' && WEAK_MODELS.has(m)))) {
                 attempts.push({
                     provider: 'groq', model,
                     run: async (msgs, oo) => {
@@ -324,11 +327,13 @@ export const askModel = async (messages: ChatMessage[], o: LlmOptions): Promise<
     // The free tier refills each model's minute budget continuously: when every model is busy,
     // wait for the first one that has room again (up to ~60 s in total) instead of failing.
     let waited = 0;
+    let busy = false; // a model said "limit reached" (as opposed to no model answering at all)
     for (let round = 0; round < 4; round++) {
         for (const a of attempts) {
             let sentAny = false;
             const oo: LlmOptions = { ...o, onToken: o.onToken ? (t: string) => { sentAny = true; o.onToken!(t); } : undefined };
             const first = await a.run(messages, oo);
+            if ((first as any).status === 429) busy = true;
             if (!first.text.trim()) {
                 if (sentAny) throw new LlmUnavailableError('The answer stopped before it finished. Please ask again.');
                 continue;
@@ -356,7 +361,9 @@ export const askModel = async (messages: ChatMessage[], o: LlmOptions): Promise<
         await sleep(next);
         waited += next;
     }
-    throw new LlmUnavailableError();
+    throw new LlmUnavailableError(busy
+        ? 'The free AI limit is used up for the moment. Please try again in a few minutes.'
+        : undefined);
 };
 
 /** The room left on each Groq model (for the admin panel / tests). */

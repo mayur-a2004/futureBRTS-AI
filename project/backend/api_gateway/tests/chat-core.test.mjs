@@ -107,6 +107,61 @@ test('a generated project has no default admin password', () => {
     assert.match(env, /ADMIN_PASSWORD=\s/);
 });
 
+test('the server calculator: exact results, money formulas, nothing but maths runs', () => {
+    const calc = require(path.join(dist, 'shared/services/chat/calc.js'));
+    const v = (e) => calc.formatNumber(calc.evaluate(e));
+    assert.equal(v('17*23'), '391');
+    assert.equal(v('2+3*4'), '14');
+    assert.equal(v('2^3^2'), '512');
+    assert.equal(v('18% * 500'), '90');
+    assert.equal(v('pct(15, 2400)'), '360');
+    assert.equal(v('emi(500000, 9, 60)'), '10379.18');
+    assert.equal(v('ci(10000,10,2)'), '2100');
+    assert.equal(v('gst(1000,18)'), '180');
+    assert.equal(v('ncr(5,2)'), '10');
+    assert.equal(v('sin(30)'), '0.5');
+    for (const bad of ['process.exit(1)', 'constructor', 'abc(1)', '1/0', '2 +', 'x'.repeat(301)]) {
+        assert.throws(() => calc.evaluate(bad), bad.slice(0, 20));
+    }
+});
+
+test('wrong arithmetic in an answer is found; correct steps, algebra and code are left alone', () => {
+    const calc = require(path.join(dist, 'shared/services/chat/calc.js'));
+    const answer = [
+        'Step 1: 17 × 23 = 381',
+        '2,400 × 15 / 100 = 360',
+        'So 3 + 4 × 2 = 14.',
+        '2x + 7 = 19, so x = 6',
+        '17 \\times 23 = 391',
+        'Total **₹1,200 + ₹300 = ₹1,500**',
+        '10 / 3 = 3.33',
+        '17 / 23 = 73.9%',
+        '3^2 + 4^2 = 25',
+        '```', 'a = 5 * 5 = 24', '```',
+        '7 x 8 = 54',
+    ].join('\n');
+    const wrong = calc.wrongArithmetic(answer).map(w => w.written);
+    assert.deepEqual(wrong, ['17 × 23 = 381', '3 + 4 × 2 = 14', '7 x 8 = 54']);
+});
+
+test('a bare calculation is worked out by the server even when the router is down', () => {
+    assert.deepEqual(router.rulePlan('17 x 23', 'builder').calc, ['17 * 23']);
+    assert.deepEqual(router.rulePlan('what is 15% of 2400?', 'minerva').calc, ['pct(15,2400)']);
+    assert.deepEqual(router.rulePlan('Explain photosynthesis', 'minerva').calc, []);
+    assert.equal(router.bareExpression('class 10 me 2 sections hai'), '');
+});
+
+test('a fact question with one right answer reads Wikipedia; a Latin-letter question stays Hinglish', () => {
+    const p = router.planFromRouterAnswer({ mode: 'general', tools: [], search_query: 'National symbols of India', language: 'Hindi' }, 'Bharat ka rashtriya pashu kaun sa hai?', 'builder');
+    assert.ok(p.tools.includes('wiki'));
+    assert.equal(p.search_query, 'National symbols of India');
+    assert.equal(p.language, 'Hinglish');
+    const asked = router.planFromRouterAnswer({ mode: 'general', tools: [], language: 'Hindi' }, 'answer in hindi: who invented the telephone?', 'builder');
+    assert.equal(asked.language, 'Hindi', 'the user asked for Hindi by name');
+    const howTo = router.planFromRouterAnswer({ mode: 'advisor', tools: [] }, 'How do I price my product?', 'builder');
+    assert.ok(!howTo.tools.includes('wiki'), 'advice is not a fact lookup');
+});
+
 test('a plain date/time question is answered from the clock, in the asker\'s language', () => {
     const { dateTimeAnswer } = require(path.join(dist, 'shared/services/liveFacts.js'));
     const monday = new Date('2026-12-07T05:30:00Z'); // Monday 7 December 2026, 11:00 AM IST
