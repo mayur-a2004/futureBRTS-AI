@@ -14,7 +14,7 @@ export const AuthPromptModal: React.FC<AuthPromptModalProps> = ({
   isOpen,
   onClose,
   title = "Unlock Full AI Access & Save Progress",
-  subtitle = "Register your free account in 5 seconds to save chats, unlock 5,000 bonus tokens & access Live Quiz Battles!"
+  subtitle = "Register your free account in 5 seconds to save chats, get free AI tokens & access Live Quiz Battles!"
 }) => {
   const navigate = useNavigate();
 
@@ -64,7 +64,7 @@ export const AuthPromptModal: React.FC<AuthPromptModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
             <div className="p-3 rounded-xl bg-white/5 border border-white/10 flex items-center gap-2.5">
               <Zap className="w-4 h-4 text-amber-400 flex-shrink-0" />
-              <span className="text-xs font-bold text-gray-200">5,000 Free AI Tokens</span>
+              <span className="text-xs font-bold text-gray-200">Free AI Tokens</span>
             </div>
             <div className="p-3 rounded-xl bg-white/5 border border-white/10 flex items-center gap-2.5">
               <ShieldCheck className="w-4 h-4 text-emerald-400 flex-shrink-0" />

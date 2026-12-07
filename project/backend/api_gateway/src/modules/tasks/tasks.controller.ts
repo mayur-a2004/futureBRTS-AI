@@ -307,7 +307,7 @@ export const tasksController = {
                 status: 'todo',
                 isLocked: false,
                 dayNumber: 1,
-                conceptMap: conceptMap || ['Manual Goal'],
+                conceptMap: Array.isArray(conceptMap) ? conceptMap : [],
                 objective: String(objective || '').slice(0, 500)
             });
 

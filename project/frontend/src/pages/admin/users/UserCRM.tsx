@@ -535,12 +535,14 @@ export const UserCRM: React.FC = () => {
               <AdminSection title="Consent Overview">
                 <AdminCard variant="outlined">
                   <div className="space-y-4">
-                    {[
-                      { label: 'Marketing Consent', granted: 78, total: 100 },
-                      { label: 'Analytics Consent', granted: 92, total: 100 },
-                      { label: 'Personalization Consent', granted: 71, total: 100 },
-                      { label: 'Third Party Consent', granted: 45, total: 100 },
-                    ].map(item => (
+                    {/* counted from the users above: the share who granted each consent */}
+                    {users.length === 0 && <p className="text-sm text-gray-500">No users yet.</p>}
+                    {users.length > 0 && ([
+                      ['Marketing Consent', 'marketing'],
+                      ['Analytics Consent', 'analytics'],
+                      ['Personalization Consent', 'personalization'],
+                      ['Third Party Consent', 'thirdParty'],
+                    ] as const).map(([label, key]) => ({ label, granted: Math.round((users.filter(u => (u.consent as any)?.[key]).length / users.length) * 100) })).map(item => (
                       <div key={item.label}>
                         <div className="flex justify-between text-sm mb-1">
                           <span>{item.label}</span>

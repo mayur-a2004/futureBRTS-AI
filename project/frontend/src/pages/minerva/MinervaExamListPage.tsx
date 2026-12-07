@@ -1019,8 +1019,8 @@ const MinervaExamListPage: React.FC = () => {
                                                     const list = HIGHER_ED_COURSES[category] || HIGHER_ED_COURSES['undergrad'];
                                                     if (list.length > 0) {
                                                         setCustomDegree(list[0].id);
-                                                        const subList = HIGHER_ED_SUBJECTS_CATALOG[list[0].id]?.[customSemester] || ['Financial Accounting-I'];
-                                                        setCustomSubject(subList[0]);
+                                                        const subList = HIGHER_ED_SUBJECTS_CATALOG[list[0].id]?.[customSemester] || [];
+                                                        setCustomSubject((subList[0] || ''));
                                                     }
                                                 }
                                             }}
@@ -1044,8 +1044,8 @@ const MinervaExamListPage: React.FC = () => {
                                                     <select value={customDegree} onChange={e => {
                                                         const newDeg = e.target.value;
                                                         setCustomDegree(newDeg);
-                                                        const subList = HIGHER_ED_SUBJECTS_CATALOG[newDeg]?.[customSemester] || ['Core Specialization Subject'];
-                                                        if (subList.length > 0) setCustomSubject(subList[0]);
+                                                        const subList = HIGHER_ED_SUBJECTS_CATALOG[newDeg]?.[customSemester] || [];
+                                                        if (subList.length > 0) setCustomSubject((subList[0] || ''));
                                                     }}
                                                         className="w-full bg-black/40 border border-purple-500/40 rounded-2xl px-4 py-3 text-xs text-purple-200 outline-none">
                                                         {(() => {
@@ -1060,8 +1060,8 @@ const MinervaExamListPage: React.FC = () => {
                                                     <select value={customSemester} onChange={e => {
                                                         const newSem = e.target.value;
                                                         setCustomSemester(newSem);
-                                                        const subList = HIGHER_ED_SUBJECTS_CATALOG[customDegree]?.[newSem] || ['Core Specialization Subject'];
-                                                        if (subList.length > 0) setCustomSubject(subList[0]);
+                                                        const subList = HIGHER_ED_SUBJECTS_CATALOG[customDegree]?.[newSem] || [];
+                                                        if (subList.length > 0) setCustomSubject((subList[0] || ''));
                                                     }}
                                                         className="w-full bg-black/40 border border-cyan-500/40 rounded-2xl px-4 py-3 text-xs text-cyan-200 outline-none">
                                                         {HIGHER_ED_SEMESTERS.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -1076,7 +1076,7 @@ const MinervaExamListPage: React.FC = () => {
                                                 {(() => {
                                                     let optionsList: string[] = [];
                                                     if (isHigherEdStandard(customStandard)) {
-                                                        optionsList = HIGHER_ED_SUBJECTS_CATALOG[customDegree]?.[customSemester] || ['Financial Accounting-I', 'Business Economics', 'Business Organization & Management', 'Commercial Communication-I'];
+                                                        optionsList = HIGHER_ED_SUBJECTS_CATALOG[customDegree]?.[customSemester] || [];
                                                     } else {
                                                         optionsList = STANDARD_SUBJECTS_MAP[customStandard] || SUBJECTS;
                                                     }
@@ -1394,7 +1394,7 @@ const MinervaExamListPage: React.FC = () => {
                                                                         setLiveStandard(newStd);
                                                                         const subList = STANDARD_SUBJECTS_MAP[newStd] || SUBJECTS;
                                                                         if (subList.length > 0) {
-                                                                            const firstSub = subList[0];
+                                                                            const firstSub = (subList[0] || '');
                                                                             setLiveSubject(firstSub);
                                                                             setLiveChapter('');
                                                                             setLiveTopic('');

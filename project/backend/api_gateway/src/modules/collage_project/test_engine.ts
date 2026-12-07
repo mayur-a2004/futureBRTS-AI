@@ -39,7 +39,7 @@ export const generateTestCasesPdf = async (
         let testCounter = 1;
 
         // 1. Feature / UI Tests (from PSD)
-        const features: string[] = psd?.features || ['User Authentication', 'Dashboard'];
+        const features: string[] = Array.isArray(psd?.features) ? psd.features : [];
         features.forEach((feature, idx) => {
             testCases.push({
                 id: `TC-UI-00${idx + 1}`,

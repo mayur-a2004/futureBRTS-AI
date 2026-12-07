@@ -37,7 +37,7 @@ export default function TodayTask() {
         const conceptStats: Record<string, { total: number; completed: number }> = {};
         
         tasks.forEach(t => {
-            const concepts = t.conceptMap || ['Core logic'];
+            const concepts: string[] = t.conceptMap || [];
             concepts.forEach((concept: string) => {
                 if (!conceptStats[concept]) {
                     conceptStats[concept] = { total: 0, completed: 0 };

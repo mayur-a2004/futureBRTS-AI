@@ -459,52 +459,26 @@ export const SocialMediaManager: React.FC = () => {
 
           <AdminTabPanel value="analytics">
             <AdminSection title="Cross-Platform Analytics">
-              <AdminGrid cols={4} gap={4}>
-                <AdminStatCard label="Total Impressions (30d)" value="2.8M" change="+18% vs prev" trend="up" />
-                <AdminStatCard label="Total Engagement" value="89.5K" change="+22% vs prev" trend="up" />
-                <AdminStatCard label="Link Clicks" value="12.4K" change="+15% vs prev" trend="up" />
-                <AdminStatCard label="Follower Growth" value="+5.2K" change="Net new followers" trend="up" />
-              </AdminGrid>
-
-              <AdminGrid cols={2} gap={6}>
-                <AdminCard>
-                  <h4 className="font-medium mb-4">Performance by Platform</h4>
-                  <AdminTable
-                    data={accounts.filter(a => a.status === 'connected')}
-                    columns={[
-                      { id: 'platformName', header: 'Platform', accessor: (a: SocialAccount) => <div className="flex items-center gap-2"><span>{a.icon}</span><span>{a.platformName}</span></div> },
-                      { id: 'followers', header: 'Followers', accessor: (a: SocialAccount) => a.followers.toLocaleString() },
-                      { id: 'posts', header: 'Posts (30d)', accessor: (a: SocialAccount) => Math.floor(a.posts * 0.1) },
-                      { id: 'engagementRate', header: 'Avg ER', accessor: (a: SocialAccount) => `${a.engagementRate}%` },
-                      { id: 'growth', header: 'Follower Growth', accessor: (a: SocialAccount) => `+${Math.floor(a.followers * 0.02).toLocaleString()}` },
-                    ]}
-                    striped
-                    hoverable
-                  />
-                </AdminCard>
-
-                <AdminCard>
-                  <h4 className="font-medium mb-4">Content Type Performance</h4>
-                  <AdminTable
-                    data={[
-                      { type: 'Video/Reel', posts: 45, avgImpressions: 28000, avgEngagement: 5.2, avgClicks: 420 },
-                      { type: 'Carousel', posts: 32, avgImpressions: 18000, avgEngagement: 4.1, avgClicks: 280 },
-                      { type: 'Single Image', posts: 68, avgImpressions: 12000, avgEngagement: 2.8, avgClicks: 150 },
-                      { type: 'Text/Thread', posts: 25, avgImpressions: 15000, avgEngagement: 3.5, avgClicks: 200 },
-                      { type: 'Link Share', posts: 18, avgImpressions: 8000, avgEngagement: 1.9, avgClicks: 350 },
-                    ]}
-                    columns={[
-                      { id: 'type', header: 'Content Type', accessor: 'type' },
-                      { id: 'posts', header: 'Posts', accessor: 'posts' },
-                      { id: 'avgImpressions', header: 'Avg Impressions', accessor: (c: any) => c.avgImpressions.toLocaleString() },
-                      { id: 'avgEngagement', header: 'Avg ER', accessor: (c: any) => `${c.avgEngagement}%` },
-                      { id: 'avgClicks', header: 'Avg Clicks', accessor: (c: any) => c.avgClicks },
-                    ]}
-                    striped
-                    hoverable
-                  />
-                </AdminCard>
-              </AdminGrid>
+              {/* The platforms' insight APIs are not linked, so impressions, engagement and clicks are not
+                  known here. Only what is stored for each connected account is shown. */}
+              <AdminCard variant="outlined">
+                <p data-testid="social-analytics-not-connected" className="text-sm text-gray-400">
+                  Platform analytics are not connected: impressions, engagement and clicks come from each platform's insights API, which is not linked yet.
+                </p>
+              </AdminCard>
+              <AdminCard>
+                <h4 className="font-medium mb-4">Connected accounts (as stored)</h4>
+                <AdminTable
+                  data={accounts.filter(a => a.status === 'connected')}
+                  columns={[
+                    { id: 'platformName', header: 'Platform', accessor: (a: SocialAccount) => <div className="flex items-center gap-2"><span>{a.icon}</span><span>{a.platformName}</span></div> },
+                    { id: 'followers', header: 'Followers', accessor: (a: SocialAccount) => (a.followers ?? 0).toLocaleString() },
+                    { id: 'posts', header: 'Posts', accessor: (a: SocialAccount) => a.posts ?? 0 },
+                  ]}
+                  striped
+                  hoverable
+                />
+              </AdminCard>
             </AdminSection>
           </AdminTabPanel>
 

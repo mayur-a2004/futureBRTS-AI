@@ -1408,12 +1408,7 @@ echo $response;`}
                 </h4>
                 
                 <div className="space-y-3">
-                  {(analyticsData?.featureBreakdown || [
-                    { feature: 'visionHomework', clicks: 650, percentage: 45 },
-                    { feature: 'aiTutor', clicks: 510, percentage: 35 },
-                    { feature: 'studyRoadmaps', clicks: 180, percentage: 12 },
-                    { feature: 'quizBattles', clicks: 110, percentage: 8 }
-                  ]).map((item: any, idx: number) => (
+                  {(analyticsData?.featureBreakdown || []).map((item: any, idx: number) => (
                     <div key={idx} className="space-y-1">
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-gray-300 font-bold capitalize">
@@ -1439,11 +1434,7 @@ echo $response;`}
                 </h4>
 
                 <div className="space-y-3">
-                  {(analyticsData?.modelBreakdown || [
-                    { model: 'gpt-4o-vision', hits: 650, percentage: 45 },
-                    { model: 'gemini-1.5-pro', hits: 510, percentage: 35 },
-                    { model: 'minerva-custom-llm', hits: 290, percentage: 20 }
-                  ]).map((item: any, idx: number) => (
+                  {(analyticsData?.modelBreakdown || []).map((item: any, idx: number) => (
                     <div key={idx} className="space-y-1">
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-gray-300 font-mono font-bold">

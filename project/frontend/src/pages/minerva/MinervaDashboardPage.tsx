@@ -230,15 +230,7 @@ const MinervaDashboardPage: React.FC = () => {
                             <div className="h-64 w-full">
                                 <ResponsiveContainer width="100%" height="100%">
                                     <AreaChart
-                                        data={stats.chartData && stats.chartData.length > 0 ? stats.chartData : [
-                                            { name: 'Mon', minutes: 15 },
-                                            { name: 'Tue', minutes: 25 },
-                                            { name: 'Wed', minutes: 10 },
-                                            { name: 'Thu', minutes: 45 },
-                                            { name: 'Fri', minutes: 30 },
-                                            { name: 'Sat', minutes: 15 },
-                                            { name: 'Sun', minutes: 20 }
-                                        ]}
+                                        data={stats.chartData && stats.chartData.length > 0 ? stats.chartData : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(name => ({ name, minutes: 0 }))}
                                         margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
                                     >
                                         <defs>

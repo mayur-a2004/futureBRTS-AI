@@ -277,7 +277,7 @@ export default function Dashboard() {
                                     <span className="text-[9px] font-black text-cyan-500 bg-cyan-500/10 px-2 py-0.5 rounded-full border border-cyan-500/20 uppercase tracking-widest">{t('bt.synced')}</span>
                                 </div>
                                 <h3 className="text-xl font-black italic uppercase tracking-tighter text-white mb-2 group-hover:text-cyan-400 transition-colors">{t('bt.predictive.analysis')}</h3>
-                                <p className="text-xs text-gray-500 leading-relaxed font-medium">Trajectory & Industrial Research Synthesis (95% Confidence Level). AI-driven forecasting.</p>
+                                <p className="text-xs text-gray-500 leading-relaxed font-medium">AI-written forecast of a career path. It is an estimate, not a measured figure.</p>
                                 <div className="mt-6 flex items-center gap-2 text-[10px] font-black text-cyan-500 uppercase tracking-widest opacity-0 group-hover:opacity-100 transition-all translate-y-2 group-hover:translate-y-0">
                                     Initialize Matrix <ArrowRight size={14} />
                                 </div>

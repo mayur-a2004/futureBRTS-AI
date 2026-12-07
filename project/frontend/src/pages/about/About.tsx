@@ -90,8 +90,6 @@ export default function About() {
 
                         {/* Animated Spec rows */}
                         <div className="grid gap-3">
-                            <SpecRow label="CORES_ACTIVE" value="16,384 // HYPER_THREADED" />
-                            <SpecRow label="THOUGHT_LATENCY" value="12ms // REAL_TIME" />
                             <SpecRow label="ETHICS_LAYER" value="v1.0_SIGNED" />
                             <SpecRow label="PLATFORM_TOKEN" value="FUTURE_BRTS" />
                         </div>

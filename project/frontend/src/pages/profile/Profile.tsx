@@ -720,14 +720,8 @@ export default function Profile() {
                 </span>
               </div>
               <div className="flex flex-wrap gap-2.5">
-                {(erp.aiLearningContext?.enrolledSubjectCodes || [
-                  "Accountancy & Financial Statements",
-                  "Business Studies & Management",
-                  "Economics",
-                  "Mathematics & Statistics",
-                  "Physical Education & Sports",
-                  "Computer Science (Python & SQL)"
-                ]).map((sub: string, idx: number) => (
+                {!(erp.aiLearningContext?.enrolledSubjectCodes || []).length && <p className="text-xs text-gray-400">No subjects from your school yet.</p>}
+                {(erp.aiLearningContext?.enrolledSubjectCodes || []).map((sub: string, idx: number) => (
                   <div
                     key={idx}
                     className="flex items-center gap-2 bg-white/5 border border-white/10 hover:border-indigo-500/40 px-4 py-2.5 rounded-2xl text-xs font-bold text-gray-200 transition-colors"

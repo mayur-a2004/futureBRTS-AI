@@ -1661,7 +1661,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                         {attendanceDate}
                       </td>
                       <td className="px-6 py-4 text-right">
-                        <span className="text-[10px] text-gray-500 font-sans">By {st.markedByTeacherName || teacherName}</span>
+                        <span className="text-[10px] text-gray-500 font-sans">{st.status === 'NOT_MARKED' ? '—' : `By ${st.markedByTeacherName || teacherName}`}</span>
                       </td>
                     </tr>
                   ))}
@@ -2820,7 +2820,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                           const courses = HIGHER_ED_COURSES[courseCategory] || HIGHER_ED_COURSES['undergrad'];
                           if (courses.length > 0) {
                             setCustomDegree(courses[0].id);
-                            const semSubjects = HIGHER_ED_SUBJECTS_CATALOG[courses[0].id]?.[customSemester] || ['Financial Accounting-I', 'Business Economics'];
+                            const semSubjects = HIGHER_ED_SUBJECTS_CATALOG[courses[0].id]?.[customSemester] || [];
                             setCustomSubject(semSubjects[0] || 'Core Subject');
                           }
                         }
@@ -2861,9 +2861,9 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                           onChange={(e) => {
                             const newDeg = e.target.value;
                             setCustomDegree(newDeg);
-                            const subList = HIGHER_ED_SUBJECTS_CATALOG[newDeg]?.[customSemester] || ['Core Specialization Subject'];
+                            const subList = HIGHER_ED_SUBJECTS_CATALOG[newDeg]?.[customSemester] || [];
                             if (subList.length > 0) {
-                              setCustomSubject(subList[0]);
+                              setCustomSubject((subList[0] || ''));
                             }
                           }}
                           className="w-full bg-black/60 border border-purple-500/40 rounded-2xl px-4 py-3 text-xs font-bold text-purple-200 focus:outline-none focus:border-purple-400"
@@ -2883,9 +2883,9 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                           onChange={(e) => {
                             const newSem = e.target.value;
                             setCustomSemester(newSem);
-                            const subList = HIGHER_ED_SUBJECTS_CATALOG[customDegree]?.[newSem] || ['Core Specialization Subject'];
+                            const subList = HIGHER_ED_SUBJECTS_CATALOG[customDegree]?.[newSem] || [];
                             if (subList.length > 0) {
-                              setCustomSubject(subList[0]);
+                              setCustomSubject((subList[0] || ''));
                             }
                           }}
                           className="w-full bg-black/60 border border-cyan-500/40 rounded-2xl px-4 py-3 text-xs font-bold text-cyan-200 focus:outline-none focus:border-cyan-400"
@@ -2914,7 +2914,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                       {(() => {
                         let optionsList: string[] = [];
                         if (isHigherEdStandard(customStandard)) {
-                          optionsList = HIGHER_ED_SUBJECTS_CATALOG[customDegree]?.[customSemester] || ['Financial Accounting-I', 'Business Economics', 'Business Organization & Management', 'Commercial Communication-I'];
+                          optionsList = HIGHER_ED_SUBJECTS_CATALOG[customDegree]?.[customSemester] || [];
                         } else {
                           optionsList = getSubjectsForStandard(customStandard);
                         }
@@ -3342,7 +3342,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                                 const mapped = getSubjectsForStandard(newStd);
                                 const subList = Array.from(new Set([...mapped]));
                                 if (subList.length > 0) {
-                                  const firstSub = subList[0];
+                                  const firstSub = (subList[0] || '');
                                   setArenaSubject(firstSub);
                                   const chList = getSubjectChaptersCatalog(newStd, firstSub, arenaBoard, arenaLanguage);
                                   if (chList.length > 0) {
@@ -5380,7 +5380,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                       const newStd = e.target.value;
                       setHwStandard(newStd);
                       const subList = getSubjectsForStandard(newStd);
-                      const firstSub = subList.length > 0 ? (typeof subList[0] === 'string' ? subList[0] : ((subList[0] as any).id || (subList[0] as any).name)) : 'Accountancy';
+                      const firstSub = subList.length > 0 ? (typeof (subList[0] || '') === 'string' ? (subList[0] || '') : (((subList[0] || '') as any).id || ((subList[0] || '') as any).name)) : 'Accountancy';
                       setHwSubject(firstSub);
                       const chList = getSubjectChaptersCatalog(newStd, firstSub, hwBoard);
                       if (chList.length > 0) {
@@ -7338,7 +7338,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
               const encodedQuery = encodeURIComponent(`${roadmapBoard} ${selectedSubject} ${chTitle} lecture full chapter ${assembleLanguage}`);
               const youtubeSearchUrl = `https://www.youtube.com/results?search_query=${encodedQuery}`;
 
-              const subtopicsList = selectedChapterDetail.subtopics || ['Core Classroom Lecture', 'Board Practice Exercises'];
+              const subtopicsList = selectedChapterDetail.subtopics || [];
 
               return (
                 <>

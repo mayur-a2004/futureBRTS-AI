@@ -69,7 +69,7 @@ export default function HowItWorks() {
                         num="02"
                         title="NEURAL_AUDIT"
                         label="PROTOCOL_B"
-                        desc="Our engine performs a global deep-level scan across 1M+ live industry data points to identify the exact skill gaps missing in your arc."
+                        desc="The engine compares the skills your target role needs with the skills you show, and lists the gaps to work on."
                         align="right"
                         widget={
                             <div className="w-full h-full p-5 flex flex-col justify-between font-mono text-[9px] text-gray-500">
@@ -113,7 +113,6 @@ export default function HowItWorks() {
                                 </div>
                                 <div className="flex justify-between text-[8px] border-t border-white/5 pt-1.5">
                                     <span>WEIGHTS: CALC</span>
-                                    <span>NODES: 1.4M</span>
                                 </div>
                             </div>
                         }
