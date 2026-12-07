@@ -18,6 +18,11 @@ export const readSheet = (buf: Buffer): Sheet => {
     const name = wb.SheetNames[0];
     if (!name) throw new Error('The file has no sheet.');
     const all: any[][] = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: '', blankrows: false });
+    return sheetFromRows(all, name);
+};
+
+/** Rows as read from a sheet (the first one is the header) → unique header names and rows of the same width. */
+export const sheetFromRows = (all: any[][], name = ''): Sheet => {
     const first = all[0] || [];
     const seen = new Map<string, number>();
     const headers = first.map((h, i) => {
@@ -232,3 +237,49 @@ export const FILTERS: Record<string, { label: string; q: any }> = {
 
 export const PHONE_WORDS: Record<string, string> = { VALID: 'usable', INVALID: 'wrong', DUPLICATE: 'repeated', MISSING: 'empty' };
 export const EMAIL_WORDS: Record<string, string> = { OK: 'domain receives mail', NO_MAIL_SERVER: 'domain has no mail server', INVALID: 'not an e-mail address', DUPLICATE: 'repeated', MISSING: 'empty' };
+
+/**
+ * Exact facts about a whole sheet, for the chat: the model sees only the first rows of a big file, so
+ * counts, sums and phone / e-mail checks are worked out here over every row and given to it as facts.
+ */
+export const sheetFacts = (s: Sheet): string => {
+    const { phone, email } = detectColumns(s);
+    const total = s.rows.length;
+    const lines = [`SHEET FACTS (worked out exactly over all ${total} rows; use these for any count, total or check — never count from the rows shown below, which may be only the first part):`];
+    s.headers.forEach((h, i) => {
+        const vals = s.rows.map(r => r[i]).filter(v => cellText(v) !== '');
+        const uniq = new Set(vals.map(v => cellText(v).toLowerCase()));
+        let line = `- "${h}": ${vals.length} filled, ${total - vals.length} empty, ${uniq.size} different`;
+        const nums = vals.filter(v => typeof v === 'number' || /^-?\d+(\.\d+)?$/.test(cellText(v).replace(/,/g, ''))).map(v => Number(cellText(v).replace(/,/g, '')));
+        if (h !== phone && nums.length && nums.length >= vals.length * 0.9) {
+            const sum = nums.reduce((a, b) => a + b, 0);
+            line += `; numbers: sum ${+sum.toFixed(4)}, average ${+(sum / nums.length).toFixed(4)}, smallest ${nums.reduce((a, b) => Math.min(a, b))}, largest ${nums.reduce((a, b) => Math.max(a, b))}`;
+        } else if (h !== phone && h !== email && uniq.size > 0 && uniq.size <= 15) {
+            const tally = new Map<string, number>();
+            for (const v of vals) { const k = cellText(v); tally.set(k, (tally.get(k) || 0) + 1); }
+            line += `; values: ${[...tally.entries()].sort((a, b) => b[1] - a[1]).map(([k, c]) => `${k} ${c}`).join(', ')}`;
+        }
+        lines.push(line);
+    });
+    if (phone) {
+        const i = s.headers.indexOf(phone);
+        const seen = new Set<string>();
+        const c = { mobile: 0, landline: 0, international: 0, wrong: 0, repeated: 0, empty: 0 };
+        for (const r of s.rows) {
+            const p = checkPhone(r[i]);
+            if (p.note === 'empty') c.empty++;
+            else if (!p.valid) c.wrong++;
+            else if (seen.has(p.phone)) c.repeated++;
+            else { seen.add(p.phone); if (p.type === 'MOBILE') c.mobile++; else if (p.type === 'LANDLINE') c.landline++; else c.international++; }
+        }
+        lines.push(`- Phone column "${phone}" by its written form: ${seen.size} usable different numbers (${c.mobile} mobile, ${c.landline} landline, ${c.international} other country), ${c.repeated} repeats, ${c.wrong} wrongly written, ${c.empty} empty. Whether a number is switched on, on the DND list or who owns it is NOT known from the file; say so if asked. The Data Cleaner page (/data-cleaner) lists every row with its reason and downloads the clean list.`);
+    }
+    if (email) {
+        const i = s.headers.indexOf(email);
+        const seen = new Set<string>();
+        let wrong = 0, repeated = 0;
+        for (const r of s.rows) { const e = cleanEmail(r[i]); if (e.missing) continue; if (!e.ok) wrong++; else if (seen.has(e.email)) repeated++; else seen.add(e.email); }
+        lines.push(`- E-mail column "${email}": ${seen.size} correctly written different addresses, ${repeated} repeats, ${wrong} wrongly written (mail servers were not checked here).`);
+    }
+    return lines.join('\n');
+};

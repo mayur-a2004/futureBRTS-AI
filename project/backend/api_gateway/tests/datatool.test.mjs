@@ -178,3 +178,17 @@ test('limits follow the plan; "switched on?" is a paid add-on and says not conne
   assert.equal(pc.body.code, 'NOT_CONFIGURED');
   assert.equal((await call(`/api/data-tool/jobs/${fj.body.data._id}/number-check`, signToken(paid), { method: 'POST' })).status, 404);
 });
+
+test('an Excel attached in chat carries exact facts over every row, not only the rows the AI can see', async () => {
+  const { readAttachment } = require('../dist/shared/services/files/readFile.js');
+  const aoa = [['Name', 'Mobile', 'Fees', 'City']];
+  for (let i = 0; i < 1000; i++) aoa.push([`P${i}`, i < 990 ? String(9000000000 + i) : (i < 995 ? '12345' : String(9000000000)), 100, i % 2 ? 'Rajkot' : 'Surat']);
+  const r = await readAttachment(book(aoa), 'list.xlsx');
+  assert.ok(r.ok);
+  assert.match(r.text, /SHEET FACTS \(worked out exactly over all 1000 rows/);
+  assert.match(r.text, /"Fees": 1000 filled, 0 empty, 1 different; numbers: sum 100000/);
+  assert.match(r.text, /"City": .*values: (Rajkot 500, Surat 500|Surat 500, Rajkot 500)/);
+  assert.match(r.text, /Phone column "Mobile" by its written form: 990 usable different numbers \(990 mobile, 0 landline, 0 other country\), 5 repeats, 5 wrongly written, 0 empty/);
+  assert.match(r.text, /NOT known from the file/);
+  assert.ok(r.text.indexOf('SHEET FACTS') < r.text.indexOf('P0 |'), 'the facts come before the rows');
+});

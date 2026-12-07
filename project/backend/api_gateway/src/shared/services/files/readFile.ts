@@ -4,6 +4,7 @@
 // never told that a file was "analysed" when it was not.
 
 import { getAiKey } from '../../utils/dynamicConfig';
+import { sheetFacts, sheetFromRows } from '../../../modules/datatool/datatool.service';
 
 export type FileKind = 'pdf' | 'word' | 'excel' | 'csv' | 'slides' | 'text' | 'image' | 'audio' | 'video' | 'unknown';
 
@@ -93,7 +94,10 @@ const readSheets = (buffer: Buffer): string => {
     return wb.SheetNames.map((name: string) => {
         const rows: any[][] = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, blankrows: false, defval: '' });
         const shown = rows.slice(0, 400).map(r => r.map(c => String(c instanceof Date ? c.toISOString().slice(0, 10) : c).replace(/\s+/g, ' ')).join(' | '));
-        return `Sheet "${name}" (${rows.length} rows${rows.length > 400 ? ', first 400 shown' : ''}):\n${shown.join('\n')}`;
+        // exact counts over every row come first: the AI sees only the start of a big sheet
+        let facts = '';
+        try { const sh = sheetFromRows(rows, name); if (sh.rows.length) facts = `${sheetFacts(sh)}\n`; } catch { facts = ''; }
+        return `Sheet "${name}" (${rows.length} rows${rows.length > 400 ? ', first 400 shown' : ''}):\n${facts}${shown.join('\n')}`;
     }).join('\n\n');
 };
 
