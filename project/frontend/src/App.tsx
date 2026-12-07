@@ -134,6 +134,23 @@ const ProtectedRoute = () => {
     return isAuthenticated ? <Outlet /> : <Navigate to="/auth/login" replace />;
 };
 
+// TEACHER PAGES: only a teacher login opens them (the server checks every call again)
+const TeacherOnly = ({ children }: { children: React.ReactNode }) => {
+    const { user, loading } = useAuth();
+    if (loading) return <NeuralLoader />;
+    if (String((user as any)?.role || '').toUpperCase() !== 'TEACHER') {
+        return (
+            <div data-testid="teacher-only" className="min-h-[60vh] flex items-center justify-center p-6 text-center">
+                <div className="max-w-md space-y-3">
+                    <h1 className="text-xl font-black text-white">Teachers only</h1>
+                    <p className="text-gray-400 text-sm">This page is for a teacher login. Your login is not a teacher of a school.</p>
+                </div>
+            </div>
+        );
+    }
+    return <>{children}</>;
+};
+
 // ⏎ ONBOARDING GUARD: Logged-in users who haven't finished onboarding → /onboarding
 const OnboardingGuard = () => {
     const { onboardingCompleted, loading } = useAuth();
@@ -442,16 +459,16 @@ function App() {
                                                             <Route path="future-education/school-leaderboard" element={<SchoolLeaderboardPage />} />
                                                             <Route path="future-education/virtual-lab" element={<MinervaVirtualLabSuitePage />} />
                                                             <Route path="virtual-lab" element={<MinervaVirtualLabSuitePage />} />
-                                                            <Route path="teacher/workspace" element={<TeacherWorkspacePage />} />
+                                                            <Route path="teacher/workspace" element={<TeacherOnly><TeacherWorkspacePage /></TeacherOnly>} />
                                                             <Route path="student/workspace" element={<StudentWorkspacePage />} />
                                                             <Route path="student/portal" element={<StudentPortalPage />} />
                                                             <Route path="future-education/student-portal" element={<StudentPortalPage />} />
-                                                            <Route path="future-education/teacher-workspace" element={<TeacherWorkspacePage />} />
+                                                            <Route path="future-education/teacher-workspace" element={<TeacherOnly><TeacherWorkspacePage /></TeacherOnly>} />
                                                             <Route path="future-education/student-workspace" element={<StudentWorkspacePage />} />
-                                                            <Route path="future-education/teacher-dashboard" element={<TeacherDashboardPage />} />
-                                                            <Route path="future-education/exam-review" element={<TeacherExamReviewPage />} />
-                                                            <Route path="teacher-dashboard" element={<TeacherDashboardPage />} />
-                                                            <Route path="teacher/dashboard" element={<TeacherDashboardPage />} />
+                                                            <Route path="future-education/teacher-dashboard" element={<TeacherOnly><TeacherDashboardPage /></TeacherOnly>} />
+                                                            <Route path="future-education/exam-review" element={<TeacherOnly><TeacherExamReviewPage /></TeacherOnly>} />
+                                                            <Route path="teacher-dashboard" element={<TeacherOnly><TeacherDashboardPage /></TeacherOnly>} />
+                                                            <Route path="teacher/dashboard" element={<TeacherOnly><TeacherDashboardPage /></TeacherOnly>} />
                                                             
                                                             {/* Redirect old path to new path recursively */}
                                                             <Route path="minerva" element={<Navigate to="/future-education" replace />} />

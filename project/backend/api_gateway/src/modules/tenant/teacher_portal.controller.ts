@@ -16,6 +16,18 @@ const orgOf = (req: Request): string => {
   if (!u || u.isGuest) return '';
   return String(u.tenantOrgId || (u.schoolName ? cleanTenantOrgId(u.schoolName) : '') || '');
 };
+const isTeacherReq = (req: Request): boolean => { const u: any = (req as any).user; return !!u && !u.isGuest && String(u.role || '').toUpperCase() === 'TEACHER'; };
+// A live exam room as a student may see it: no answer key, and only their own row.
+const roomFor = (req: Request, room: any) => {
+  if (!room) return room;
+  const r: any = typeof room.toObject === 'function' ? room.toObject() : { ...room };
+  const u: any = (req as any).user;
+  if (isTeacherReq(req) && String(r.tenantOrgId) === String(u?.tenantOrgId || (u?.schoolName ? cleanTenantOrgId(u.schoolName) : ''))) return r;
+  const me = String(u?._id || u?.id || '');
+  r.questions = (r.questions || []).map(({ correctAnswer, answer, explanation, modelAnswer, rubric, ...q }: any) => q);
+  r.candidates = (r.candidates || []).filter((c: any) => String(c.studentId) === me);
+  return r;
+};
 const userIdOf = (req: Request): string => { const u: any = (req as any).user; return u && !u.isGuest ? String(u._id || u.id || '') : ''; };
 const userNameOf = (req: Request): string => { const u: any = (req as any).user; return u && !u.isGuest ? `${u.firstName || ''} ${u.lastName || ''}`.trim() || String(u.name || u.email || '') : ''; };
 const noSchool = (res: Response) => res.status(403).json({ success: false, error: 'NO_SCHOOL', message: 'Your login is not linked to a school.' });
@@ -169,8 +181,12 @@ export class TeacherPortalController {
 
   static async getSubmissions(req: Request, res: Response): Promise<void> {
     try {
+      // only a teacher, and only the submissions of their own school
+      if (!isTeacherReq(req)) { res.status(403).json({ success: false, error: 'ACCESS_DENIED', message: 'Only a teacher can see the submissions of an assignment.' }); return; }
+      const orgId = orgOf(req);
+      if (!orgId) { noSchool(res); return; }
       const { assignmentId } = req.params;
-      const submissions = await TeacherPortalService.getSubmissions(assignmentId);
+      const submissions = await TeacherPortalService.getSubmissions(String(assignmentId), orgId);
       res.json({ success: true, assignmentId, count: submissions.length, submissions });
     } catch (err: any) {
       sendErr(res, err);
@@ -190,11 +206,13 @@ export class TeacherPortalController {
         } catch (e) { erpFailed(res, e); }
         return;
       }
-      const user = (req as any).user;
-      const studentId = (req.query.studentId as string) || user?.id || user?._id;
-      const studentName = (req.query.studentName as string) || user?.name;
+      // a student sees only their own marks (the id they submitted with); a teacher a student of their school
+      const orgId = orgOf(req);
+      if (!orgId) { noSchool(res); return; }
+      const studentId = isTeacherReq(req) ? String(req.query.studentId || '') : userIdOf(req);
+      if (!studentId) { res.status(400).json({ success: false, error: 'VALIDATION_FAILED', message: 'studentId is required' }); return; }
 
-      const submissions = await TeacherPortalService.getStudentSubmissions(studentId, studentName);
+      const submissions = await TeacherPortalService.getStudentSubmissions(studentId, orgId);
       res.json({ success: true, count: submissions.length, submissions });
     } catch (err: any) {
       sendErr(res, err);
@@ -210,7 +228,10 @@ export class TeacherPortalController {
         res.status(400).json({ error: 'submissionId is required' });
         return;
       }
+      const orgId = orgOf(req);
+      if (!orgId) { noSchool(res); return; }
       const submission = await TeacherPortalService.updateSubmissionGrade({
+        tenantOrgId: orgId,
         submissionId,
         scoreObtained: scoreObtained !== undefined ? Number(scoreObtained) : undefined,
         feedback,
@@ -446,7 +467,11 @@ export class TeacherPortalController {
     try {
       const erpUser: any = (req as any).user;
       if (isErpLinked(erpUser)) { erpManaged(res, 'Removing school events'); return; }
-      await TeacherPortalService.deleteCalendarEvent(req.params.id);
+      const orgId = orgOf(req);
+      if (!orgId) { noSchool(res); return; }
+      if (!/^[0-9a-f]{24}$/i.test(String(req.params.id))) { res.status(400).json({ success: false, error: 'BAD_ID', message: 'Not a valid id.' }); return; }
+      const gone = await TeacherPortalService.deleteCalendarEvent(req.params.id, orgId);
+      if (!gone) { res.status(404).json({ success: false, error: 'NOT_FOUND', message: 'Not found in your school.' }); return; }
       res.json({ success: true, id: req.params.id });
     } catch (err: any) {
       sendErr(res, err);
@@ -495,7 +520,11 @@ export class TeacherPortalController {
     try {
       const erpUser: any = (req as any).user;
       if (isErpLinked(erpUser)) { erpManaged(res, 'Removing exams'); return; }
-      await TeacherPortalService.deleteExamSchedule(req.params.id);
+      const orgId = orgOf(req);
+      if (!orgId) { noSchool(res); return; }
+      if (!/^[0-9a-f]{24}$/i.test(String(req.params.id))) { res.status(400).json({ success: false, error: 'BAD_ID', message: 'Not a valid id.' }); return; }
+      const gone = await TeacherPortalService.deleteExamSchedule(req.params.id, orgId);
+      if (!gone) { res.status(404).json({ success: false, error: 'NOT_FOUND', message: 'Not found in your school.' }); return; }
       res.json({ success: true, id: req.params.id });
     } catch (err: any) {
       sendErr(res, err);
@@ -529,147 +558,6 @@ export class TeacherPortalController {
     }
   }
 
-  // --- AUTHENTICATION HANDLERS ---
-  static async registerTeacher(req: Request, res: Response): Promise<void> {
-    try {
-      // Legacy endpoint kept for backward compat — requires auth. School users must use ERP SSO.
-      const me: any = (req as any).user;
-      if (!me || me.isGuest) { res.status(401).json({ success: false, error: 'Unauthorized' }); return; }
-      if (isErpLinked(me)) { res.status(403).json({ success: false, error: 'ERP_MANAGED', message: 'School users must register via ERP SSO.' }); return; }
-
-      const { name, email, schoolName, teacherId, schoolAddress, subject, board, medium, whatsappNumber, assignedClasses, assignedSubjects, assignedMediums, assignedBoards, assignedSchools } = req.body;
-      const orgId = schoolName ? cleanTenantOrgId(schoolName) : 'independent_teacher';
-      
-      const rawClasses = (Array.isArray(assignedClasses) && assignedClasses.length > 0) 
-        ? assignedClasses 
-        : [];
-
-      const classListSet = new Set<string>();
-      rawClasses.forEach((cls: string) => {
-        if (!cls) return;
-        let clean = cls
-          .replace(/^CLASS[_-]/i, '')
-          .replace(/^Class\s+/i, '')
-          .replace(/_/g, ' ')
-          .trim();
-
-        const matchSec = clean.match(/^(.*?)(?:\s*[-_]\s*|\s+Sec\s+|\s+Section\s+|\s+)([a-zA-Z])$/i);
-        if (matchSec) {
-          const stdPart = matchSec[1].trim();
-          const secPart = matchSec[2].toUpperCase();
-          if (stdPart) {
-            clean = `${stdPart}-${secPart}`;
-          }
-        }
-        if (clean) classListSet.add(clean);
-      });
-      const classList = Array.from(classListSet);
-
-      const subjectList = (Array.isArray(assignedSubjects) && assignedSubjects.length > 0)
-        ? assignedSubjects
-        : (subject ? [subject] : []);
-
-      const finalTeacherId = String(teacherId || '') || `TCH-${String(me._id).slice(-6).toUpperCase()}`;
-
-      let user: any = null;
-      if (email && email.trim() !== '') {
-        user = await (TenantUserModel as any).findOne({ email: email.toLowerCase() });
-      }
-      if (!user && finalTeacherId) {
-        user = await (TenantUserModel as any).findOne({ externalId: finalTeacherId, tenantOrgId: orgId });
-      }
-
-      if (!user) {
-        user = await (TenantUserModel as any).create({
-          tenantOrgId: orgId,
-          externalId: finalTeacherId,
-          name: name || `${me.firstName || ''} ${me.lastName || ''}`.trim() || email,
-          email: (email && email.trim() !== '') ? email.toLowerCase() : `${finalTeacherId.toLowerCase()}@${orgId}.edu.in`,
-          role: 'TEACHER',
-          schoolName: schoolName || '',
-          subject: subjectList[0] || subject || '',
-          assignedClasses: classList,
-          assignedSubjects: subjectList,
-          status: 'ACTIVE'
-        });
-      } else {
-        user.role = 'TEACHER';
-        user.tenantOrgId = orgId;
-        user.schoolName = schoolName || user.schoolName || '';
-        user.assignedClasses = Array.from(new Set([...(user.assignedClasses || []), ...classList]));
-        user.assignedSubjects = Array.from(new Set([...(user.assignedSubjects || []), ...subjectList]));
-        if (subjectList[0]) user.subject = subjectList[0];
-        await user.save();
-      }
-
-      if (email) {
-        await User.updateOne(
-          { email: email.toLowerCase() },
-          {
-            $set: {
-              role: 'TEACHER',
-              isTeacher: true,
-              schoolName: schoolName || '',
-              tenantOrgId: orgId,
-              onboardingCompleted: true,
-              onboarding_status: 'DONE',
-              teacherDetails: {
-                schoolName: schoolName || '',
-                teacherId: finalTeacherId,
-                schoolAddress: schoolAddress || '',
-                subject: subjectList.join(', '),
-                whatsappNumber: whatsappNumber || '',
-                assignedClasses: classList,
-                assignedSubjects: subjectList,
-                assignedBoards: Array.isArray(assignedBoards) ? assignedBoards : (board ? [board] : []),
-                assignedMediums: Array.isArray(assignedMediums) ? assignedMediums : (medium ? [medium] : []),
-                assignedSchools: Array.isArray(assignedSchools) ? assignedSchools : (schoolName ? [schoolName] : [])
-              }
-            }
-          }
-        ).catch(e => console.error('[TeacherRegister] Main User update notice:', e));
-      }
-
-      if (schoolName) {
-        await upsertSchoolToUdiseDatabase({
-          schoolName,
-          fullAddress: schoolAddress,
-          isTeacher: true
-        }).catch(e => console.error('[TeacherRegister] Udise auto-save error:', e));
-      }
-
-      const secret = process.env.JWT_SECRET;
-      if (!secret) { res.status(500).json({ success: false, error: 'Server configuration error' }); return; }
-      const token = jwt.sign(
-        { id: me._id, email: user.email, sessionVersion: me.sessionVersion || 0, role: 'TEACHER', tenantOrgId: user.tenantOrgId || orgId },
-        secret,
-        { expiresIn: '7d' }
-      );
-
-      const userPayload = {
-        _id: user._id,
-        firstName: String(name || me.firstName || '').split(' ')[0],
-        lastName: String(name || '').split(' ').slice(1).join(' ') || me.lastName || '',
-        email: user.email,
-        role: 'TEACHER',
-        tenantOrgId: user.tenantOrgId || orgId,
-        schoolName: schoolName || user.schoolName || '',
-        assignedClasses: user.assignedClasses || classList,
-        assignedSubjects: user.assignedSubjects || subjectList,
-        teacherDetails: {
-          schoolName: schoolName || user.schoolName || '',
-          teacherId: teacherId || user.externalId,
-          subject: subjectList.join(', '),
-          schoolAddress: schoolAddress || '',
-          whatsappNumber: whatsappNumber || ''
-        }
-      };
-
-      res.json({ success: true, token, user: userPayload });
-    } catch (err: any) {
-      sendErr(res, err);
-    }
-  }
 
   static async loginTeacher(req: Request, res: Response): Promise<void> {
     try {
@@ -748,109 +636,7 @@ export class TeacherPortalController {
     }
   }
 
-  // POST /auth/register — Direct BRTS user registration (external tutors, content creators)
-  // School users MUST use ERP SSO; this endpoint is for direct BRTS users only (external tutors, content creators)
-  static async registerDirectUser(req: Request, res: Response): Promise<void> {
-    try {
-      const me: any = (req as any).user;
-      if (!me || me.isGuest) { res.status(401).json({ success: false, error: 'Unauthorized' }); return; }
-      // Only direct BRTS users (external tutors) can register here. School users must use ERP SSO.
-      if (isErpLinked(me)) { res.status(403).json({ success: false, error: 'ERP_MANAGED', message: 'School users must register via ERP SSO.' }); return; }
 
-      const { name, email, password, schoolName, teacherId, schoolAddress, subject, board, medium, whatsappNumber, assignedClasses, assignedSubjects, assignedMediums, assignedBoards, assignedSchools } = req.body;
-      const orgId = schoolName ? cleanTenantOrgId(schoolName) : 'independent_teacher';
-      if (!email || !password) { res.status(400).json({ success: false, error: 'VALIDATION_FAILED', message: 'Email and password are required' }); return; }
-      if (!name || !name.trim()) { res.status(400).json({ success: false, error: 'VALIDATION_FAILED', message: 'Name is required' }); return; }
-
-      const lowerEmail = String(email).toLowerCase();
-      const existing = await (TenantUserModel as any).findOne({ email: lowerEmail });
-      if (existing) { res.status(409).json({ success: false, error: 'EMAIL_EXISTS', message: 'This email is already registered.' }); return; }
-
-      const finalTeacherId = `TCH-${String(me._id).slice(-6).toUpperCase()}`;
-      const passHash = await bcrypt.hash(password, 12);
-
-      const user = await TenantUserModel.create({
-        tenantOrgId: orgId,
-        externalId: finalTeacherId,
-        name: String(name).trim(),
-        email: lowerEmail,
-        passwordHash: passHash,
-        role: 'TEACHER',
-        schoolName: schoolName || '',
-        subject: '',
-        assignedClasses: [],
-        assignedSubjects: [],
-        status: 'ACTIVE'
-      });
-
-      await User.create({
-        userId: user._id,
-        email: lowerEmail,
-        passwordHash: await bcrypt.hash(password, 12),
-        fullName: user.name,
-        role: 'TEACHER',
-        schoolName: schoolName || '',
-        tenantOrgId: orgId,
-        isActive: true
-      });
-
-      const token = jwt.sign(
-        { id: user._id, email: user.email, sessionVersion: 0, role: 'TEACHER', tenantOrgId: orgId },
-        process.env.JWT_SECRET!,
-        { expiresIn: '7d' }
-      );
-
-      res.status(201).json({ success: true, message: 'Direct BRTS account created.', token, user: { _id: user._id, email: user.email, name: user.name, role: 'TEACHER', tenantOrgId: orgId } });
-    } catch (err: any) {
-      sendErr(res, err);
-    }
-  }
-
-  // POST /auth/login — Direct BRTS user login (external tutors only)
-  // School users MUST use ERP SSO; this endpoint is for direct BRTS users only (external tutors, content creators)
-  static async loginDirectUser(req: Request, res: Response): Promise<void> {
-    try {
-      const { email, password } = req.body;
-      if (!email || !password) { res.status(400).json({ success: false, error: 'Email and password are required' }); return; }
-
-      const lowerEmail = String(email).toLowerCase();
-      const mainUser: any = await User.findOne({ email: lowerEmail }).select('+passwordHash');
-      if (!mainUser || !mainUser.passwordHash) { res.status(401).json({ success: false, error: 'Wrong e-mail or password.' }); return; }
-
-      const passwordOk = await bcrypt.compare(String(password), mainUser.passwordHash);
-      const isDirectUser = !!(mainUser && (String(mainUser.role || '').toUpperCase() !== 'TEACHER' && !mainUser.isTeacher && !mainUser.teacherDetails));
-      if (!isDirectUser) { res.status(403).json({ success: false, error: 'ERP_MANAGED', message: 'School users must login via ERP SSO.' }); return; }
-      if (!passwordOk) { res.status(401).json({ success: false, error: 'Wrong e-mail or password.' }); return; }
-
-      let user = await (TenantUserModel as any).findOne({ email: lowerEmail });
-      if (!user) {
-        const details = mainUser.teacherDetails || {};
-        const resolvedSchoolName = mainUser.schoolName || '';
-        const orgId = mainUser.tenantOrgId || 'independent_teacher';
-        user = await (TenantUserModel as any).create({
-          tenantOrgId: orgId,
-          externalId: mainUser.userId || `USR-${mainUser._id.toString().slice(-6)}`,
-          name: mainUser.fullName || mainUser.name || '',
-          email: lowerEmail,
-          role: 'TEACHER',
-          schoolName: resolvedSchoolName,
-          status: 'ACTIVE'
-        });
-      }
-
-      const secret = process.env.JWT_SECRET;
-      if (!secret) { res.status(500).json({ success: false, error: 'Server configuration error' }); return; }
-      const token = jwt.sign(
-        { id: user._id, email: user.email, sessionVersion: 0, role: 'TEACHER', tenantOrgId: user.tenantOrgId },
-        secret,
-        { expiresIn: '7d' }
-      );
-
-      res.json({ success: true, token, user: { _id: user._id, email: user.email, name: user.name, role: 'TEACHER', tenantOrgId: user.tenantOrgId } });
-    } catch (err: any) {
-      sendErr(res, err);
-    }
-  }
 
   // --- LIVE EXAM ROOMS CONTROLLERS ---
   static async createLiveRoom(req: Request, res: Response): Promise<void> {
@@ -872,7 +658,7 @@ export class TeacherPortalController {
         res.status(404).json({ success: false, error: 'Live Exam Room not found' });
         return;
       }
-      res.json({ success: true, room });
+      res.json({ success: true, room: roomFor(req, room) });
     } catch (err: any) {
       sendErr(res, err);
     }
@@ -885,7 +671,7 @@ export class TeacherPortalController {
         res.status(404).json({ success: false, error: 'Live Exam Room not found' });
         return;
       }
-      res.json({ success: true, room });
+      res.json({ success: true, room: roomFor(req, room) });
     } catch (err: any) {
       sendErr(res, err);
     }
@@ -893,8 +679,10 @@ export class TeacherPortalController {
 
   static async startLiveRoom(req: Request, res: Response): Promise<void> {
     try {
-      const { roomCode } = req.body;
-      const room = await TeacherPortalService.startLiveRoom(roomCode);
+      const orgId = orgOf(req);
+      if (!orgId) { noSchool(res); return; }
+      const room = await TeacherPortalService.startLiveRoom(String(req.body?.roomCode || ''), orgId);
+      if (!room) { res.status(404).json({ success: false, error: 'NOT_FOUND', message: 'Live Exam Room not found in your school.' }); return; }
       res.json({ success: true, room });
     } catch (err: any) {
       sendErr(res, err);
@@ -903,8 +691,10 @@ export class TeacherPortalController {
 
   static async endLiveRoom(req: Request, res: Response): Promise<void> {
     try {
-      const { roomCode } = req.body;
-      const room = await TeacherPortalService.endLiveRoom(roomCode);
+      const orgId = orgOf(req);
+      if (!orgId) { noSchool(res); return; }
+      const room = await TeacherPortalService.endLiveRoom(String(req.body?.roomCode || ''), orgId);
+      if (!room) { res.status(404).json({ success: false, error: 'NOT_FOUND', message: 'Live Exam Room not found in your school.' }); return; }
       res.json({ success: true, room });
     } catch (err: any) {
       sendErr(res, err);
@@ -914,7 +704,8 @@ export class TeacherPortalController {
   static async submitLiveAnswer(req: Request, res: Response): Promise<void> {
     try {
       const room = await TeacherPortalService.submitLiveAnswer({ roomCode: String(req.body?.roomCode || ''), studentId: userIdOf(req), answer: req.body?.answer });
-      res.json({ success: true, room });
+      if (!room) { res.status(404).json({ success: false, error: 'NOT_FOUND', message: 'Live Exam Room not found' }); return; }
+      res.json({ success: true, room: roomFor(req, room) });
     } catch (err: any) {
       sendErr(res, err);
     }
@@ -963,9 +754,14 @@ export class TeacherPortalController {
       const schoolName = String(user?.schoolName || '');
       const orgId = orgOf(req);
       if (!orgId) { noSchool(res); return; }
-      const classId = (req.query.classId as string) || (user?.assignedClasses?.[0]) || '';
+      const teacher = isTeacherReq(req);
+      const ownClass = user?.standard ? `${String(user.standard).replace(/^class_/i, '')}${user.section ? `-${user.section}` : ''}` : '';
+      const classId = teacher ? ((req.query.classId as string) || (user?.assignedClasses?.[0]) || '') : ownClass;
+      if (!teacher && !classId) { res.json({ success: true, students: [], count: 0 }); return; }
 
-      const students = await TeacherPortalService.getClassStudentsRoster(orgId, classId, schoolName);
+      const found = await TeacherPortalService.getClassStudentsRoster(orgId, classId, schoolName);
+      // classmates see names and roll numbers only
+      const students = teacher ? found : found.map((s: any) => ({ _id: s._id, name: s.name, rollNumber: s.rollNumber, grade: s.grade, section: s.section, classId: s.classId, role: s.role }));
       res.json({ success: true, students, count: students.length });
     } catch (err: any) {
       sendErr(res, err);

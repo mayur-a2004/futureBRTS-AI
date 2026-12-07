@@ -135,13 +135,14 @@ export class TeacherPortalService {
     return submission;
   }
 
-  static async getSubmissions(assignmentId: string): Promise<any[]> {
-    const submissions = await (HomeworkSubmissionModel as any).find({ assignmentId }).sort({ createdAt: -1 });
+  static async getSubmissions(assignmentId: string, tenantOrgId: string): Promise<any[]> {
+    const submissions = await (HomeworkSubmissionModel as any).find({ assignmentId, tenantOrgId }).sort({ createdAt: -1 });
     return submissions;
   }
 
   static async updateSubmissionGrade(params: {
     submissionId: string;
+    tenantOrgId: string;
     scoreObtained?: number;
     feedback?: string;
     teacherRemarks?: string;
@@ -157,10 +158,10 @@ export class TeacherPortalService {
     if (params.status !== undefined) updateData.status = params.status;
     else updateData.status = 'REVIEWED';
 
-    const submission = await (HomeworkSubmissionModel as any).findByIdAndUpdate(
-      params.submissionId,
+    const submission = await (HomeworkSubmissionModel as any).findOneAndUpdate(
+      { _id: params.submissionId, tenantOrgId: params.tenantOrgId },
       { $set: updateData },
-      { new: true }
+      { new: true, runValidators: true }
     ).catch(() => null);
     if (!submission) throw Object.assign(new Error('Submission not found.'), { status: 404 });
     return submission;
@@ -178,21 +179,24 @@ export class TeacherPortalService {
     markedByTeacherName?: string;
   }): Promise<{ updatedCount: number }> {
     let updatedCount = 0;
-    for (const r of params.records) {
+    const STATUSES = ['PRESENT', 'ABSENT', 'LATE', 'LEAVE'];
+    for (const r of params.records || []) {
+      // a row the teacher did not mark (or a made-up status) is not saved
+      if (!r || !r.studentId || !STATUSES.includes(String(r.status))) continue;
       await (AttendanceRecordModel as any).findOneAndUpdate(
         { tenantOrgId: params.tenantOrgId, classId: params.classId, date: params.date, studentId: r.studentId },
         {
           tenantOrgId: params.tenantOrgId,
           classId: params.classId,
           grade: params.grade,
-          section: params.section || 'A',
+          section: params.section || '',
           date: params.date,
           studentId: r.studentId,
           studentName: r.studentName,
           status: r.status,
           isLocked: true,
           markedByTeacherId: params.markedByTeacherId,
-          markedByTeacherName: params.markedByTeacherName || 'Teacher'
+          markedByTeacherName: params.markedByTeacherName || ''
         },
         { upsert: true, new: true }
       );
@@ -368,18 +372,9 @@ export class TeacherPortalService {
   }
 
   // --- STUDENT GRADED HOMEWORK & FEEDBACK FETCH ---
-  static async getStudentSubmissions(studentId: string, studentName?: string): Promise<any[]> {
-    const filter: any = {};
-    if (studentId) {
-      filter.$or = [
-        { studentId },
-        { studentId: studentId.toString() }
-      ];
-    }
-    if (studentName) {
-      if (!filter.$or) filter.$or = [];
-      filter.$or.push({ studentName: { $regex: new RegExp(studentName, 'i') } });
-    }
+  static async getStudentSubmissions(studentId: string, tenantOrgId: string): Promise<any[]> {
+    // by the exact id and school only (a name match pulled in other students with a similar name)
+    const filter: any = { studentId: String(studentId), tenantOrgId };
     const submissions = await (HomeworkSubmissionModel as any).find(filter).sort({ createdAt: -1 });
     return submissions || [];
   }
@@ -451,8 +446,8 @@ export class TeacherPortalService {
     return await (SchoolCalendarEventModel as any).find(filter).sort({ date: 1 });
   }
 
-  static async deleteCalendarEvent(eventId: string): Promise<any> {
-    return await (SchoolCalendarEventModel as any).findByIdAndDelete(eventId);
+  static async deleteCalendarEvent(eventId: string, tenantOrgId: string): Promise<any> {
+    return await (SchoolCalendarEventModel as any).findOneAndDelete({ _id: eventId, tenantOrgId });
   }
 
   // --- 4B. EXAM SCHEDULE MODULE ---
@@ -470,8 +465,8 @@ export class TeacherPortalService {
     return await (SchoolExamScheduleModel as any).find(filter).sort({ examDate: 1 });
   }
 
-  static async deleteExamSchedule(examId: string): Promise<any> {
-    return await (SchoolExamScheduleModel as any).findByIdAndDelete(examId);
+  static async deleteExamSchedule(examId: string, tenantOrgId: string): Promise<any> {
+    return await (SchoolExamScheduleModel as any).findOneAndDelete({ _id: examId, tenantOrgId });
   }
 
   // --- 4B. DAILY END-OF-SCHOOL AUTO-SYNC ENGINE ---
@@ -613,17 +608,17 @@ export class TeacherPortalService {
     return room;
   }
 
-  static async startLiveRoom(roomCode: string): Promise<any> {
+  static async startLiveRoom(roomCode: string, tenantOrgId: string): Promise<any> {
     const room = await (LiveExamRoomModel as any).findOneAndUpdate(
-      { roomCode: roomCode.toUpperCase().trim() },
+      { roomCode: roomCode.toUpperCase().trim(), tenantOrgId },
       { $set: { status: 'LIVE' } },
       { new: true }
     );
     return room;
   }
 
-  static async endLiveRoom(roomCode: string): Promise<any> {
-    const room = await (LiveExamRoomModel as any).findOne({ roomCode: roomCode.toUpperCase().trim() });
+  static async endLiveRoom(roomCode: string, tenantOrgId: string): Promise<any> {
+    const room = await (LiveExamRoomModel as any).findOne({ roomCode: roomCode.toUpperCase().trim(), tenantOrgId });
     if (!room) return null;
 
     room.status = 'COMPLETED';

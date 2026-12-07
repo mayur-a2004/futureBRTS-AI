@@ -7,7 +7,6 @@ import { authMiddleware, adminMiddleware } from '../../shared/middleware/auth.mi
 const router = Router();
 const admin = [authMiddleware, adminMiddleware];
 
-router.post('/teacher/register', authMiddleware, TeacherPortalController.registerTeacher);
 
 // Called by a school's own ERP with X-Tenant-Org-ID + X-API-Key + X-Secret-Key.
 router.post('/verify-token', tenantKeyMiddleware, TenantController.verifyToken);

@@ -90,7 +90,7 @@ const HomeworkSubmissionSchema = new Schema<IHomeworkSubmission>(
     wrongAnswers: [{ type: String }],
     teacherRemarks: { type: String, default: '' },
     teacherAttachmentUrl: { type: String, default: '' },
-    status: { type: String, enum: ['SUBMITTED', 'GRADED', 'REVIEWED'], default: 'GRADED' },
+    status: { type: String, enum: ['SUBMITTED', 'GRADED', 'REVIEWED'], default: 'SUBMITTED' },
     gradedAt: { type: Date, default: Date.now }
   },
   { timestamps: true }
@@ -121,7 +121,7 @@ const AttendanceRecordSchema = new Schema<IAttendanceRecord>(
     date: { type: String, required: true, index: true },
     studentId: { type: String, required: true, index: true },
     studentName: { type: String, required: true },
-    status: { type: String, enum: ['PRESENT', 'ABSENT', 'LATE', 'LEAVE'], default: 'PRESENT' },
+    status: { type: String, enum: ['PRESENT', 'ABSENT', 'LATE', 'LEAVE'], required: true },
     markedByTeacherId: { type: String, required: true },
     markedByTeacherName: { type: String, default: 'Teacher' }
   },
@@ -240,13 +240,13 @@ const LiveExamRoomSchema = new Schema(
     hostTeacherId: { type: String, required: true },
     hostTeacherName: { type: String, required: true },
     board: { type: String, default: '' },
-    standard: { type: String, default: '10' },
+    standard: { type: String, default: '' },
     subject: { type: String, required: true },
     chapter: { type: String, default: '' },
     topic: { type: String, default: '' },
-    language: { type: String, default: 'English' },
-    durationMinutes: { type: Number, default: 15 },
-    totalQuestions: { type: Number, default: 10 },
+    language: { type: String, default: '' },
+    durationMinutes: { type: Number, default: 0 },
+    totalQuestions: { type: Number, default: 0 },
     status: { type: String, enum: ['WAITING', 'LIVE', 'COMPLETED'], default: 'WAITING' },
     questions: { type: Array, default: [] },
     candidates: { type: Array, default: [] }
@@ -345,7 +345,10 @@ export const HomeworkSubmissionModel = mongoose.models.HomeworkSubmission || mon
 export const AttendanceRecordModel = mongoose.models.AttendanceRecord || mongoose.model<IAttendanceRecord>('AttendanceRecord', AttendanceRecordSchema);
 export const TimetableScheduleModel = mongoose.models.TimetableSchedule || mongoose.model<ITimetableSchedule>('TimetableSchedule', TimetableScheduleSchema);
 export const TeacherExamPaperModel = mongoose.models.TeacherExamPaper || mongoose.model<IExamPaper>('TeacherExamPaper', ExamPaperSchema);
-export const LiveExamRoomModel = mongoose.models.LiveExamRoom || mongoose.model<ILiveExamRoom>('LiveExamRoom', LiveExamRoomSchema);
+// Its own name and collection: 'LiveExamRoom' / liveexamrooms belongs to the student quiz-battle rooms
+// (minerva/models/live_exam.model.ts, another shape). Sharing the name made the teacher's rooms use that
+// schema: creating one failed (hostId / title required) and a text answer key was cast to a number.
+export const LiveExamRoomModel = mongoose.models.TeacherLiveRoom || mongoose.model<ILiveExamRoom>('TeacherLiveRoom', LiveExamRoomSchema, 'teacher_live_rooms');
 export const SchoolCalendarEventModel = mongoose.models.SchoolCalendarEvent || mongoose.model<ISchoolCalendarEvent>('SchoolCalendarEvent', SchoolCalendarEventSchema);
 export const SchoolExamScheduleModel = mongoose.models.SchoolExamSchedule || mongoose.model<ISchoolExamSchedule>('SchoolExamSchedule', SchoolExamScheduleSchema);
 export const SchoolRollNoConfigModel = mongoose.models.SchoolRollNoConfig || mongoose.model<ISchoolRollNoConfig>('SchoolRollNoConfig', SchoolRollNoConfigSchema);

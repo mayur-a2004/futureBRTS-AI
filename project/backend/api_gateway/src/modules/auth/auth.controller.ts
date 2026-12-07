@@ -705,9 +705,6 @@ export const authController = {
         }
     },
 
-    registerTeacher: async (req: Request, res: Response) => {
-        return TeacherPortalController.registerTeacher(req, res);
-    },
 
     loginTeacher: async (req: Request, res: Response) => {
         try {

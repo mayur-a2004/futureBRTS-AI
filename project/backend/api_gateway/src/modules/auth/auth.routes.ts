@@ -16,7 +16,6 @@ router.post('/register', authCtrl.register);
 router.post('/login', loginLimiter, authCtrl.login);
 router.post('/google', authCtrl.googleAuth);
 router.post('/google-one-tap', authCtrl.googleOneTap);
-router.post('/teacher/register', authMiddleware, authCtrl.registerTeacher);
 router.post('/teacher/login', loginLimiter, authCtrl.loginTeacher);
 router.post('/forgot-password', loginLimiter, authCtrl.forgotPassword);
 router.post('/reset-password', loginLimiter, authCtrl.resetPassword);

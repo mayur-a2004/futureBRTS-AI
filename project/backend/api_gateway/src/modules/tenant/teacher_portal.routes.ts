@@ -35,10 +35,10 @@ router.post('/update-submission-grade', guestOrAuthMiddleware, teacherOnlyGuard,
 
 // Attendance System
 router.post('/mark-attendance', guestOrAuthMiddleware, teacherOnlyGuard, TeacherPortalController.markAttendance);
-router.get('/attendance-report', authMiddleware, TeacherPortalController.getAttendanceReport);
+router.get('/attendance-report', authMiddleware, teacherOnlyGuard, TeacherPortalController.getAttendanceReport);
 router.get('/student-attendance-summary', authMiddleware, TeacherPortalController.getStudentAttendanceSummary);
 router.post('/sync-daily-data', guestOrAuthMiddleware, teacherOnlyGuard, TeacherPortalController.syncDailySchoolData);
-router.get('/student-audit', authMiddleware, TeacherPortalController.getStudentAuditTimeline);
+router.get('/student-audit', authMiddleware, teacherOnlyGuard, TeacherPortalController.getStudentAuditTimeline);
 
 // Calendar & Events
 router.post('/calendar/event', guestOrAuthMiddleware, teacherOnlyGuard, TeacherPortalController.addCalendarEvent);
@@ -71,17 +71,9 @@ router.post('/clear-all-data', guestOrAuthMiddleware, teacherOnlyGuard, TeacherP
 
 // Auth Routes
 // School users (ERP linked) MUST use ERP SSO — no local register/login.
-// Direct BRTS users (external tutors, content creators) can register/login locally.
-
-// POST /auth/register — Direct BRTS user registration (external tutors only)
-router.post('/auth/register', authMiddleware, TeacherPortalController.registerDirectUser);
-
-// POST /auth/login — Direct BRTS user login (external tutors only)
-router.post('/auth/login', TeacherPortalController.loginDirectUser);
-
-// POST /register (legacy) — kept for backward compat, but requires auth
-router.post('/register', authMiddleware, TeacherPortalController.registerTeacher);
-router.post('/teacher/register', authMiddleware, TeacherPortalController.registerTeacher);
+// No register / login here: a teacher's account comes from the school (ERP SSO) or the admin.
+// (The old /register, /teacher/register, /auth/register and /auth/login let any logged-in person
+// make themselves a teacher of a school they named, and had no caller.)
 
 // Class Roster & Custom Roll Number Configuration
 router.get('/class-roster', authMiddleware, TeacherPortalController.getClassStudentsRoster);

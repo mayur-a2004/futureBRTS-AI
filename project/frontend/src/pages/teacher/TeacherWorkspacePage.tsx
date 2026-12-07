@@ -718,14 +718,15 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
   // Auto-sync attendanceRecords with classRosterStudents fetched from API
   useEffect(() => {
     if (Array.isArray(classRosterStudents) && classRosterStudents.length > 0) {
-      const records = classRosterStudents.map((st: any, idx: number) => ({
-        id: st._id || st.externalId || `STU-${st.rollNumber || idx + 1}`,
-        studentId: st.externalId || st._id || `STU-${st.rollNumber || idx + 1}`,
-        studentName: st.name || `${st.firstName || ''} ${st.lastName || ''}`.trim() || st.email || 'Student',
-        rollNo: st.rollNumber || (idx + 1).toString().padStart(2, '0'),
-        enrollmentNo: st.enrollmentNo || `EN-${1000 + idx}`,
-        status: st.status === 'ABSENT' ? 'ABSENT' : 'PRESENT',
-        markedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      // a roster row starts NOT_MARKED: the teacher marks it (st.status is the student's account status, not attendance)
+      const records = classRosterStudents.map((st: any) => ({
+        id: st._id || st.externalId || '',
+        studentId: st.externalId || st._id || '',
+        studentName: st.name || `${st.firstName || ''} ${st.lastName || ''}`.trim() || st.email || '',
+        rollNo: st.rollNumber || '',
+        enrollmentNo: st.enrollmentNo || '',
+        status: 'NOT_MARKED',
+        markedAt: '',
         date: attendanceDate
       }));
       setAttendanceRecords(records);
@@ -1014,7 +1015,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
           grade: gradeSectionOf(selectedClass).grade,
           section: gradeSectionOf(selectedClass).section,
           date: attendanceDate,
-          records: attendanceRecords,
+          records: attendanceRecords.filter((r: any) => r.status && r.status !== 'NOT_MARKED'),
           markedByTeacherId: teacherId,
           markedByTeacherName: teacherName
         });
@@ -1054,6 +1055,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
   // --- TOGGLE ATTENDANCE STATUS ---
   const toggleAttendanceStatus = (studentId: string, currentStatus: string) => {
     const nextStatusMap: Record<string, 'PRESENT' | 'ABSENT' | 'LATE' | 'LEAVE'> = {
+      'NOT_MARKED': 'PRESENT',
       'PRESENT': 'ABSENT',
       'ABSENT': 'LATE',
       'LATE': 'LEAVE',
@@ -1087,7 +1089,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
     const newRecord = {
       studentId: stuId,
       studentName: newStudentName.trim(),
-      status: 'PRESENT' as const
+      status: 'NOT_MARKED' as const
     };
     const updated = [...attendanceRecords, newRecord];
     setAttendanceRecords(updated);
@@ -1196,7 +1198,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
         grade: gradeSectionOf(selectedClass).grade,
         section: gradeSectionOf(selectedClass).section,
         date: attendanceDate,
-        records: attendanceRecords,
+        records: attendanceRecords.filter((r: any) => r.status && r.status !== 'NOT_MARKED'),
         markedByTeacherId: teacherId,
         markedByTeacherName: teacherName
       });
@@ -1593,7 +1595,7 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
             </div>
             <div className="p-4 rounded-2xl bg-purple-500/10 border border-purple-500/20">
               <span className="text-[10px] font-black text-purple-400 uppercase tracking-wider block mb-1">{t('tw.attendance.rate')}</span>
-              <div className="text-2xl font-black text-purple-300">{attendanceRecords.length > 0 ? `${Math.round((attendanceRecords.filter(r => r.status === 'PRESENT').length / attendanceRecords.length) * 100)}%` : '0%'}</div>
+              <div className="text-2xl font-black text-purple-300">{(() => { const marked = attendanceRecords.filter(r => r.status && r.status !== 'NOT_MARKED'); return marked.length > 0 ? `${Math.round((marked.filter(r => r.status === 'PRESENT').length / marked.length) * 100)}%` : '—'; })()}</div>
             </div>
           </div>
 
@@ -1648,10 +1650,11 @@ const FULL_YEAR_MASTER_CALENDAR_EVENTS: any[] = [];
                             st.status === 'PRESENT' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
                             st.status === 'ABSENT' ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' :
                             st.status === 'LATE' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' :
+                            st.status === 'NOT_MARKED' ? 'bg-white/5 text-gray-400 border border-white/10' :
                             'bg-purple-500/20 text-purple-300 border border-purple-500/30'
                           } ${attendanceReport?.isLocked ? 'cursor-not-allowed opacity-90' : 'hover:scale-105'}`}
                         >
-                          ● {st.status} {attendanceReport?.isLocked ? '🔒' : '(Click to change)'}
+                          ● {st.status === 'NOT_MARKED' ? 'NOT MARKED' : st.status} {attendanceReport?.isLocked ? '🔒' : '(Click to change)'}
                         </button>
                       </td>
                       <td className="px-6 py-4 text-gray-400 font-sans text-xs">
