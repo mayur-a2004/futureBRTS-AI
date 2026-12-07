@@ -6,6 +6,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import dotenv from 'dotenv';
 import { connectDB, connectTestDB, isConnected } from './config/db';
+import './shared/services/workerAuth'; // the worker token on every call to the Python worker
 // PostgreSQL removed - not needed for BRTS Gateway
 import { errorHandler } from './shared/error/error.handler';
 import { logger } from './shared/utils/logger';
@@ -21,7 +22,6 @@ import roadmapRoutes from './modules/roadmap/roadmap.routes';
 import builderRoutes from './modules/builder/builder.routes';
 import tasksRoutes from './modules/tasks/tasks.routes';
 import economyRoutes from './modules/economy/economy.routes';
-import uploadRoutes from './api/upload.routes'; // 👈 Import Upload Routes
 import predictionRoutes from './modules/prediction/prediction.routes';
 import collageProjectRoutes from './modules/collage_project/collage_project.routes';
 import guestRoutes from './modules/guest/guest.routes';
@@ -296,10 +296,7 @@ app.get('/sdk/future-ai.js', (req, res) => {
 
 import adminRoutes from './modules/admin/admin.routes';
 app.use('/api/admin', adminRoutes);
-import jobsRoutes from './api/jobs.routes';
 
-app.use('/api/upload', uploadRoutes);
-app.use('/api/jobs', jobsRoutes);
 
 // 🔍 DYNAMIC SEO, ROBOTS.TXT, SITEMAP.XML, LLMS.TXT & AI CRAWLER ENDPOINTS
 import SystemSettings from './modules/admin/settings.model';
@@ -831,8 +828,6 @@ const startServer = async () => {
                     const { initOpenAIService } = require('./shared/services/openai.service');
                     initOpenAIService();
 
-                    const { InnovationSystem } = require('./services/innovation.system');
-                    InnovationSystem.startHeartbeat();
                     logger.info('🧠 High-Fidelity Background Systems Active.');
                 } catch (err) {
                     logger.error('Background System Initialization Failed (Post-Boot)', err);

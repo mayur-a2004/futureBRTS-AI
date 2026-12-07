@@ -1,6 +1,6 @@
 """
 Future OS Python Worker (FastAPI)
-Handles: OCR, Document Processing, Code Execution, ML Inference, Web Scraping, YouTube Analysis
+Handles: OCR, Document Processing, ML Inference, Web Scraping, YouTube Analysis
 """
 
 import os
@@ -13,15 +13,15 @@ from datetime import datetime
 from typing import Dict, Any, List, Optional
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, UploadFile, File, Form
-from fastapi.middleware.cors import CORSMiddleware
+import hmac
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 import uvicorn
 
 # Core services
 from core.ocr_service import OCRService
 from core.document_processor import DocumentProcessor
-from core.code_executor import CodeExecutor
 from core.ml_inference import MLInference
 from core.scraper import WebScraper
 from core.youtube_analyzer import YouTubeAnalyzer
@@ -34,7 +34,6 @@ from config.settings import settings
 # Initialize services
 ocr_service = OCRService()
 doc_processor = DocumentProcessor()
-code_executor = CodeExecutor()
 ml_inference = MLInference()
 scraper = WebScraper()
 youtube_analyzer = YouTubeAnalyzer()
@@ -52,18 +51,29 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Future OS Python Worker",
-    description="ML Inference, OCR, Document Processing, Code Execution, Scraping",
+    description="ML Inference, OCR, Document Processing, Scraping",
     version="1.0.0",
     lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# Access guard: the worker runs only for the gateway. /health is open; every other call must come
+# from this machine, or carry the shared WORKER_TOKEN (set the same value in the gateway's .env).
+WORKER_TOKEN = os.getenv("WORKER_TOKEN", "")
+LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+
+
+@app.middleware("http")
+async def worker_guard(request: Request, call_next):
+    if request.url.path in ("/health", "/"):
+        return await call_next(request)
+    token = request.headers.get("x-worker-token", "")
+    client = request.client.host if request.client else ""
+    if WORKER_TOKEN:
+        if not hmac.compare_digest(token, WORKER_TOKEN):
+            return JSONResponse(status_code=401, content={"detail": "worker token required"})
+    elif client not in LOOPBACK:
+        return JSONResponse(status_code=403, content={"detail": "the worker answers only this machine"})
+    return await call_next(request)
 
 # ============================================================
 # REQUEST/RESPONSE MODELS
@@ -201,7 +211,6 @@ async def health_check():
         "services": {
             "ocr": "ready",
             "document_processor": "ready",
-            "code_executor": "ready",
             "ml_inference": "ready",
             "scraper": "ready",
             "youtube_analyzer": "ready",
@@ -213,36 +222,6 @@ async def health_check():
 # ============================================================
 # CODE EXECUTION
 # ============================================================
-
-@app.post("/execute", response_model=ExecuteResponse)
-@app.post("/api/execute", response_model=ExecuteResponse)
-async def execute_code(request: ExecuteRequest):
-    """Execute Python code or process files"""
-    try:
-        print(f"[Python Worker] Executing Job: {request.job_id} | Type: {request.task_type}")
-
-        result = await code_executor.execute(
-            job_id=request.job_id,
-            command=request.command,
-            prompt=request.prompt,
-            metadata=request.metadata,
-            code=request.code,
-            file_path=request.file_path,
-            timeout=request.timeout,
-        )
-
-        return ExecuteResponse(
-            status="SUCCESS",
-            job_id=request.job_id,
-            task_type=request.task_type,
-            summary=result.get("summary", "Processed successfully"),
-            extracted_text=result.get("extracted_text", ""),
-            result=result.get("result", {}),
-        )
-
-    except Exception as e:
-        print(f"[Python Worker Error] {traceback.format_exc()}")
-        raise HTTPException(status_code=500, detail=str(e))
 
 # ============================================================
 # OCR
@@ -529,45 +508,6 @@ async def upload_vision(
 # BATCH PROCESSING
 # ============================================================
 
-@app.post("/batch/process")
-async def batch_process(jobs: List[ExecuteRequest]):
-    """Process multiple jobs in parallel"""
-    try:
-        semaphore = asyncio.Semaphore(5)  # Max 5 concurrent
-
-        async def process_one(job: ExecuteRequest):
-            async with semaphore:
-                return await code_executor.execute(
-                    job_id=job.job_id,
-                    command=job.command,
-                    prompt=job.prompt,
-                    metadata=job.metadata,
-                    code=job.code,
-                    file_path=job.file_path,
-                    timeout=job.timeout,
-                )
-
-        results = await asyncio.gather(*[process_one(job) for job in jobs], return_exceptions=True)
-
-        processed = []
-        for i, result in enumerate(results):
-            if isinstance(result, Exception):
-                processed.append({
-                    "job_id": jobs[i].job_id,
-                    "status": "FAILED",
-                    "error": str(result),
-                })
-            else:
-                processed.append({
-                    "job_id": jobs[i].job_id,
-                    "status": "SUCCESS",
-                    "result": result,
-                })
-
-        return {"success": True, "results": processed}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
 # ============================================================
 # ENTRY POINT
 # ============================================================
@@ -575,7 +515,7 @@ async def batch_process(jobs: List[ExecuteRequest]):
 if __name__ == "__main__":
     uvicorn.run(
         "main:app",
-        host="0.0.0.0",
+        host=os.getenv("WORKER_HOST", "127.0.0.1"),
         port=settings.PORT,
         reload=settings.ENVIRONMENT == "development",
         log_level="info",

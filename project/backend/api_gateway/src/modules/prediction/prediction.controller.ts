@@ -3,53 +3,10 @@ import Prediction from './prediction.model';
 import axios from 'axios';
 
 export const predictionController = {
-    generatePrediction: async (req: Request | any, res: Response) => {
-        try {
-            const { topic, context } = req.body;
-            const userId = req.user.id;
-            const WORKER_URL = process.env.PYTHON_WORKER_URL || 'http://127.0.0.1:8000';
-
-            console.info(`⚡ Initializing Deep Neural Prediction for: ${topic}`);
-            const startTime = Date.now();
-
-            const workerRes = await axios.post(`${WORKER_URL}/execute`, {
-                job_id: `predict-${Date.now()}`,
-                command: `research prediction for ${topic}`,
-                prompt: context || topic,
-                context: context
-            });
-
-            const latency = Date.now() - startTime;
-
-            if (workerRes.data && workerRes.data.status === 'completed') {
-                const result = workerRes.data.result;
-
-                const prediction = await Prediction.create({
-                    userId,
-                    topic,
-                    summary: result.summary || [],
-                    forecast: result.prediction_signals || result.forecast || [],
-                    forecast_data: result.forecast_data || [],
-                    accuracy: result.confidence || result.prediction_accuracy || 0.98,
-                    latency: latency
-                });
-
-                return res.status(200).json({
-                    success: true,
-                    prediction,
-                    system_metrics: {
-                        data_accuracy: "100%",
-                        neural_stability: "Elite",
-                        processing_time: `${latency}ms`
-                    }
-                });
-            } else {
-                throw new Error(workerRes.data.error || "Neural Prediction Timeout");
-            }
-        } catch (err: any) {
-            console.error("Prediction Engine Failure:", err.message);
-            res.status(500).json({ success: false, error: "Neural Link Severed" });
-        }
+    // There is no prediction model behind this: the old code sent the topic to the Python worker as a
+    // shell command (which never worked) and showed "100% accuracy". It now says plainly that it is not connected.
+    generatePrediction: async (_req: Request | any, res: Response) => {
+        res.status(501).json({ success: false, code: 'NOT_CONFIGURED', message: 'Prediction is not connected yet.' });
     },
 
     getHistory: async (req: Request | any, res: Response) => {
