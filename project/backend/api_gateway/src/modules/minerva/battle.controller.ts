@@ -1,31 +1,17 @@
 import { Request, Response } from 'express';
 import ArenaRoom, { ARENA_MODE_SIZES, calculateTeamHP, IArenaQuestion, BASE_HP_PER_PLAYER } from './models/quiz_battle.model';
 import User from '../auth/user.model';
-import { callGeminiAI, callGroqAI } from '../collage_project/multi_agent.service';
-import { logger } from '../../shared/utils/logger';
-import { findChapterGround, groundBlock, ChapterGround } from './groundedQuestions';
-import { SocketService } from '../../services/socket.service';
-import { getProviderResponse } from '../../shared/services/openai.service';
+import { logger } from '../../shared/utils/logger';
+import { SocketService, roomForPlayers } from '../../services/socket.service';
 import MinervaStudentProfile from './models/minerva_student_profile.model';
-import { authMiddleware } from '../../shared/middleware/auth.middleware'; // For SEC-8
+import { questionsFromBook, questionErrorBody, schoolClass, sameSubject } from './bookQuestions';
+import { Textbook } from './models/textbook.model';
 
-// ─── Swarm AI Helper (Multi-Provider Sequential Retries) ───────────────────
-const callSwarmAIHelper = async (prompt: string): Promise<string> => {
-    const messages = [
-        {
-            role: 'system',
-            content: `You are an expert quiz master. You generate highly accurate, curriculum-aligned multiple-choice questions matching syllabus guidelines. Output strictly valid JSON array. No markdown, no code block backticks.`
-        },
-        { role: 'user', content: prompt }
-    ];
-    
-    // getProviderResponse automatically retries sequentially: Groq -> Nvidia -> Gemini -> OpenRouter
-    const res = await getProviderResponse(messages, { jsonMode: true, maxTokens: 4000, temperature: 0.3, taskType: 'chat' });
-    const content = res?.choices?.[0]?.message?.content;
-    if (!content) {
-        throw new Error("All AI providers failed to return content.");
-    }
-    return content;
+// The 500 answer: the raw error goes only to the server log.
+const serverError = (res: Response, where: string, err: any) => {
+    const ref = Math.random().toString(36).slice(2, 10);
+    logger.error(`[Arena] ${where} ref ${ref}: ${err?.stack || err}`);
+    return res.status(500).json({ success: false, message: `Something went wrong (ref ${ref})` });
 };
 
 // ─── Topic cleaner (extracts plain topic from stringified JSON or cleans brackets) ─
@@ -59,177 +45,6 @@ const cleanTopic = (topic: string): string => {
 
 
 
-// ─── Topic Normalizer ─────────────────────────────────────────────────────────
-const normalizeTopicWithAI = async (rawTopic: string, subject: string, standard: string): Promise<string> => {
-    try {
-        const lower = (rawTopic || '').toLowerCase().trim();
-        const staticMap: Record<string, string> = {
-            'metal': 'Metals, Non-Metals & Chemical Reactivity',
-            'metals': 'Metals, Non-Metals & Chemical Reactivity',
-            'html': 'HTML5 Semantic Tags & Web Structure',
-            'html5': 'HTML5 Semantic Tags & Web Structure',
-            'css': 'CSS3 Styling, Flexbox & Grid Layouts',
-            'css3': 'CSS3 Styling, Flexbox & Grid Layouts',
-            'js': 'JavaScript Syntax, DOM & Async ES6+',
-            'javascript': 'JavaScript Core Concepts & ES6+',
-            'python': 'Python Data Structures & OOP',
-            'java': 'Java Object-Oriented Programming & Collections',
-            'cpp': 'C++ Pointers, Classes & Memory Management',
-            'c++': 'C++ Object-Oriented Programming',
-            'sql': 'SQL Queries, Joins & Database Schema Design',
-            'dbms': 'Database Management Systems & Relational Schema',
-            'dsa': 'Data Structures, Algorithms & Time Complexity',
-            'react': 'React Hooks, Components & State Management',
-            'node': 'Node.js Express API & Event Loop',
-            'nodejs': 'Node.js Express Server & REST APIs',
-            'maths': 'Mathematics Core Formulas & Proofs',
-            'math': 'Mathematics Core Formulas & Proofs',
-            'algebra': 'Linear Algebra, Equations & Polynomials',
-            'physics': 'Physics Fundamentals & Laws of Motion',
-            'chemistry': 'Chemistry Elements, Reactions & Equations',
-            'biology': 'Biological Systems & Cell Structure',
-            'newton': "Newton's Laws of Motion & Gravitation"
-        };
-        if (staticMap[lower]) {
-            return staticMap[lower];
-        }
-
-        const messages = [
-            {
-                role: 'system',
-                content: `You are an expert curriculum syllabus normalizer. Return ONLY a JSON object with "normalizedTopic" property.`
-            },
-            {
-                role: 'user',
-                content: `Normalize topic: "${rawTopic}" for subject "${subject}", Grade "${standard}".
-RULES:
-1. Return ONLY a short 2 to 5 word educational topic title (e.g. "Metals and Non-Metals").
-2. DO NOT write explanations, sentences, or reasons (NEVER write "No direct relation...", "could be...", "in relation to...").
-3. Output format strictly JSON: {"normalizedTopic": "Clean Topic Title"}`
-            }
-        ];
-        const res = await getProviderResponse(messages as any, { jsonMode: true, maxTokens: 100, temperature: 0.1, taskType: 'chat' });
-        const content = res?.choices?.[0]?.message?.content || '';
-        if (content) {
-            try {
-                const parsed = JSON.parse(content);
-                if (parsed && parsed.normalizedTopic) {
-                    let cleaned = String(parsed.normalizedTopic).trim().replace(/^["']|["']$/g, '');
-                    const matchQuote = cleaned.match(/'([^']+)'/) || cleaned.match(/"([^"]+)"/);
-                    if (matchQuote && matchQuote[1] && matchQuote[1].length < 40) {
-                        cleaned = matchQuote[1];
-                    } else if (cleaned.length > 50) {
-                        cleaned = cleaned.split('.')[0].split(',')[0].substring(0, 45).trim();
-                    }
-                    return cleaned;
-                }
-            } catch {
-                let clean = content.trim().replace(/^["']|["']$/g, '');
-                if (clean.length > 45) clean = clean.substring(0, 45).trim();
-                if (clean.length > 0) return clean;
-            }
-        }
-        return rawTopic;
-    } catch {
-        return rawTopic;
-    }
-};
-
-// ─── Prompt Builder ───────────────────────────────────────────────────────────
-const buildQuizPrompt = (
-    subject: string,
-    standard: string,
-    topic: string,
-    board: string,
-    difficulty: string,
-    totalRounds: number,
-    salt: number,
-    semester?: string,
-    medium?: string,
-    ground?: ChapterGround
-): string => {
-    // The syllabus of the chapter (when there is one) is the ground of the questions.
-    const syllabus = ground ? groundBlock(ground) : '';
-    const isHigherEd = ['undergrad', 'postgrad', 'doctoral', 'diploma_iti',
-        'emerging_tech', 'health_sciences', 'law_policy', 'creative_media',
-        'agriculture_env', 'aviation_maritime', 'finance_adv', 'education_teaching',
-        'comp_exams', 'prof_certifications'].includes(standard);
-
-    const isCompetitiveExam = ['comp_exams', 'JEE', 'NEET', 'GOVT_EXAM', 'BANKING'].includes(standard);
-    
-    const lang = medium || 'english';
-    const langInstruction = lang !== 'english' ? 
-        `
-- Medium / Language: ${lang}. You MUST generate the entire question, all options, and the explanation in ${lang} script. Do NOT write them in English.
-- STRICT: For MCQs, every option MUST be a completely unique and distinct answer in ${lang}. DO NOT repeat the same option text twice.
-- Ensure all 4 options are different choices. Do NOT return identical options.
-- Avoid repeating the same words/sentences for all options.` : 
-        `
-- Medium / Language: English.
-- STRICT: All 4 options in every MCQ MUST be completely different and unique choices. Do NOT repeat option text.`;
-
-    const coreMatchingRule = `
-CRITICAL QUALITY RULES:
-1. TOPIC RELEVANCE: Every question MUST be 100% strictly relevant to the topic "${topic}" within "${subject}". Do NOT include general knowledge or questions from other topics.
-2. OPTION ACCURACY: Every option MUST directly answer or belong to the specific question asked. Never attach options from unrelated topics or questions.
-3. DYNAMICS & SEED: Random Seed is ${salt}. Use this seed to generate 100% brand-new, unique questions that have NEVER been generated before.
-4. FORMAT: Return raw JSON array of objects. Each object MUST contain "question", "options" (array of 4 unique strings), "correctAnswer" (0-based index of correct option), and "explanation".`;
-
-    if (isCompetitiveExam) {
-        return `You are an expert quiz master for Indian competitive exams.
-Exam / Level: ${subject} (e.g. UPSC, SSC, CA, IBPS, JEE, NEET)
-Stage: ${semester || 'General'}
-Topic: ${topic}
-Difficulty: ${difficulty}
-Random Variation Seed: ${salt}
-${langInstruction}
-${coreMatchingRule}
-
-Generate exactly ${totalRounds} exam-level MCQs strictly within the topic "${topic}".
-Respond ONLY with raw JSON array. No markdown, no backticks.
-Format: [{"question":"Question Text Here?","options":["Option A","Option B","Option C","Option D"],"correctAnswer":2,"explanation":"This is the explanation.","difficulty":"${difficulty}"}]`;
-    }
-
-    if (isHigherEd) {
-        const semLabel = semester ? `${semester.charAt(0).toUpperCase() + semester.slice(1)}` : 'General';
-        return `You are an expert quiz master for Indian higher education.
-Level: ${standard} (Undergraduate / Postgraduate / Diploma)
-Course / Stream: ${subject}
-Semester / Year / Level: ${semLabel}
-Topic / Specialisation: ${topic}
-Difficulty: ${difficulty}
-Random Variation Seed: ${salt}
-${langInstruction}
-${coreMatchingRule}
-
-Generate exactly ${totalRounds} university-level MCQs strictly within the topic "${topic}".
-Respond ONLY with raw JSON array. No markdown, no backticks.
-Format: [{"question":"Question Text Here?","options":["Option A","Option B","Option C","Option D"],"correctAnswer":2,"explanation":"This is the explanation.","difficulty":"${difficulty}"}]`;
-    }
-
-    // School boards (Class 5–12)
-    const boardLabel = board === 'NCERT' ? 'CBSE/NCERT (standard national syllabus)' : board;
-    const boardInstruction = (board && board !== 'NCERT' && board !== 'CBSE')
-        ? `Frame questions using ${board} prescribed textbook's terminology, examples, and context where applicable.`
-        : `Use standard NCERT/CBSE textbook terminology and examples.`;
-
-    return `You are an expert quiz master for Indian school education.
-Board: ${boardLabel}
-Standard / Class: ${standard}
-Subject: ${subject}
-Chapter / Topic: ${topic}
-Difficulty: ${difficulty}
-Random Variation Seed: ${salt}
-${langInstruction}
-${boardInstruction}
-${syllabus}
-${coreMatchingRule}
-
-Generate exactly ${totalRounds} unique MCQs strictly within the chapter/topic "${topic}".
-Respond ONLY with raw JSON array. No markdown, no backticks.
-Format: [{"question":"Question Text Here?","options":["Option A","Option B","Option C","Option D"],"correctAnswer":2,"explanation":"This is the explanation.","difficulty":"${difficulty}"}]`;
-};
-
 // Helper to randomly shuffle options and adjust correctAnswer index for dynamic variation
 const shuffleQuestionOptions = (questionObj: any) => {
     if (!questionObj.options || !Array.isArray(questionObj.options) || questionObj.options.length === 0) {
@@ -253,7 +68,10 @@ const shuffleQuestionOptions = (questionObj: any) => {
     };
 };
 
-// ─── Dynamic Question Generator (Board + Topic + Semester Aware) ───────────
+// ─── Questions of a battle ────────────────────────────────────────────────────
+// From the pages of the official textbook (each question names its page), checked by the server:
+// quote on the page, calculator for number answers, a second reading. A school class with no
+// uploaded book gets NO_TEXTBOOK (the screen says "kitab nahi judi"); nothing comes from AI memory.
 const generateDynamicQuestions = async (
     subject: string,
     standard: string,
@@ -261,72 +79,34 @@ const generateDynamicQuestions = async (
     board: string,
     difficulty: string,
     totalRounds: number,
-    salt?: number,
-    semester?: string,
     medium?: string
 ): Promise<IArenaQuestion[]> => {
-    const useSalt = salt || (Date.now() + Math.floor(Math.random() * 10000000));
-    // Always sanitize topic before building the prompt (strips JSON artifacts)
-    const safeTopic = cleanTopic(topic) || topic;
-    // The syllabus of the chapter (board + medium + class + subject). Without it the AI writes
-    // the questions from its own memory and they do not match the class.
-    const ground = await findChapterGround({
-        board, medium, className: standard, subject, topic: safeTopic,
+    const set = await questionsFromBook({
+        board, standard, subject, topic: cleanTopic(topic) || topic, language: medium,
+        count: totalRounds, difficulty, type: 'MCQ',
     });
-    const prompt = buildQuizPrompt(subject, standard, safeTopic, board, difficulty, totalRounds, useSalt, semester, medium, ground);
-
-    try {
-        let aiResponse = await callSwarmAIHelper(prompt);
-        if (aiResponse.includes('```')) {
-            aiResponse = aiResponse.replace(/```json/gi, '').replace(/```/g, '').trim();
-        }
-        // Sometimes AI wraps in object
-        if (aiResponse.trim().startsWith('{')) {
-            const parsed = JSON.parse(aiResponse);
-            const arr = parsed.questions || parsed.data || parsed.quiz || Object.values(parsed)[0];
-            if (Array.isArray(arr)) aiResponse = JSON.stringify(arr);
-        }
-        const questions = JSON.parse(aiResponse);
-        if (Array.isArray(questions) && questions.length > 0) {
-            const paddedQuestions = [];
-            for (let i = 0; i < totalRounds; i++) {
-                paddedQuestions.push(questions[i % questions.length]);
-            }
-            return paddedQuestions.map((q: any) => {
-                const shuffledQ = shuffleQuestionOptions(q);
-                return {
-                    ...shuffledQ,
-                    grade: standard,
-                    subject,
-                    board,
-                    topicRef: topic,
-                    // Where the question came from: the chapter of the curriculum master, or
-                    // nothing (then the questions are general and the screen says so).
-                    syllabusGrounded: ground.found,
-                    syllabusChapter: ground.chapterTitle,
-                    syllabusStatus: ground.status,
-                    syllabusNote: ground.reason,
-                };
-            });
-        }
-    } catch (err: any) {
-        const cleanTopicStr = cleanTopic(topic) || topic;
-        logger.warn(`[Arena] Question generation failed for ${board}/${standard}/${subject}/${cleanTopicStr}: ${err.message}`);
-        return [];
-    }
+    if (set.dropped.length) logger.info(`[Arena] ${set.dropped.length} unsure question(s) dropped for ${board}/${standard}/${subject}`);
+    return set.questions.map(q => shuffleQuestionOptions({
+        question: q.question,
+        options: q.options,
+        correctAnswer: q.correctAnswer,
+        explanation: q.explanation,
+        difficulty: q.difficulty,
+        grade: standard,
+        subject,
+        board,
+        topicRef: topic,
+        source: q.source,
+        page: q.page,
+        bookTitle: q.bookTitle,
+        sourceUrl: q.sourceUrl,
+        chapter: q.chapter,
+        evidence: q.evidence,
+    }));
 };
 
-// ─── Legacy wrapper (keeps old callers working) ──────────────────────────────
-const generateQuestionsForGrade = async (
-    subject: string,
-    grade: number,
-    difficulty: string,
-    totalRounds: number
-): Promise<IArenaQuestion[]> => {
-    return generateDynamicQuestions(subject, String(grade), subject, 'NCERT', difficulty, totalRounds, undefined, undefined, undefined);
-};
-
-
+/** A joiner's set has as many questions as the room: real checked questions, repeated when fewer came back. */
+const fitToRounds = (qs: IArenaQuestion[], rounds: number) => qs.length >= rounds ? qs.slice(0, rounds) : Array.from({ length: rounds }, (_, i) => qs[i % qs.length]);
 
 // ─── Controller ────────────────────────────────────────────────────────────────
 export const battleController = {
@@ -348,10 +128,10 @@ export const battleController = {
                 return res.status(200).json({ success: true, room: null });
             }
 
-            res.status(200).json({ success: true, room: room.toJSON() });
+            res.status(200).json({ success: true, room: roomForPlayers(room) });
         } catch (err: any) {
             logger.error('[Arena] myActiveRoom error:', err);
-            res.status(500).json({ success: false, message: err.message });
+            { const known = questionErrorBody(err); if (known) return res.status(known.status).json(known.body); return serverError(res, 'request', err); }
         }
     },
 
@@ -381,8 +161,9 @@ export const battleController = {
             }
 
             // ─── Clean & validate topic (strip any JSON artifacts) ───────────────
+            // the daily challenge reads the whole book of the subject; any other battle needs its chapter
             const cleanedTopic = cleanTopic(topic);
-            if (!cleanedTopic) {
+            if (!cleanedTopic && !isDaily) {
                 return res.status(400).json({ success: false, message: 'Topic/Chapter is required to start a battle!' });
             }
             if (!board || !board.trim()) {
@@ -409,9 +190,12 @@ export const battleController = {
             }
 
             const [teamASize, teamBSize] = sizes;
-            const rounds = totalRounds || 10;
+            const wantedRounds = Math.max(1, Math.min(Number(totalRounds) || 10, 30)); // rule: 10 rounds unless chosen, at most 30
             const diff = difficulty || 'Medium';
-            const hostGrade = grade || hostUser.grade || '10';
+            const hostGrade = grade || hostUser.grade || '';
+            if (!String(hostGrade).trim()) {
+                return res.status(400).json({ success: false, code: 'VALIDATION_FAILED', message: 'Choose the class (standard) for the battle.' });
+            }
 
             const teamAHp = calculateTeamHP(teamASize, teamBSize === 0 ? 1 : teamBSize);
             const teamBHp = mode === 'SOLO_VS_AI' ? teamAHp : calculateTeamHP(teamBSize, teamASize);
@@ -419,25 +203,23 @@ export const battleController = {
             const prefix = roomType === 'TEACHER_ROOM' ? 'TEACH-' : (isDaily ? 'DAILY-' : 'ARENA-');
             const code = prefix + Math.floor(100000 + Math.random() * 900000).toString();
 
-            // Run topic normalization via AI (always on the cleaned, plain-text topic)
-            const normalizedRaw = await normalizeTopicWithAI(cleanedTopic, subject, String(hostGrade));
-            const normalized = cleanTopic(normalizedRaw) || cleanedTopic;
+            const normalized = cleanedTopic;
+            const shownTopic = cleanedTopic || `${subject} (whole book)`;
 
             const hostProfile = await MinervaStudentProfile.findOne({ userId: hostUser._id });
             const hostMedium = language || hostProfile?.language_preference || hostProfile?.medium || 'english';
 
-            // Generate questions for host
-            const hostQuestions = await generateDynamicQuestions(
-                subject,
-                String(hostGrade),
-                normalized,
-                board,
-                diff,
-                rounds,
-                Math.floor(Math.random() * 1000000),
-                semester || undefined,
-                hostMedium
-            );
+            // the host's questions, from the official textbook (NO_TEXTBOOK when it is not uploaded)
+            let hostQuestions: IArenaQuestion[];
+            try {
+                hostQuestions = await generateDynamicQuestions(subject, String(hostGrade), normalized, board, diff, wantedRounds, hostMedium);
+            } catch (e: any) {
+                const known = questionErrorBody(e);
+                if (known) return res.status(known.status).json(known.body);
+                throw e;
+            }
+            // only checked questions: the battle has as many rounds as passed the checks
+            const rounds = hostQuestions.length;
 
             const playerQuestionsMap: Record<string, IArenaQuestion[]> = {
                 [hostUser._id.toString()]: hostQuestions
@@ -471,7 +253,7 @@ export const battleController = {
                 subject,
                 standard: String(hostGrade),
                 board: board,
-                topic: normalized,
+                topic: shownTopic,
                 topicConcept: normalized,
                 topicRaw: cleanedTopic,
                 semester: semester || undefined,
@@ -506,10 +288,10 @@ export const battleController = {
                 winnerTeam: null
             });
 
-            res.status(200).json({ success: true, room: room.toJSON() });
+            res.status(200).json({ success: true, room: roomForPlayers(room) });
         } catch (err: any) {
             logger.error('[Arena] createRoom error:', err);
-            res.status(500).json({ success: false, message: err.message });
+            { const known = questionErrorBody(err); if (known) return res.status(known.status).json(known.body); return serverError(res, 'request', err); }
         }
     },
 
@@ -526,39 +308,11 @@ export const battleController = {
                 return res.status(404).json({ success: false, message: 'Room not found.' });
             }
 
-            // SEC-5: Remove correct answers from questions for players
-            const roomObj = room.toJSON();
-            if (roomObj.questions && Array.isArray(roomObj.questions)) {
-                roomObj.questions = roomObj.questions.map((q: any) => {
-                    const { correctAnswer, explanation, ...safeQuestion } = q;
-                    return safeQuestion;
-                });
-            }
-            // Also strip from playerQuestions and sharedQuestionSets
-            if (roomObj.playerQuestions) {
-                for (const [key, questions] of Object.entries(roomObj.playerQuestions)) {
-                    if (Array.isArray(questions)) {
-                        roomObj.playerQuestions[key] = questions.map((q: any) => {
-                            const { correctAnswer, explanation, ...safeQuestion } = q;
-                            return safeQuestion;
-                        });
-                    }
-                }
-            }
-            if (roomObj.sharedQuestionSets) {
-                for (const [key, questions] of Object.entries(roomObj.sharedQuestionSets)) {
-                    if (Array.isArray(questions)) {
-                        roomObj.sharedQuestionSets[key] = questions.map((q: any) => {
-                            const { correctAnswer, explanation, ...safeQuestion } = q;
-                            return safeQuestion;
-                        });
-                    }
-                }
-            }
-
+            // SEC-5: the answers (and the book words that hold them) stay on the server
+            const roomObj = roomForPlayers(room);
             res.status(200).json({ success: true, room: roomObj });
         } catch (err: any) {
-            res.status(500).json({ success: false, message: err.message });
+            { const known = questionErrorBody(err); if (known) return res.status(known.status).json(known.body); return serverError(res, 'request', err); }
         }
     },
 
@@ -569,9 +323,9 @@ export const battleController = {
                 .populate('hostId', 'firstName lastName grade')
                 .sort({ createdAt: -1 })
                 .limit(20);
-            res.status(200).json({ success: true, rooms: rooms.map(r => r.toJSON()) });
+            res.status(200).json({ success: true, rooms: rooms.map(r => roomForPlayers(r)) });
         } catch (err: any) {
-            res.status(500).json({ success: false, message: err.message });
+            { const known = questionErrorBody(err); if (known) return res.status(known.status).json(known.body); return serverError(res, 'request', err); }
         }
     },
 
@@ -606,7 +360,7 @@ export const battleController = {
                     .populate('players.userId', 'firstName lastName grade')
                     .populate('hostId', 'firstName lastName');
 
-                return res.status(200).json({ success: true, room: updatedRoom ? updatedRoom.toJSON() : null, reconnected: true });
+                return res.status(200).json({ success: true, room: updatedRoom ? roomForPlayers(updatedRoom) : null, reconnected: true });
             }
 
             if (room.status === 'ACTIVE' || room.status === 'FINISHED') {
@@ -621,8 +375,9 @@ export const battleController = {
                 return res.status(400).json({ success: false, message: `Team ${targetTeam} is already full.` });
             }
 
-            const joinerGrade = grade || joiningUser.grade || 10;
-            const joinerBoard = board || joiningUser.board || 'NCERT';
+            // the joiner's own class and board, else the room's (never an invented one)
+            const joinerGrade = grade || joiningUser.grade || room.standard;
+            const joinerBoard = board || joiningUser.board || room.board;
             // Custom overrides: joiner can specify their own subject & topic in 'CUSTOM' mode
             const joinerSubject = (joinMode === 'CUSTOM' && subject) ? subject : room.subject;
             const joinerTopic = (joinMode === 'CUSTOM' && topic && topic.trim()) ? topic.trim() : (room.topicConcept || room.topic);
@@ -645,17 +400,9 @@ export const battleController = {
                         const hostProfile = await MinervaStudentProfile.findOne({ userId: room.hostId });
                         const hostMedium = hostProfile?.medium || 'english';
 
-                        gradeQuestions = await generateDynamicQuestions(
-                            room.subject,
-                            String(room.standard),
-                            room.topicConcept,
-                            room.board,
-                            diff,
-                            room.totalRounds,
-                            Math.floor(Math.random() * 1000000),
-                            room.semester || undefined,
-                            hostMedium
-                        );
+                        gradeQuestions = fitToRounds(await generateDynamicQuestions(
+                            room.subject, String(room.standard), room.topicConcept, room.board, diff, room.totalRounds, hostMedium
+                        ), room.totalRounds);
                         (room.sharedQuestionSets as any).set(sharedKey, gradeQuestions);
                     }
                 }
@@ -676,17 +423,9 @@ export const battleController = {
                 } else {
                     // Generate personalized questions based on joiner's chosen settings
                     logger.info(`[Arena] Generating custom questions for ${joiningUser.firstName}: ${joinerSubject}/${joinerTopic}/${joinerBoard}/${joinerGrade}`);
-                    gradeQuestions = await generateDynamicQuestions(
-                        joinerSubject,
-                        String(joinerGrade),
-                        joinerTopic,
-                        joinerBoard,
-                        diff,
-                        room.totalRounds,
-                        Math.floor(Math.random() * 1000000),
-                        room.semester || undefined,
-                        joinerMedium
-                    );
+                    gradeQuestions = fitToRounds(await generateDynamicQuestions(
+                        joinerSubject, String(joinerGrade), joinerTopic, joinerBoard, diff, room.totalRounds, joinerMedium
+                    ), room.totalRounds);
                 }
             }
 
@@ -734,10 +473,10 @@ export const battleController = {
                 .populate('players.userId', 'firstName lastName grade')
                 .populate('hostId', 'firstName lastName');
 
-            res.status(200).json({ success: true, room: updatedRoom ? updatedRoom.toJSON() : null });
+            res.status(200).json({ success: true, room: updatedRoom ? roomForPlayers(updatedRoom) : null });
         } catch (err: any) {
             logger.error('[Arena] joinRoom error:', err);
-            res.status(500).json({ success: false, message: err.message });
+            { const known = questionErrorBody(err); if (known) return res.status(known.status).json(known.body); return serverError(res, 'request', err); }
         }
     },
 
@@ -840,15 +579,15 @@ export const battleController = {
             // Notify all room members via Socket Service
             try {
                 const { SocketService } = require('../../services/socket.service');
-                SocketService.getIO()?.to(roomCode).emit('arena_room_updated', updatedRoom?.toJSON() || room.toJSON());
+                SocketService.getIO()?.to(roomCode).emit('arena_room_updated', roomForPlayers(updatedRoom || room));
             } catch (err: any) {
                 logger.error('[Arena] Socket broadcast error on switchTeam:', err.message);
             }
 
-            return res.status(200).json({ success: true, room: updatedRoom ? updatedRoom.toJSON() : null });
+            return res.status(200).json({ success: true, room: updatedRoom ? roomForPlayers(updatedRoom) : null });
         } catch (err: any) {
             logger.error('[Arena] switchTeam error:', err);
-            return res.status(500).json({ success: false, message: err.message });
+            { const known = questionErrorBody(err); if (known) return res.status(known.status).json(known.body); return serverError(res, 'request', err); }
         }
     },
 
@@ -906,7 +645,7 @@ export const battleController = {
             res.status(200).json({ success: true, leaderboard: ranked, period, city: city || 'all' });
         } catch (err: any) {
             logger.error('[Arena] getSchoolLeaderboard error:', err);
-            res.status(500).json({ success: false, message: err.message });
+            { const known = questionErrorBody(err); if (known) return res.status(known.status).json(known.body); return serverError(res, 'request', err); }
         }
     },
 
@@ -995,7 +734,7 @@ export const battleController = {
             });
         } catch (err: any) {
             logger.error('[Arena Stats] getMyBattleStats error:', err);
-            res.status(500).json({ success: false, message: err.message });
+            { const known = questionErrorBody(err); if (known) return res.status(known.status).json(known.body); return serverError(res, 'request', err); }
         }
     },
 
@@ -1047,7 +786,7 @@ export const battleController = {
             });
         } catch (err: any) {
             logger.error('[Arena Monitor] Error monitoring room:', err.message);
-            res.status(500).json({ success: false, message: err.message });
+            { const known = questionErrorBody(err); if (known) return res.status(known.status).json(known.body); return serverError(res, 'request', err); }
         }
     },
 
@@ -1080,7 +819,7 @@ export const battleController = {
             });
         } catch (err: any) {
             logger.error('[Daily Challenge] Error getting status:', err.message);
-            res.status(500).json({ success: false, message: err.message });
+            { const known = questionErrorBody(err); if (known) return res.status(known.status).json(known.body); return serverError(res, 'request', err); }
         }
     },
 
@@ -1099,7 +838,7 @@ export const battleController = {
             res.status(200).json({ success: true, schools });
         } catch (err: any) {
             logger.error('[Arena Schools] Error getting schools by city:', err.message);
-            res.status(500).json({ success: false, message: err.message });
+            { const known = questionErrorBody(err); if (known) return res.status(known.status).json(known.body); return serverError(res, 'request', err); }
         }
     },
 
@@ -1113,7 +852,7 @@ export const battleController = {
             res.status(200).json({ success: true, cities });
         } catch (err: any) {
             logger.error('[Arena Cities] Error getting cities:', err.message);
-            res.status(500).json({ success: false, message: err.message });
+            { const known = questionErrorBody(err); if (known) return res.status(known.status).json(known.body); return serverError(res, 'request', err); }
         }
     },
 
@@ -1183,7 +922,7 @@ export const battleController = {
 
                 if (SocketService) {
                     SocketService.emitToSession(room.roomCode, 'arena_forfeit', {
-                        room: room.toJSON(),
+                        room: roomForPlayers(room),
                         forfeitedBy: userId,
                         forfeitedTeam: leavingPlayer?.team || 'A'
                     });
@@ -1228,14 +967,14 @@ export const battleController = {
                     .populate('hostId', 'firstName lastName');
 
                 if (SocketService && updatedRoom) {
-                    SocketService.emitToSession(room.roomCode, 'arena_lobby_update', { room: updatedRoom.toJSON() });
+                    SocketService.emitToSession(room.roomCode, 'arena_lobby_update', { room: roomForPlayers(updatedRoom) });
                 }
             }
 
             res.status(200).json({ success: true, message: isHost ? 'Room cancelled' : 'Left room successfully' });
         } catch (err: any) {
             logger.error('[Arena] leaveRoom error:', err);
-            res.status(500).json({ success: false, message: err.message });
+            { const known = questionErrorBody(err); if (known) return res.status(known.status).json(known.body); return serverError(res, 'request', err); }
         }
     },
 
@@ -1247,11 +986,16 @@ export const battleController = {
             if (!cleaned) {
                 return res.status(400).json({ success: false, message: 'Topic is required.' });
             }
-            const normalizedRaw = await normalizeTopicWithAI(cleaned, subject || 'General', standard || '10');
-            const normalizedTopic = cleanTopic(normalizedRaw) || cleaned;
-            res.status(200).json({ success: true, normalizedTopic });
+            // The chapter of the uploaded textbook that the words point to (no AI, nothing invented):
+            // "metals" → "Metals and Non-metals" when that chapter is uploaded; else the words as typed.
+            const cls = schoolClass(String(standard || ''));
+            const books = cls ? (await Textbook.find({ classLevel: cls, chapterName: { $exists: true, $ne: '' } }).select('subject chapterName chapterNumber board').lean()) : [];
+            const want = cleaned.toLowerCase();
+            const hit: any = books.find((b: any) => (!subject || sameSubject(b.subject, subject)) && String(b.chapterName).toLowerCase().includes(want))
+                || books.find((b: any) => (!subject || sameSubject(b.subject, subject)) && want.includes(String(b.chapterName).toLowerCase()));
+            res.status(200).json({ success: true, normalizedTopic: hit ? hit.chapterName : cleaned, matchedChapter: hit ? { chapterName: hit.chapterName, chapterNumber: hit.chapterNumber, board: hit.board } : null });
         } catch (err: any) {
-            res.status(500).json({ success: false, message: err.message });
+            { const known = questionErrorBody(err); if (known) return res.status(known.status).json(known.body); return serverError(res, 'request', err); }
         }
     },
 
@@ -1347,7 +1091,7 @@ export const battleController = {
             });
         } catch (err: any) {
             logger.error('[Arena] classroomResults error:', err);
-            res.status(500).json({ success: false, message: err.message });
+            { const known = questionErrorBody(err); if (known) return res.status(known.status).json(known.body); return serverError(res, 'request', err); }
         }
     },
 
@@ -1363,7 +1107,7 @@ export const battleController = {
 
             res.status(200).json({ success: true, rooms });
         } catch (err: any) {
-            res.status(500).json({ success: false, message: err.message });
+            { const known = questionErrorBody(err); if (known) return res.status(known.status).json(known.body); return serverError(res, 'request', err); }
         }
     },
 
@@ -1390,7 +1134,7 @@ export const battleController = {
                 .limit(20);
             res.status(200).json({ success: true, students });
         } catch (err: any) {
-            res.status(500).json({ success: false, message: err.message });
+            { const known = questionErrorBody(err); if (known) return res.status(known.status).json(known.body); return serverError(res, 'request', err); }
         }
     },
 
@@ -1427,7 +1171,7 @@ export const battleController = {
             res.status(200).json({ success: true, message: 'Quiz stopped and all students have been removed.' });
         } catch (err: any) {
             logger.error('[Arena] stopRoom error:', err);
-            res.status(500).json({ success: false, message: err.message });
+            { const known = questionErrorBody(err); if (known) return res.status(known.status).json(known.body); return serverError(res, 'request', err); }
         }
     }
 };

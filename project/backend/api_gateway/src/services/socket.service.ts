@@ -7,28 +7,24 @@ import ArenaRoom, { calculateTeamHP, BASE_HP_PER_PLAYER } from '../modules/miner
 // The server keeps the correct answers. The room that is broadcast to the players must not
 // carry them: a player could read the answer in the browser before answering. (The REST call
 // already removed them; the socket broadcast did not, so the players had the answers anyway.)
-const roomForPlayers = (room: any) => {
+export const roomForPlayers = (room: any) => {
     const plain = typeof room?.toJSON === 'function' ? room.toJSON() : JSON.parse(JSON.stringify(room || {}));
+    // the answer, its explanation and the book words that hold it stay on the server
     const strip = (questions: any) => (Array.isArray(questions) ? questions.map((q: any) => {
         if (!q || typeof q !== 'object') return q;
-        const { correctAnswer, explanation, ...safe } = q;
+        const { correctAnswer, explanation, evidence, ...safe } = q;
         return safe;
     }) : questions);
-    if (plain.playerQuestions && typeof plain.playerQuestions === 'object') {
-        const map = plain.playerQuestions;
-        if (typeof map?.forEach === 'function' && !Array.isArray(map)) {
-            const out: any = {};
-            for (const [key, value] of Object.entries(map)) out[key] = strip(value);
-            plain.playerQuestions = out;
-        } else if (Array.isArray(map)) {
-            plain.playerQuestions = map.map((v: any) => strip(v));
-        }
-    }
-    if (Array.isArray(plain.sharedQuestionSets)) {
+    const stripMap = (map: any) => {
+        if (!map || typeof map !== 'object') return map;
+        if (Array.isArray(map)) return map.map((v: any) => strip(v));
         const out: any = {};
-        for (const [key, value] of Object.entries(plain.sharedQuestionSets)) out[key] = strip(value);
-        plain.sharedQuestionSets = out;
-    }
+        for (const [key, value] of Object.entries(map)) out[key] = strip(value);
+        return out;
+    };
+    plain.playerQuestions = stripMap(plain.playerQuestions);
+    plain.sharedQuestionSets = stripMap(plain.sharedQuestionSets);
+    if (Array.isArray(plain.questions)) plain.questions = strip(plain.questions);
     return plain;
 };
 
@@ -524,6 +520,17 @@ export class SocketService {
                 const q = first?.[roundIndex];
                 if (q && typeof q.correctAnswer === 'number') correctOption = q.correctAnswer;
             }
+            // with the round over, each player gets the answer of their own question, its explanation
+            // and the words of the book page that hold it
+            const reveal: Record<string, any> = {};
+            if (roundComplete) {
+                const map = room.playerQuestions as any;
+                const entries: [string, any][] = typeof map?.entries === 'function' ? [...map.entries()] : Object.entries(map || {});
+                for (const [pid, qs] of entries) {
+                    const q = qs?.[roundIndex];
+                    if (q && typeof q.correctAnswer === 'number') reveal[pid] = { correctAnswer: q.correctAnswer, explanation: q.explanation || '', evidence: q.evidence || '', page: q.page ?? null, bookTitle: q.bookTitle || '' };
+                }
+            }
 
             io.to(roomCode).emit('arena_update', {
                 room: roomForPlayers(room),
@@ -539,6 +546,7 @@ export class SocketService {
                 xpDeducted: !isCorrect && !shieldUsed ? 10 : 0,
                 roundComplete,
                 correctOption,
+                reveal,
                 activeTurn: newTurn
             });
 
@@ -727,11 +735,15 @@ export class SocketService {
                 subject?: string; topic?: string;
             }) => {
                 const { roomCode, userId, joinMode, grade, board, subject, topic } = data;
-                socket.join(roomCode);
 
                 try {
                     const room = await ArenaRoom.findOne({ roomCode });
-                    if (!room) return;
+                    // a finished or cancelled match is not rejoined (opening the page again shows the lobby)
+                    if (!room || room.status === 'FINISHED' || room.status === 'CANCELLED') {
+                        socket.emit('arena_room_closed', { roomCode });
+                        return;
+                    }
+                    socket.join(roomCode);
 
                     // Update socket ID for this player
                     const player = room.players.find((p: any) => (p.userId._id || p.userId).toString() === userId);

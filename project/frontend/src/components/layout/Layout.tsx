@@ -15,6 +15,7 @@ import { PWAInstallButton } from "@/components/ui/PWAInstallButton";
 import { usePWA } from "@/hooks/usePWA";
 import { useTheme } from "@/context/ThemeContext";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { socketOrigin } from '@/utils/socketOrigin';
 
 
 export default function Layout() {
@@ -55,20 +56,7 @@ export default function Layout() {
     const [activeInvite, setActiveInvite] = useState<{ roomCode: string; subject: string; topic?: string } | null>(null);
 
     useEffect(() => {
-        const isProd = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
-        // 🔧 PROD FIX: VITE_API_URL is baked at build-time (points to localhost:7001).
-        // On futurebrts.com we MUST use window.location.origin, never the inlined localhost URL.
-        let socketUrl = (import.meta as any).env?.VITE_SOCKET_URL;
-        if (!socketUrl) {
-            if (isProd) {
-                socketUrl = window.location.origin;
-            } else {
-                const viteApiUrl = (import.meta as any).env?.VITE_API_URL;
-                socketUrl = viteApiUrl
-                    ? (() => { try { return new URL(viteApiUrl).origin; } catch { return viteApiUrl; } })()
-                    : window.location.origin.replace(/:\d+$/, ':7001');
-            }
-        }
+        const socketUrl = socketOrigin();
         const s = io(socketUrl);
         s.on('student_tournament_invite', (data) => {
             setActiveInvite(data);
@@ -467,9 +455,10 @@ export default function Layout() {
         { name: t('nav.practiceExams'), path: "/future-education/exams", icon: <FileText size={20} /> },
         { name: t('nav.academicResults'), path: "/future-education/results", icon: <Award size={20} /> },
         { name: t('nav.teacherParentHub'), path: "/future-education/teacher-dashboard", icon: <GraduationCap size={20} /> },
+        { name: 'Check Exam Answers', path: "/future-education/exam-review", icon: <CheckSquare size={20} /> },
         { name: t('nav.exitStudentOs'), path: "/dashboard", icon: <LogOut size={20} /> },
     ].filter(item => {
-        if (item.path === "/future-education/teacher-dashboard") {
+        if (item.path === "/future-education/teacher-dashboard" || item.path === "/future-education/exam-review") {
             return user?.role === 'TEACHER' || user?.role === 'teacher' || user?.isTeacher;
         }
         return true;

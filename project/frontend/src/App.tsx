@@ -66,6 +66,7 @@ const SchoolLeaderboardPage = lazy(() => import('./pages/minerva/SchoolLeaderboa
 const MinervaVirtualLabSuitePage = lazy(() => import('./pages/minerva/MinervaVirtualLabSuitePage'));
 const TeacherWorkspacePage = lazy(() => import('./pages/teacher/TeacherWorkspacePage'));
 const TeacherDashboardPage = lazy(() => import('./pages/minerva/TeacherDashboardPage'));
+const TeacherExamReviewPage = lazy(() => import('./pages/minerva/TeacherExamReviewPage'));
 const StudentWorkspacePage = lazy(() => import('./pages/student/StudentWorkspacePage'));
 const StudentPortalPage = lazy(() => import('./pages/student/StudentPortalPage'));
 
@@ -449,6 +450,7 @@ function App() {
                                                             <Route path="future-education/teacher-workspace" element={<TeacherWorkspacePage />} />
                                                             <Route path="future-education/student-workspace" element={<StudentWorkspacePage />} />
                                                             <Route path="future-education/teacher-dashboard" element={<TeacherDashboardPage />} />
+                                                            <Route path="future-education/exam-review" element={<TeacherExamReviewPage />} />
                                                             <Route path="teacher-dashboard" element={<TeacherDashboardPage />} />
                                                             <Route path="teacher/dashboard" element={<TeacherDashboardPage />} />
                                                             

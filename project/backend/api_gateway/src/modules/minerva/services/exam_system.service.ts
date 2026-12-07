@@ -1,5 +1,6 @@
 import { getDynamicConfig } from '../../../shared/utils/dynamicConfig';
-import { getProviderResponse } from '../../../shared/services/openai.service';
+import { questionsFromBook } from '../bookQuestions';
+import { HttpError } from '../../../shared/utils/sendError';
 import CurriculumSync from '../models/curriculum_sync.model';
 import { curriculumSyncService } from './curriculum_sync.service';
 import { mediaLanguageEngine } from './media_language_engine.service';
@@ -24,6 +25,7 @@ interface ExamBlueprint {
     sections: ExamSection[];
     difficultyDistribution: { easy: number; medium: number; hard: number };
     bloomTaxonomy: { remember: number; understand: number; apply: number; analyze: number; evaluate: number; create: number };
+    topic?: string;   // one chapter; without it the paper reads pages from the whole book
 }
 
 interface ExamSection {
@@ -43,6 +45,9 @@ interface GeneratedExam {
         version: string;
         curriculumVersionId: string;
         seed: string;
+        source?: 'TEXTBOOK' | 'AI_GENERAL';
+        shortSections?: { section: string; wanted: number; made: number }[];
+        droppedUnsure?: number;
     };
 }
 
@@ -55,8 +60,14 @@ interface ExamQuestion {
     correctAnswer?: number;
     marks: number;
     difficulty: 'EASY' | 'MEDIUM' | 'HARD';
-    bloomLevel: 'REMEMBER' | 'UNDERSTAND' | 'APPLY' | 'ANALYZE' | 'EVALUATE' | 'CREATE';
+    bloomLevel?: 'REMEMBER' | 'UNDERSTAND' | 'APPLY' | 'ANALYZE' | 'EVALUATE' | 'CREATE';
     topic: string;
+    source?: 'TEXTBOOK' | 'AI_GENERAL';
+    page?: number;
+    bookTitle?: string;
+    sourceUrl?: string;
+    chapter?: string;
+    evidence?: string;
     subTopic?: string;
     language: string;
     diagramRequired?: boolean;
@@ -72,7 +83,7 @@ export const examSystemService = {
         const curriculum = await curriculumSyncService.getCurriculum(board, medium, class_, subject);
 
         if (curriculum.status === 'NOT_AVAILABLE') {
-            throw new Error(`Official syllabus not available for ${board}/${medium}/${class_}/${subject}`);
+            throw new HttpError(422, 'NO_SYLLABUS', `The official syllabus for ${board} ${medium} Class ${class_} ${subject} is not in the curriculum master yet.`);
         }
 
         // NEP-based default blueprints per subject
@@ -155,29 +166,56 @@ export const examSystemService = {
     // ---------------------------------------------------------
     // 2. Question Generation from Blueprint
     // ---------------------------------------------------------
+    // Each section is written from the pages of the official textbook (each question names its
+    // page and the words of the page that hold the answer) and checked by the server: the quote is
+    // on the page, number answers are worked out on the calculator, MCQ answers are read a second
+    // time. No book for a school class → NO_TEXTBOOK. Nothing is filled in: a section that came
+    // back short says so in metadata.shortSections, and no "sample question" is ever made up.
     async generateExamFromBlueprint(blueprint: ExamBlueprint, seed?: string, language: string = 'english'): Promise<GeneratedExam> {
         const useSeed = seed || crypto.randomBytes(16).toString('hex');
         const questions: ExamQuestion[] = [];
         const answerKey: Record<number, any> = {};
+        const shortSections: { section: string; wanted: number; made: number }[] = [];
+        const dropped: { reason: string; question: string }[] = [];
+        let source: 'TEXTBOOK' | 'AI_GENERAL' = 'TEXTBOOK';
         let questionNum = 1;
 
         for (const section of blueprint.sections) {
-            for (let i = 0; i < section.questionCount; i++) {
-                const question = await this.generateQuestion(
-                    blueprint,
-                    section,
-                    questionNum,
-                    useSeed,
-                    language
-                );
-
-                questions.push(question);
+            const set = await questionsFromBook({
+                board: blueprint.board, standard: blueprint.class, subject: blueprint.subject,
+                topic: blueprint.topic, language: language || blueprint.medium,
+                count: section.questionCount, type: section.questionType,
+            });
+            source = set.source;
+            dropped.push(...set.dropped);
+            if (set.questions.length < section.questionCount) shortSections.push({ section: section.name, wanted: section.questionCount, made: set.questions.length });
+            const each = section.questionCount ? section.marks / section.questionCount : 0;
+            for (const q of set.questions) {
+                questions.push({
+                    questionNumber: questionNum,
+                    section: section.name,
+                    type: section.questionType,
+                    question: q.question,
+                    options: q.options,
+                    correctAnswer: q.correctAnswer,
+                    marks: each,
+                    difficulty: q.difficulty.toUpperCase() as ExamQuestion['difficulty'],
+                    topic: blueprint.topic || q.chapter || blueprint.subject,
+                    language,
+                    source: q.source,
+                    page: q.page,
+                    bookTitle: q.bookTitle,
+                    sourceUrl: q.sourceUrl,
+                    chapter: q.chapter,
+                    evidence: q.evidence,
+                });
                 answerKey[questionNum] = {
-                    answer: question.correctAnswer ?? question.question, // For non-MCQ
-                    explanation: await this.generateExplanation(question, language),
-                    marks: question.marks,
-                    difficulty: question.difficulty,
-                    bloomLevel: question.bloomLevel
+                    answer: section.questionType === 'MCQ' ? q.correctAnswer : q.modelAnswer,
+                    explanation: q.explanation,
+                    evidence: q.evidence || '',
+                    page: q.page ?? null,
+                    marks: each,
+                    difficulty: q.difficulty.toUpperCase(),
                 };
                 questionNum++;
             }
@@ -189,182 +227,14 @@ export const examSystemService = {
             answerKey,
             metadata: {
                 generatedAt: new Date(),
-                version: '1.0',
-                curriculumVersionId: '', // Would be set from curriculum
-                seed: useSeed
+                version: '2.0',
+                curriculumVersionId: '',
+                seed: useSeed,
+                source,
+                shortSections,
+                droppedUnsure: dropped.length,
             }
         };
-    },
-
-    async generateQuestion(
-        blueprint: ExamBlueprint,
-        section: ExamSection,
-        questionNum: number,
-        seed: string,
-        language: string
-    ): Promise<ExamQuestion> {
-        // Get curriculum topics for context
-        const curriculum = await curriculumSyncService.getCurriculum(
-            blueprint.board, blueprint.medium, blueprint.class, blueprint.subject
-        );
-
-        // Build prompt for AI
-        const topicContext = curriculum.chapters.slice(0, 5).map(ch => ({
-            chapter: ch.title,
-            topics: ch.topics.slice(0, 3).map(t => t.title)
-        }));
-
-        const prompt = this.buildQuestionPrompt(blueprint, section, topicContext, questionNum, seed, language);
-
-        try {
-            const response = await getProviderResponse([
-                {
-                    role: 'system',
-                    content: `You are an expert ${blueprint.subject} exam paper setter for ${blueprint.board} Board, Class ${blueprint.class}, ${blueprint.medium} medium.
-Generate ONE ${section.questionType} question strictly following NEP 2020 guidelines.
-RULES:
-1. Question MUST be from the official curriculum topics provided
-2. Difficulty: ${this.getDifficultyDistribution(blueprint.difficultyDistribution)}
-3. Bloom's Level: ${this.getBloomDistribution(blueprint.bloomTaxonomy)}
-4. Language: ${language} (write everything in ${language} script)
-5. For MCQ: 4 options, exactly 1 correct, plausible distractors
-6. For VSA/SA/LA: Clear marking scheme
-7. Include detailed explanation
-8. NEVER repeat questions - use seed for variation: ${seed}`
-                },
-                {
-                    role: 'user',
-                    content: prompt
-                }
-            ], { jsonMode: true, maxTokens: 2000, temperature: 0.3, taskType: 'exam' });
-
-            const content = response?.choices?.[0]?.message?.content || '{}';
-            const parsed = JSON.parse(content);
-
-            return {
-                questionNumber: questionNum,
-                section: section.name,
-                type: section.questionType,
-                question: parsed.question,
-                options: parsed.options,
-                correctAnswer: parsed.correctAnswer,
-                marks: section.marks / section.questionCount,
-                difficulty: parsed.difficulty || 'MEDIUM',
-                bloomLevel: parsed.bloomLevel || 'UNDERSTAND',
-                topic: parsed.topic || 'General',
-                subTopic: parsed.subTopic,
-                language,
-                diagramRequired: parsed.diagramRequired || false,
-                diagramType: parsed.diagramType
-            };
-        } catch (err: any) {
-            // Fallback question
-            return this.getFallbackQuestion(blueprint, section, questionNum, language);
-        }
-    },
-
-    getDifficultyDistribution(dist: { easy: number; medium: number; hard: number }): string {
-        const arr = [];
-        if (dist.easy) arr.push(`EASY: ${dist.easy}%`);
-        if (dist.medium) arr.push(`MEDIUM: ${dist.medium}%`);
-        if (dist.hard) arr.push(`HARD: ${dist.hard}%`);
-        return arr.join(', ');
-    },
-
-    getBloomDistribution(bloom: Record<string, number>): string {
-        const arr = [];
-        for (const [level, pct] of Object.entries(bloom)) {
-            if (pct) arr.push(`${level.toUpperCase()}: ${pct}%`);
-        }
-        return arr.join(', ');
-    },
-
-    buildQuestionPrompt(
-        blueprint: ExamBlueprint,
-        section: ExamSection,
-        topicContext: any[],
-        questionNum: number,
-        seed: string,
-        language: string
-    ): string {
-        return `Generate Question ${questionNum} for ${blueprint.subject}:
-
-BLUEPRINT CONTEXT:
-- Board: ${blueprint.board} | Class: ${blueprint.class} | Medium: ${blueprint.medium}
-- Section: ${section.name} (${section.marks} marks, ${section.questionCount} questions)
-- Type: ${section.questionType}
-- Time per question: ~${Math.round(section.timeMinutes / section.questionCount)} min
-
-CURRICULUM TOPICS (choose from these):
-${JSON.stringify(topicContext, null, 2)}
-
-REQUIREMENTS:
-- Question type: ${section.questionType}
-- Difficulty distribution: ${this.getDifficultyDistribution(blueprint.difficultyDistribution)}
-- Bloom's taxonomy: ${this.getBloomDistribution(blueprint.bloomTaxonomy)}
-- Language: ${language} (write question, options, explanation in ${language} script)
-- Seed for variation: ${seed}
-
-OUTPUT FORMAT (JSON only):
-{
-  "question": "Question text in ${language}",
-  "options": ["Option A", "Option B", "Option C", "Option D"],  // Only for MCQ
-  "correctAnswer": 0,  // 0-based index for MCQ, null for others
-  "difficulty": "EASY|MEDIUM|HARD",
-  "bloomLevel": "REMEMBER|UNDERSTAND|APPLY|ANALYZE|EVALUATE|CREATE",
-  "topic": "Specific chapter/topic from curriculum",
-  "subTopic": "Specific sub-topic",
-  "explanation": "Detailed solution in ${language}",
-  "diagramRequired": false,
-  "diagramType": "flowchart|diagram|graph|none"
-}`;
-    },
-
-    getFallbackQuestion(blueprint: ExamBlueprint, section: ExamSection, questionNum: number, language: string): ExamQuestion {
-        return {
-            questionNumber: questionNum,
-            section: section.name,
-            type: section.questionType,
-            question: language === 'hindi' ? 'नमूना प्रश्न' : language === 'gujarati' ? 'નમૂનો પ્રશ્ન' : 'Sample question',
-            options: language === 'hindi' ? ['विकल्प A', 'विकल्प B', 'विकल्प C', 'विकल्प D'] :
-                     language === 'gujarati' ? ['વિકલ્પ A', 'વિકલ્પ B', 'વિકલ્પ C', 'વિકલ્પ D'] :
-                     ['Option A', 'Option B', 'Option C', 'Option D'],
-            correctAnswer: 0,
-            marks: section.marks / section.questionCount,
-            difficulty: 'MEDIUM',
-            bloomLevel: 'UNDERSTAND',
-            topic: 'General',
-            language,
-            diagramRequired: false
-        };
-    },
-
-    async generateExplanation(question: ExamQuestion, language: string): Promise<string> {
-        const prompt = `Write a detailed step-by-step explanation for this ${question.type} question in ${language}:
-
-Question: ${question.question}
-${question.options ? 'Options: ' + question.options.join(', ') : ''}
-Correct Answer: ${question.correctAnswer !== undefined ? (question.options?.[question.correctAnswer] || question.correctAnswer) : 'N/A'}
-Marks: ${question.marks}
-Difficulty: ${question.difficulty}
-Topic: ${question.topic}
-
-Provide:
-1. Concept explanation
-2. Step-by-step solution
-3. Common mistakes to avoid
-4. Related concepts`;
-
-        try {
-            const response = await getProviderResponse([
-                { role: 'system', content: 'You are an expert teacher writing clear explanations.' },
-                { role: 'user', content: prompt }
-            ], { maxTokens: 1000, temperature: 0.2, taskType: 'explanation' });
-
-            return response?.choices?.[0]?.message?.content || 'Explanation not available';
-        } catch {
-            return 'Explanation not available';
-        }
     },
 
     // ---------------------------------------------------------
@@ -432,7 +302,7 @@ Provide:
         const exam = await this.generateExamFromBlueprint(config.blueprint);
 
         // Store with teacher reference
-        const ClassTest = require('../minerva/models/class_test.model').default;
+        const ClassTest = require('../models/class_test.model').default;
         const test = await ClassTest.create({
             teacherId,
             blueprint: config.blueprint,
@@ -451,12 +321,12 @@ Provide:
     },
 
     async submitClassTest(testId: string, studentId: string, answers: Record<number, any>): Promise<any> {
-        const ClassTest = require('../minerva/models/class_test.model').default;
+        const ClassTest = require('../models/class_test.model').default;
         const test = await ClassTest.findById(testId);
 
-        if (!test) throw new Error('Test not found');
-        if (new Date() > test.endTime) throw new Error('Test ended');
-        if (new Date() < test.startTime) throw new Error('Test not started');
+        if (!test) throw new HttpError(404, 'NOT_FOUND', 'Test not found');
+        if (new Date() > test.endTime) throw new HttpError(409, 'TEST_ENDED', 'Test ended');
+        if (new Date() < test.startTime) throw new HttpError(409, 'TEST_NOT_STARTED', 'Test not started');
 
         // Calculate score
         let score = 0;
@@ -527,6 +397,7 @@ Provide:
             timeMinutes: config.totalQuestions * 1
         }];
         blueprint.difficultyDistribution = { easy: 20, medium: 60, hard: 20 };
+        blueprint.topic = config.topic;
 
         return this.generateExamFromBlueprint(blueprint, config.seed, 'english');
     }

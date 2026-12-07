@@ -10,6 +10,11 @@ export interface IExamQuestion {
     topic: string;
     difficulty: string;
     expected_answer?: string;
+    source?: string;
+    page?: number;
+    bookTitle?: string;
+    sourceUrl?: string;
+    evidence?: string;
 }
 
 export interface IMinervaExam extends Document {
@@ -31,6 +36,8 @@ export interface IMinervaExam extends Document {
     percentage: number;
     grade: string; // 'A+' | 'A' | 'B' | etc.
     ai_report: string; // detailed feedback
+    review_status?: string; // 'FINAL' | 'AI_ESTIMATE_PENDING_TEACHER'
+    tab_switches?: number;
     weak_areas: string[];
     strong_areas: string[];
     submitted_at: Date | null;
@@ -55,6 +62,12 @@ const ExamQuestionSchema = new Schema({
     topic: String,
     difficulty: String,
     expected_answer: String,
+    // where the question comes from: the page of the official textbook
+    source: String,
+    page: Number,
+    bookTitle: String,
+    sourceUrl: String,
+    evidence: String,
 }, { _id: false });
 
 const MinervaExamSchema = new Schema({
@@ -66,8 +79,8 @@ const MinervaExamSchema = new Schema({
         enum: ['chapter_test', 'mid_term', 'grand_finale', 'topic_test', 'weekly_test'], 
         default: 'chapter_test' 
     },
-    board: { type: String, default: 'cbse' },
-    grade_level: { type: String, default: 'class_10' },
+    board: { type: String, default: '' },
+    grade_level: { type: String, default: '' },
     subject: { type: String, default: '' },
     total_marks: { type: Number, default: 50 },
     duration_minutes: { type: Number, default: 60 },
@@ -83,6 +96,9 @@ const MinervaExamSchema = new Schema({
     percentage: { type: Number, default: 0 },
     grade: { type: String, default: '' },
     ai_report: { type: String, default: '' },
+    // written answers marked by the AI stay "AI ka andaaza, teacher jaanchega" until a teacher checks them
+    review_status: { type: String, enum: ['', 'FINAL', 'AI_ESTIMATE_PENDING_TEACHER'], default: '' },
+    tab_switches: { type: Number, default: 0 },
     weak_areas: { type: [String], default: [] },
     strong_areas: { type: [String], default: [] },
     submitted_at: { type: Date, default: null },

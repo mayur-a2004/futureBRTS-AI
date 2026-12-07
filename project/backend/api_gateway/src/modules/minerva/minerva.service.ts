@@ -1,5 +1,6 @@
 // Minerva AI Service — All AI calls for the education system
 import { getProviderResponse, AiUnavailableError } from '../../shared/services/openai.service';
+import { questionsFromBook, QuestionType, NoCheckedQuestionsError } from './bookQuestions';
 import { liveIntelligenceService } from '../../shared/services/liveIntelligence.service';
 import MinervaNeuralMemory from './models/minerva_neural_memory.model';
 import MinervaLabCache from './models/minerva_lab_cache.model';
@@ -1568,74 +1569,54 @@ export const generateExamPaper = async (
     examType: string,
     totalMarks: number,
     board: string,
-    grade: string
+    grade: string,
+    language = 'English',
 ): Promise<any> => {
-    const boardLabel = getBoardLabel(board);
-    const gradeLabel = getGradeLabel(grade);
-
-    // Build weak topic list for weighted generation
-    const weakTopics = weakNodes.slice(0, 5).map(n => n.title).join(', ');
-    const strongTopics = strongNodes.slice(0, 3).map(n => n.title).join(', ');
-    const allTopics = [...weakNodes, ...strongNodes].map(n => n.title).join(', ');
-
-    const messages = [
-        {
-            role: 'system',
-            content: `You are an expert exam paper generator for Indian education boards.
-Board: ${boardLabel} | Grade: ${gradeLabel} | Exam Type: ${examType} | Total Marks: ${totalMarks}
-
-Return ONLY valid JSON:
-{
-    "title": "Exam title",
-    "instructions": "General exam instructions",
-    "duration_minutes": number,
-    "sections": [
-        {
-            "section_name": "Section A",
-            "section_type": "mcq" | "short_answer" | "long_answer" | "fill_blank",
-            "marks_per_question": number,
-            "total_questions": number,
-            "section_marks": number,
-            "questions": [
-                {
-                    "question_number": 1,
-                    "type": "mcq" | "short" | "long" | "fill_blank" | "true_false",
-                    "question": "Question text",
-                    "options": ["A", "B", "C", "D"] (MCQ only),
-                    "marks": number,
-                    "topic": "topic this question is from",
-                    "difficulty": "easy" | "medium" | "hard",
-                    "expected_answer": "Model answer / key points"
-                }
-            ]
-        }
-    ]
-}
-
-RULES:
-- EVERY question inside the generated exam paper MUST be completely unique. DO NOT duplicate questions or repeat similar questions in different sections.
-- For MCQ questions, EVERY option (A, B, C, D) MUST be completely unique and distinct. NEVER repeat the same text or option multiple times for a question.
-- Follow exact ${boardLabel} exam paper format
-- Weak topics: ${weakTopics} → 60% questions from here
-- Strong topics: ${strongTopics} → 20% questions from here
-- Mixed topics: 20% from other covered topics
-- Section A: MCQ (1 mark each) — 20% of total marks
-- Section B: Short Answer (2-3 marks) — 40% of total marks
-- Section C: Long Answer (5 marks) — 40% of total marks
-- Questions should be board-standard quality
-- Include questions at different difficulty levels`
-        },
-        {
-            role: 'user',
-            content: `Generate ${examType} exam paper.
-All covered topics: ${allTopics}
-Total marks: ${totalMarks}`
-        }
+    // The paper is written from the pages of the official textbook of this board and class (each
+    // question names its page; unsure questions are dropped, nothing is padded). With no book for a
+    // school class, questionsFromBook throws NO_TEXTBOOK ("kitab nahi judi").
+    const topic = String(session?.title || weakNodes[0]?.title || strongNodes[0]?.title || '').trim();
+    const subject = String(session?.subject || '').trim();
+    const total = Math.max(5, Math.min(Number(totalMarks) || 50, 100));
+    // rule: the board paper pattern — about 20 % MCQ (1 mark), 40 % short answers (3 marks), 40 % long answers (5 marks)
+    const plan: { name: string; type: QuestionType; examType: string; marks: number; count: number }[] = [
+        { name: 'Section A', type: 'MCQ', examType: 'mcq', marks: 1, count: Math.max(1, Math.round(total * 0.2)) },
+        { name: 'Section B', type: 'SA', examType: 'short', marks: 3, count: Math.max(1, Math.round((total * 0.4) / 3)) },
+        { name: 'Section C', type: 'LA', examType: 'long', marks: 5, count: Math.max(1, Math.round((total * 0.4) / 5)) },
     ];
-
-    const res = await getProviderResponse(messages, { jsonMode: true, maxTokens: 4000, temperature: 0.4 });
-    const text = res?.choices?.[0]?.message?.content || '{}';
-    return safeJsonParse(text);
+    const sections: any[] = [];
+    let n = 0;
+    let firstError: any = null;
+    for (const sec of plan) {
+        let set;
+        try {
+            set = await questionsFromBook({ board, standard: grade, subject, topic, language, count: sec.count, type: sec.type, difficulty: 'Mixed' });
+        } catch (err: any) {
+            if (err?.code === 'NO_TEXTBOOK' || err?.code === 'AI_UNAVAILABLE') throw err;
+            firstError = firstError || err;
+            continue;
+        }
+        const questions = set.questions.map(q => ({
+            question_number: ++n,
+            type: sec.examType,
+            question: q.question,
+            ...(sec.type === 'MCQ' ? { options: q.options } : {}),
+            marks: sec.marks,
+            topic: q.chapter || topic,
+            difficulty: String(q.difficulty || '').toLowerCase(),
+            expected_answer: sec.type === 'MCQ' ? String(q.options?.[q.correctAnswer ?? -1] ?? '') : (q.modelAnswer || q.explanation || ''),
+            source: q.source, page: q.page, bookTitle: q.bookTitle, sourceUrl: q.sourceUrl, evidence: q.evidence,
+        }));
+        if (questions.length) sections.push({ section_name: sec.name, section_type: sec.examType, marks_per_question: sec.marks, total_questions: questions.length, section_marks: questions.length * sec.marks, questions });
+    }
+    if (!sections.length) throw firstError || new NoCheckedQuestionsError('No question could be checked against the book. Please try again.');
+    return {
+        title: '',
+        instructions: 'Answer every question. Each question names the textbook page it comes from.',
+        // rule: a practice paper gives 1.2 minutes per mark (at least 10 minutes)
+        duration_minutes: Math.max(10, Math.round(sections.reduce((s, x) => s + x.section_marks, 0) * 1.2)),
+        sections,
+    };
 };
 
 // Translate generated exam paper to target language

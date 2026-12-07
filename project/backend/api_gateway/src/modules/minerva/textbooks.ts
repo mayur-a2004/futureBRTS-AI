@@ -27,11 +27,29 @@ const MAX_PAGES = 800;
 
 
 // A page is readable when most of its characters are letters of a real script. Old Hindi/Gujarati
-// PDFs with legacy fonts give Latin garbage or private-use characters; those are refused (no OCR here).
-const readable = (s: string) => {
+// PDFs with legacy fonts (Kruti Dev, Shree-Lipi …) give Latin garbage or private-use characters;
+// those are refused (no OCR here). For a book in an Indian language, most letters must be in that
+// language's own script: "gekjs vklikl ds" is a Hindi page in a legacy font, not Hindi.
+const SCRIPT_OF: [RegExp, RegExp][] = [
+    [/hindi|marathi|sanskrit|nepali|konkani|maithili|dogri|bodo/i, /\p{Script=Devanagari}/gu],
+    [/gujarati/i, /\p{Script=Gujarati}/gu],
+    [/bengali|bangla|assamese/i, /\p{Script=Bengali}/gu],
+    [/punjabi|gurmukhi/i, /\p{Script=Gurmukhi}/gu],
+    [/tamil/i, /\p{Script=Tamil}/gu],
+    [/telugu/i, /\p{Script=Telugu}/gu],
+    [/kannada/i, /\p{Script=Kannada}/gu],
+    [/malayalam/i, /\p{Script=Malayalam}/gu],
+    [/odia|oriya/i, /\p{Script=Oriya}/gu],
+    [/urdu|kashmiri|sindhi/i, /\p{Script=Arabic}/gu],
+];
+export const readable = (s: string, language = '') => {
     const letters = (s.match(/[\p{L}\p{M}\p{N}]/gu) || []).length;
     const privateUse = (s.match(/[-]/g) || []).length;
-    return letters >= 40 && privateUse < letters * 0.05;
+    if (letters < 40 || privateUse >= letters * 0.05) return false;
+    const script = SCRIPT_OF.find(([lang]) => lang.test(language))?.[1];
+    if (!script) return true;
+    const own = (s.match(script) || []).length;
+    return own >= letters * 0.3;
 };
 
 export const textbooks = {
@@ -53,7 +71,7 @@ export const textbooks = {
 
         let pages: string[];
         try { pages = await pdfPages(file.buffer); } catch { throw new TextbookError(422, 'PDF_UNREADABLE', 'The PDF could not be read.'); }
-        const kept = pages.map((t, i) => ({ page: meta.firstPage + i, text: t.replace(/[ \t]+/g, ' ').trim() })).filter(p => readable(p.text));
+        const kept = pages.map((t, i) => ({ page: meta.firstPage + i, text: t.replace(/[ \t]+/g, ' ').trim() })).filter(p => readable(p.text, meta.language));
         if (!kept.length) throw new TextbookError(422, 'NO_TEXT', 'No readable text in this PDF (a scanned book or an old font). Reading scanned pages (OCR) is not connected.');
 
         const book = await Textbook.create({ ...meta, pageCount: kept.length, uploadedBy: mongoose.Types.ObjectId.isValid(userId) ? userId : undefined });

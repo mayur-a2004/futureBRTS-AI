@@ -15,6 +15,7 @@ import { INDIA_STATES_CITIES_MAP } from '../../data/indiaLocationData';
 
 import TeacherWorkspacePage from '../teacher/TeacherWorkspacePage';
 import { useI18n } from '@/i18n';
+import { socketOrigin } from '@/utils/socketOrigin';
 
 interface StudentStats {
     userId: string;
@@ -80,11 +81,11 @@ export default function TeacherDashboardPage() {
                 const parsed = JSON.parse(genericUserStr);
                 if (parsed && (parsed.role === 'TEACHER' || parsed.role === 'teacher' || parsed.isTeacher === true)) {
                     return {
-                        token: genericToken || `teacher_jwt_${parsed._id || parsed.id || 'session'}_${Date.now()}`,
+                        token: genericToken || '',
                         user: {
                             _id: parsed._id || parsed.id,
-                            firstName: parsed.firstName || 'Faculty',
-                            lastName: parsed.lastName || 'Teacher',
+                            firstName: parsed.firstName || '',
+                            lastName: parsed.lastName || '',
                             email: parsed.email || '',
                             role: 'TEACHER',
                             schoolName: parsed.schoolName || '',
@@ -265,28 +266,7 @@ export default function TeacherDashboardPage() {
 
     useEffect(() => {
         // Initialize teacher specific socket connection
-        const isProd = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
-        // 🔧 PROD FIX: VITE_API_URL is baked at build-time (points to localhost:7001).
-        // On futurebrts.com we MUST use window.location.origin, never the inlined localhost URL.
-        let socketUrl = (import.meta as any).env?.VITE_SOCKET_URL;
-        if (!socketUrl) {
-            if (isProd) {
-                // Production: always connect to the live domain (futurebrts.com)
-                socketUrl = window.location.origin;
-            } else {
-                const viteApiUrl = (import.meta as any).env?.VITE_API_URL;
-                if (viteApiUrl) {
-                    try {
-                        const url = new URL(viteApiUrl);
-                        socketUrl = url.origin;
-                    } catch (e) {
-                        socketUrl = viteApiUrl;
-                    }
-                } else {
-                    socketUrl = window.location.origin.replace(/:\d+$/, ':7001');
-                }
-            }
-        }
+        const socketUrl = socketOrigin();
         const s = io(socketUrl);
         socketRef.current = s;
 

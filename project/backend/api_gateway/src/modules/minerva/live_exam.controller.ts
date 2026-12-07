@@ -1,8 +1,11 @@
 import { Request, Response } from 'express';
 import LiveExamRoom, { ILiveExamQuestion } from './models/live_exam.model';
 import { logger } from '../../shared/utils/logger';
-import { getProviderResponse } from '../../shared/services/openai.service';
+import { questionsFromBook, questionErrorBody } from './bookQuestions';
 
+// The questions of a live exam: from the pages of the official textbook, each with its page, and
+// checked by the server (quote on the page, calculator, a second reading). No uploaded book for a
+// school class → NO_TEXTBOOK; nothing is written from AI memory.
 const generateLiveExamQuestions = async (
     subject: string,
     standard: string,
@@ -11,112 +14,42 @@ const generateLiveExamQuestions = async (
     totalQuestions: number,
     language: string = 'English'
 ): Promise<ILiveExamQuestion[]> => {
-    // 1. Fetch last 3 exams on the same topic to retrieve past questions and exclude them
-    let excludeList: string[] = [];
-    try {
-        const pastRooms = await LiveExamRoom.find({ topic, subject })
-            .select('questions')
-            .sort({ createdAt: -1 })
-            .limit(3);
-        if (pastRooms && pastRooms.length > 0) {
-            excludeList = pastRooms.flatMap(r => r.questions?.map(q => q.question) || []).filter(Boolean);
-        }
-    } catch (e) {
-        logger.error(`[LiveExamController] Error fetching past questions: ${e}`);
-    }
+    const set = await questionsFromBook({ board, standard, subject, topic, language, count: totalQuestions, type: 'MCQ' });
+    if (set.dropped.length) logger.info(`[LiveExam] ${set.dropped.length} unsure question(s) dropped`);
+    return set.questions.map((q, idx) => ({
+        question_number: idx + 1,
+        question: q.question,
+        options: q.options!,
+        correctAnswer: q.correctAnswer!,
+        marks: 1,
+        topic,
+        explanation: q.explanation,
+        source: q.source,
+        page: q.page,
+        bookTitle: q.bookTitle,
+        sourceUrl: q.sourceUrl,
+        chapter: q.chapter,
+        evidence: q.evidence,
+    } as any));
+};
 
-    // the ground: the chapter of the official textbook (curriculum master) and, when uploaded, its pages
-    let ground = '';
-    let grounded = false;
-    try {
-        const { findChapterGround, groundBlock } = require('./groundedQuestions');
-        const g = await findChapterGround({ board, medium: language, className: standard, subject, topic });
-        ground += groundBlock(g);
-        grounded = g.found;
-        const { bookTool } = require('./textbooks');
-        const pages = await bookTool(`${subject} ${topic}`, standard);
-        if (pages.ok) { grounded = true; ground += '\n\nTEXTBOOK PAGES (write the questions from these):\n' + pages.items.map((i: any) => `[${i.title}]\n${i.text}`).join('\n\n'); }
-    } catch (e) {
-        logger.error(`[LiveExamController] ground lookup failed: ${e}`);
-    }
+const serverError = (res: Response, err: any) => {
+    const ref = Math.random().toString(36).slice(2, 10);
+    logger.error(`[LiveExam] ref ${ref}: ${err?.stack || err}`);
+    return res.status(500).json({ success: false, message: `Something went wrong (ref ${ref})` });
+};
 
-    const seed = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
-    const excludeInstructions = excludeList.length > 0
-        ? `\nCRITICAL EXCLUSION LIST: You MUST NOT generate any of the following questions (they were already used in recent sessions):\n${excludeList.map((q, idx) => `${idx + 1}. "${q}"`).join('\n')}`
-        : '';
-
-    const prompt = `You are an expert exam paper setter for Indian school & competitive education.
-Board: ${board}
-Class/Standard: ${standard}
-Subject: ${subject}
-Chapter/Topic: ${topic}
-Total Questions: ${totalQuestions}
-EXAM MEDIUM / LANGUAGE: ${language}
-RANDOM GENERATION SEED: ${seed}
-
-VARIETY & DEPTH REQUIREMENT:
-- You MUST generate a completely unique set of questions.
-- Rotate through different concepts, mathematical formulas, numerical problems, chemical reactions, experimental observations, and application-based questions within ${topic}.
-- Do NOT repeat the same question structure or concept multiple times in this test.
-- Every question must test a different subtopic or angle of ${topic} to cover the syllabus comprehensively.${excludeInstructions}
-
-CRITICAL INSTRUCTION: You MUST write the ENTIRE question text, ALL 4 options (A, B, C, D), and the explanation strictly in the "${language}" language (for example, if ${language} is Gujarati write in Gujarati script, if Hindi write in Devanagari Hindi script, if English write in English).
-
-${ground}
-
-Generate exactly ${totalQuestions} Multiple Choice Questions (MCQs) for this topic.${grounded ? ' Use only what the syllabus chapter and the textbook pages above contain.' : ''}
-Every question has exactly 4 different options and exactly one correct option; "correctAnswer" is its index (0, 1, 2 or 3). Check the answer before writing it.
-Respond ONLY with a raw JSON array. Do NOT use markdown code blocks or backticks.
-Format:
-[
-  {
-    "question_number": 1,
-    "question": "Question text in ${language} here?",
-    "options": ["Option A in ${language}", "Option B in ${language}", "Option C in ${language}", "Option D in ${language}"],
-    "correctAnswer": 0,
-    "marks": 1,
-    "topic": "${topic}",
-    "explanation": "Detailed solution explanation in ${language} here."
-  }
-]`;
-
-    try {
-        const messages = [
-            { role: 'system', content: 'You generate accurate curriculum-aligned MCQ exam papers in JSON format with maximum question variety.' },
-            { role: 'user', content: prompt }
-        ];
-        // variety comes from the exclusion list and the seed; a low temperature keeps the answers right
-        const res = await getProviderResponse(messages, { jsonMode: true, maxTokens: 4000, temperature: 0.4, taskType: 'chat' });
-        let text = res?.choices?.[0]?.message?.content || '[]';
-        if (text.includes('```')) {
-            text = text.replace(/```json/gi, '').replace(/```/g, '').trim();
-        }
-        const parsed = JSON.parse(text);
-        const list = Array.isArray(parsed) ? parsed : (parsed.questions || parsed.data || []);
-        
-        if (Array.isArray(list) && list.length > 0) {
-            const letter: Record<string, number> = { A: 0, B: 1, C: 2, D: 3 };
-            const mapped = list
-                .map((q: any) => {
-                    const options = Array.isArray(q.options) ? q.options.map((o: any) => String(o ?? '').trim()) : [];
-                    const raw = q.correctAnswer;
-                    const answer = typeof raw === 'number' ? raw : typeof raw === 'string' && /^[0-3]$/.test(raw.trim()) ? Number(raw.trim()) : letter[String(raw || '').trim().toUpperCase()];
-                    const question = String(q.question || '').trim();
-                    const valid = question && options.length === 4 && options.every((o: string) => o) && new Set(options.map((o: string) => o.toLowerCase())).size === 4
-                        && Number.isInteger(answer) && answer >= 0 && answer <= 3;
-                    return valid ? { question, options, correctAnswer: answer, marks: Number(q.marks) > 0 ? Number(q.marks) : 1, topic: q.topic || topic, explanation: String(q.explanation || '').trim() } : null;
-                })
-                .filter(Boolean)
-                .map((q: any, idx: number) => ({ question_number: idx + 1, ...q }));
-            if (mapped.length < list.length) logger.warn(`[LiveExamController] ${list.length - mapped.length} question(s) without a valid answer key were dropped`);
-
-            return mapped.slice(0, totalQuestions);
-        }
-    } catch (err: any) {
-        logger.error(`[LiveExamController] AI question generation error: ${err.message}`);
-    }
-
-    return [];
+// The answers (and the explanation and book words that hold them) are shown to a person only
+// once they cannot change their answers: after they submitted, after the exam ended, or to the
+// teacher who runs a class exam and does not sit it.
+const roomFor = (room: any, user: any) => {
+    const plain = typeof room?.toObject === 'function' ? room.toObject() : room;
+    const uid = String(user?._id || '');
+    const me = (plain.participants || []).find((p: any) => String(p.userId) === uid);
+    const isTeacherHost = String(plain.hostId) === uid && plain.mode === 'TEACHER_CLASS';
+    const canSee = plain.status === 'FINISHED' || !!me?.submittedAt || isTeacherHost;
+    if (canSee) return plain;
+    return { ...plain, questions: (plain.questions || []).map((q: any) => { const { correctAnswer, explanation, evidence, ...safe } = q; return safe; }) };
 };
 
 export const liveExamController = {
@@ -144,9 +77,13 @@ export const liveExamController = {
                 return res.status(400).json({ success: false, code: 'VALIDATION_FAILED', message: 'standard, board, subject and topic are required.' });
             }
             const roomCode = 'LIVE-' + Math.floor(1000 + Math.random() * 9000);
-            const questions = await generateLiveExamQuestions(subject, standard, topic, board, Number(totalQuestions) || 10, language);
-            if (!questions.length) {
-                return res.status(503).json({ success: false, code: 'NO_QUESTIONS', message: 'The questions could not be made right now (the AI is not connected or gave no checked answers). Try again.' });
+            let questions: ILiveExamQuestion[];
+            try {
+                questions = await generateLiveExamQuestions(subject, standard, topic, board, Math.max(1, Math.min(Number(totalQuestions) || 10, 30)), language);
+            } catch (e: any) {
+                const known = questionErrorBody(e);
+                if (known) return res.status(known.status).json(known.body);
+                throw e;
             }
 
             const room = new LiveExamRoom({
@@ -179,10 +116,10 @@ export const liveExamController = {
             });
 
             await room.save();
-            return res.json({ success: true, room });
+            return res.json({ success: true, room: roomFor(room, (req as any).user) });
         } catch (err: any) {
             logger.error('[LiveExamController] createRoom error:', err);
-            return res.status(500).json({ success: false, message: err.message || 'Failed to create live exam room' });
+            return serverError(res, err);
         }
     },
 
@@ -213,10 +150,10 @@ export const liveExamController = {
                 await room.save();
             }
 
-            return res.json({ success: true, room });
+            return res.json({ success: true, room: roomFor(room, (req as any).user) });
         } catch (err: any) {
             logger.error('[LiveExamController] joinRoom error:', err);
-            return res.status(500).json({ success: false, message: err.message || 'Failed to join live exam room' });
+            return serverError(res, err);
         }
     },
 
@@ -228,9 +165,9 @@ export const liveExamController = {
             if (!room) {
                 return res.status(404).json({ success: false, message: 'Room not found' });
             }
-            return res.json({ success: true, room });
+            return res.json({ success: true, room: roomFor(room, (req as any).user) });
         } catch (err: any) {
-            return res.status(500).json({ success: false, message: err.message });
+            return serverError(res, err);
         }
     },
 
@@ -253,9 +190,9 @@ export const liveExamController = {
             room.startedAt = new Date();
             await room.save();
 
-            return res.json({ success: true, room });
+            return res.json({ success: true, room: roomFor(room, (req as any).user) });
         } catch (err: any) {
-            return res.status(500).json({ success: false, message: err.message });
+            return serverError(res, err);
         }
     },
 
@@ -315,10 +252,10 @@ export const liveExamController = {
             await room.save();
 
             const updatedParticipant = room.participants[pIdx];
-            return res.json({ success: true, room, result: updatedParticipant });
+            return res.json({ success: true, room: roomFor(room, user), result: updatedParticipant });
         } catch (err: any) {
             logger.error('[LiveExamController] submitExam error:', err);
-            return res.status(500).json({ success: false, message: err.message });
+            return serverError(res, err);
         }
     },
 
@@ -341,10 +278,10 @@ export const liveExamController = {
             room.finishedAt = new Date();
             await room.save();
 
-            return res.json({ success: true, room });
+            return res.json({ success: true, room: roomFor(room, (req as any).user) });
         } catch (err: any) {
             logger.error('[LiveExamController] endExam error:', err);
-            return res.status(500).json({ success: false, message: err.message });
+            return serverError(res, err);
         }
     },
 
@@ -363,10 +300,10 @@ export const liveExamController = {
                 ]
             }).sort({ createdAt: -1 }).limit(50);
 
-            return res.json({ success: true, rooms });
+            return res.json({ success: true, rooms: rooms.map(r => roomFor(r, user)) });
         } catch (err: any) {
             logger.error('[LiveExamController] getUserHistory error:', err);
-            return res.status(500).json({ success: false, message: err.message });
+            return serverError(res, err);
         }
     }
 };

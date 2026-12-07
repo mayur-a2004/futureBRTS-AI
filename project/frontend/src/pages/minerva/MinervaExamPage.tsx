@@ -153,7 +153,7 @@ const MinervaExamPage: React.FC = () => {
         }
         if (res.success) {
             setExam(res.exam);
-            if (res.exam.status === 'submitted') {
+            if (res.exam.status === 'submitted' || res.exam.status === 'graded') {
                 setSubmitted(true);
                 setResult({
                     score: res.exam.total_obtained,
@@ -217,14 +217,12 @@ const MinervaExamPage: React.FC = () => {
             if (res.success) {
                 alert(res.message);
                 setExam(res.exam);
-                if (res.exam.total_obtained) {
-                    setResult((prev: any) => ({
-                        ...prev,
-                        score: res.exam.total_obtained,
-                        percentage: res.exam.percentage,
-                        grade: res.exam.grade,
-                    }));
-                }
+                setResult((prev: any) => ({
+                    ...prev,
+                    score: res.exam.total_obtained,
+                    percentage: res.exam.percentage,
+                    grade: res.exam.grade,
+                }));
                 setAppealQuestionNum(null);
                 setAppealReason('');
             } else {
@@ -279,6 +277,22 @@ const MinervaExamPage: React.FC = () => {
                             style={{ width: `${result.percentage}%` }} />
                     </div>
 
+                    {(() => {
+                        const pending = (exam.student_answers || []).filter((a: any) => a.marks_source === 'AI_ESTIMATE' || a.marks_source === 'NOT_GRADED').length;
+                        const checked = (exam.student_answers || []).some((a: any) => a.marks_source === 'TEACHER');
+                        if (pending) return (
+                            <div data-testid="result-review-status" className="mb-6 text-left text-xs bg-amber-500/10 border border-amber-500/30 text-amber-300 rounded-2xl px-4 py-3">
+                                <strong>{pending} written answer{pending > 1 ? 's' : ''}: AI ka andaaza, teacher jaanchega.</strong> This score is not final; it can change when your teacher checks {pending > 1 ? 'them' : 'it'}.
+                            </div>
+                        );
+                        if (checked) return (
+                            <div data-testid="result-review-status" className="mb-6 text-left text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 rounded-2xl px-4 py-3">
+                                <strong>Final result:</strong> the written answers were checked by your teacher.
+                            </div>
+                        );
+                        return null;
+                    })()}
+
                     {/* Official School-like Report Card */}
                     <div className="mt-8 mb-8 text-left bg-[#05040a]/80 border border-indigo-500/25 rounded-3xl p-6 shadow-2xl relative overflow-hidden backdrop-blur-2xl">
                         {/* Blueprint grid overlay */}
@@ -294,7 +308,7 @@ const MinervaExamPage: React.FC = () => {
                                 OFFICIAL ACADEMIC PROGRESS REPORT
                             </h2>
                             <div className="text-[9px] text-gray-500 mt-0.5 tracking-wider font-mono">
-                                ASSESSMENT ID: #MIN-{id?.slice(-6).toUpperCase()} • SESSION 2026-27
+                                ASSESSMENT ID: #MIN-{id?.slice(-6).toUpperCase()}{exam.submitted_at ? ` • ${new Date(exam.submitted_at).toLocaleDateString()}` : ''}
                             </div>
                         </div>
 
@@ -302,7 +316,7 @@ const MinervaExamPage: React.FC = () => {
                         <div className="grid grid-cols-2 gap-y-3 gap-x-6 text-[11px] mb-6 relative z-10 bg-white/[0.02] border border-white/5 rounded-2xl p-4">
                             <div>
                                 <span className="text-gray-500 block uppercase font-bold text-[8px] tracking-wider mb-0.5">STUDENT NAME</span>
-                                <span className="text-gray-200 font-bold">{profile?.name || user?.name || 'Academic Scholar'}</span>
+                                <span className="text-gray-200 font-bold">{profile?.name || user?.name || '—'}</span>
                             </div>
                             <div>
                                 <span className="text-gray-500 block uppercase font-bold text-[8px] tracking-wider mb-0.5">BOARD / COUNCIL</span>
@@ -505,6 +519,14 @@ const MinervaExamPage: React.FC = () => {
                                                 <span className={isCorrect ? 'text-emerald-400' : isPartial ? 'text-amber-400' : 'text-red-400'}>
                                                     Obtained: {obtained}/{q.marks}
                                                 </span>
+                                                {studentAns?.marks_source && (
+                                                    <span data-testid="marks-source" className={studentAns.marks_source === 'TEACHER' ? 'text-emerald-400' : studentAns.marks_source === 'KEY' ? 'text-gray-500' : 'text-amber-400'}>
+                                                        • {studentAns.marks_source === 'TEACHER' ? `Checked by ${studentAns.reviewed_by_name || 'your teacher'}`
+                                                            : studentAns.marks_source === 'KEY' ? 'Answer key'
+                                                            : studentAns.marks_source === 'NOT_GRADED' ? 'Not graded yet: your teacher will grade it'
+                                                            : 'AI ka andaaza, teacher jaanchega'}
+                                                    </span>
+                                                )}
                                             </div>
                                         </div>
                                     </div>
@@ -568,12 +590,18 @@ const MinervaExamPage: React.FC = () => {
                                     )}
 
                                     {/* AI Graded Correction & Feedback */}
-                                    {studentAns && (studentAns.feedback || studentAns.correction) && (
+                                    {studentAns && (studentAns.feedback || studentAns.correction || studentAns.teacher_note) && (
                                         <div className="ml-11 mt-3 p-4 bg-indigo-950/20 border border-indigo-500/20 rounded-2xl space-y-2 text-xs">
                                             {studentAns.feedback && (
                                                 <div>
                                                     <strong className="text-indigo-300 font-bold uppercase tracking-wider text-[9px] block mb-0.5">Tutor Feedback</strong>
                                                     <span className="text-gray-300 leading-relaxed font-medium">{studentAns.feedback}</span>
+                                                </div>
+                                            )}
+                                            {studentAns.teacher_note && (
+                                                <div className="pt-2 border-t border-white/5">
+                                                    <strong className="text-emerald-300 font-bold uppercase tracking-wider text-[9px] block mb-0.5">Teacher's note</strong>
+                                                    <span className="text-gray-300 leading-relaxed font-medium">{studentAns.teacher_note}</span>
                                                 </div>
                                             )}
                                             {studentAns.correction && (
@@ -589,7 +617,10 @@ const MinervaExamPage: React.FC = () => {
                                     {q.type !== 'mcq' && (() => {
                                         const appeal = exam.appeals?.find((a: any) => a.question_number === q.question_number);
                                         if (appeal) {
-                                            const isApproved = appeal.status === 'approved';
+                                            const isApproved = appeal.status === 'REVIEWED';
+                                            const statusText = appeal.status === 'PENDING_TEACHER' ? 'sent to your teacher'
+                                                : appeal.status === 'REVIEWED' ? 'checked by your teacher'
+                                                : appeal.status === 'NO_TEACHER_LINKED' ? 'no teacher linked' : String(appeal.status || '');
                                             return (
                                                 <div className={`ml-11 mt-4 p-4 rounded-2xl border text-xs font-semibold backdrop-blur-md
                                                     ${isApproved 
@@ -597,17 +628,20 @@ const MinervaExamPage: React.FC = () => {
                                                         : 'bg-rose-950/10 border-rose-500/30 text-rose-400'
                                                     }`}>
                                                     <div className="flex items-center gap-1.5 uppercase tracking-widest text-[9px] font-black mb-1">
-                                                        <span>⚖️</span> Grading Appeal {appeal.status}
+                                                        <span>⚖️</span> Appeal: {statusText}
                                                     </div>
                                                     <div className="mb-2 font-normal text-slate-300">
                                                         <strong>Your Reason:</strong> {appeal.student_reason}
                                                     </div>
-                                                    <div className="text-white">
-                                                        <strong>AI Grader Response:</strong> {appeal.ai_decision_feedback}
-                                                    </div>
+                                                    {appeal.status === 'NO_TEACHER_LINKED' && (
+                                                        <div className="text-white">Your account is not linked to a school, so no teacher can check this answer. The marks stay an AI estimate.</div>
+                                                    )}
+                                                    {appeal.status === 'PENDING_TEACHER' && (
+                                                        <div className="text-white">The marks change only when your teacher checks the answer.</div>
+                                                    )}
                                                     {isApproved && (
                                                         <div className="mt-1.5 font-bold text-[10px] text-emerald-400 uppercase tracking-wider">
-                                                            Score updated to {appeal.new_obtained_marks}/{q.marks} marks!
+                                                            Teacher's marks: {appeal.new_obtained_marks}/{q.marks}{appeal.teacher_note ? ` — ${appeal.teacher_note}` : ''}
                                                         </div>
                                                     )}
                                                 </div>
@@ -622,7 +656,7 @@ const MinervaExamPage: React.FC = () => {
                                                         onClick={() => setAppealQuestionNum(q.question_number)}
                                                         className="text-indigo-400 hover:text-indigo-300 text-xs font-bold transition-all flex items-center gap-1 ml-auto bg-indigo-500/5 hover:bg-indigo-500/10 border border-indigo-500/10 px-3.5 py-1.5 rounded-xl active:scale-95"
                                                     >
-                                                        <span>⚖️</span> Appeal AI Grade
+                                                        <span>⚖️</span> Ask teacher to re-check
                                                     </button>
                                                 </div>
                                             );
@@ -640,10 +674,10 @@ const MinervaExamPage: React.FC = () => {
                     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
                         <div className="bg-[#0b0816] border border-white/10 rounded-3xl p-6 w-full max-w-md shadow-2xl relative">
                             <h3 className="text-lg font-black text-white mb-2 uppercase tracking-wide flex items-center gap-2">
-                                <span>⚖️</span> Appeal AI Grading
+                                <span>⚖️</span> Ask your teacher to re-check
                             </h3>
                             <p className="text-xs text-slate-400 mb-4 leading-relaxed">
-                                Explain why you think the AI graded your answer incorrectly. Your explanation will be reviewed by the Appeals Committee.
+                                Explain why you think the marks are wrong. A teacher of your school checks the answer; the AI never changes marks by itself.
                             </p>
 
                             <div className="space-y-4 mb-6">
@@ -674,7 +708,7 @@ const MinervaExamPage: React.FC = () => {
                                     disabled={appealSubmitting || !appealReason.trim()}
                                     className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-bold text-xs px-5 py-2.5 rounded-xl transition-all flex items-center gap-2"
                                 >
-                                    {appealSubmitting ? 'Evaluating Appeal...' : 'Submit Appeal'}
+                                    {appealSubmitting ? 'Sending...' : 'Send to teacher'}
                                 </button>
                             </div>
                         </div>
@@ -709,7 +743,7 @@ const MinervaExamPage: React.FC = () => {
                             ⚠️ {tabSwitches}/3 Tab Switches
                         </div>
                     )}
-                    <button onClick={handleSubmit} disabled={submitting}
+                    <button data-testid="exam-submit" onClick={handleSubmit} disabled={submitting}
                         className="bg-gradient-to-br from-indigo-500 to-purple-600 hover:opacity-90 disabled:opacity-50 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition-all shadow-lg">
                         {submitting ? 'Submitting...' : 'Submit Exam'}
                     </button>
@@ -749,6 +783,12 @@ const MinervaExamPage: React.FC = () => {
                                         <div>
                                             <div className="text-xs text-gray-200 leading-relaxed font-semibold">{q.question}</div>
                                             <div className="text-[9px] text-gray-500 font-bold uppercase tracking-wider mt-1">[{q.marks} Mark{q.marks > 1 ? 's' : ''}]</div>
+                                            {q.page ? (
+                                                <div data-testid="exam-question-source" className="text-[10px] text-emerald-400/80 mt-1">
+                                                    📖 {q.bookTitle || 'Textbook'}{q.topic ? ` — ${q.topic}` : ''}, page {q.page}
+                                                    {q.sourceUrl && /^https:\/\//.test(q.sourceUrl) && <> (<a href={q.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">official book</a>)</>}
+                                                </div>
+                                            ) : null}
                                         </div>
                                     </div>
 
@@ -757,7 +797,7 @@ const MinervaExamPage: React.FC = () => {
                                         <div className="ml-11 space-y-2">
                                             {q.options.map((opt: string, oi: number) => (
                                                 <button key={oi}
-                                                    onClick={() => setAnswers(prev => ({ ...prev, [q.question_number]: opt }))}
+                                                    data-testid={`exam-option-${q.question_number}`} onClick={() => setAnswers(prev => ({ ...prev, [q.question_number]: opt }))}
                                                     className={`w-full text-left text-xs px-4 py-3 rounded-xl border transition-all font-semibold
                                                         ${answers[q.question_number] === opt
                                                             ? 'bg-indigo-600/20 border-indigo-500/50 text-white'
@@ -770,7 +810,7 @@ const MinervaExamPage: React.FC = () => {
 
                                     {/* Written answers */}
                                     {q.type !== 'mcq' && (
-                                        <textarea
+                                        <textarea data-testid={`exam-written-${q.question_number}`}
                                             value={answers[q.question_number] || ''}
                                             onChange={e => setAnswers(prev => ({ ...prev, [q.question_number]: e.target.value }))}
                                             placeholder={q.type === 'fill_blank' ? 'Fill in the blank...' : q.marks <= 3 ? 'Short answer explanation (2-3 lines)...' : 'Detailed descriptive answer (5-8 lines)...'}
@@ -786,7 +826,7 @@ const MinervaExamPage: React.FC = () => {
 
                 {/* Bottom submit button */}
                 <div className="sticky bottom-4 z-10">
-                    <button onClick={handleSubmit} disabled={submitting}
+                    <button data-testid="exam-submit" onClick={handleSubmit} disabled={submitting}
                         className="w-full bg-gradient-to-r from-indigo-500 via-purple-600 to-pink-600 hover:opacity-95 disabled:opacity-50 text-white font-bold py-3.5 rounded-2xl transition-all text-xs shadow-2xl shadow-indigo-900/20 active:scale-[0.99] flex items-center justify-center gap-2">
                         {submitting ? (
                             <Loader2 className="w-4 h-4 animate-spin text-white" />

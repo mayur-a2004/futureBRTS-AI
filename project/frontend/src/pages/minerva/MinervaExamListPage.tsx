@@ -235,7 +235,7 @@ const MinervaExamListPage: React.FC = () => {
                     socketInst.emit('join_live_exam_lobby', { roomCode: d.room.roomCode, userId: user?._id });
                 }
             } else {
-                alert(d.message || 'Failed to create live exam room.');
+                alert(d.code === 'NO_TEXTBOOK' ? `Textbook not connected (kitab nahi judi): ${d.message}` : (d.message || 'Failed to create live exam room.'));
             }
         } catch (err) {
             alert('Failed to create room due to network error.');
@@ -249,11 +249,11 @@ const MinervaExamListPage: React.FC = () => {
         if (!liveRoom || liveView === 'LEADERBOARD') return;
         const interval = setInterval(async () => {
             try {
-                const res = await fetch(`/api/v1/teacher-workspace/live-rooms/${liveRoom.roomCode}`);
+                const res = await fetch(`/api/future-education/live-exam/room/${liveRoom.roomCode}`, { headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
                 const d = await res.json();
                 if (d.success && d.room) {
                     setLiveRoom(d.room);
-                    if (d.room.status === 'LIVE' && liveView === 'LOBBY') {
+                    if (d.room.status === 'ACTIVE' && liveView === 'LOBBY') {
                         setLiveView('EXAM');
                         setLiveTimeLeft((d.room.durationMinutes || 15) * 60);
                     }
@@ -270,35 +270,19 @@ const MinervaExamListPage: React.FC = () => {
         setGenLoading(true);
         try {
             const code = joinCodeInput.trim().toUpperCase();
-            // Call persistent join endpoint
-            const res = await fetch(`/api/v1/teacher-workspace/live-rooms/join`, {
+            const res = await fetch(`/api/future-education/live-exam/room/${encodeURIComponent(code)}/join`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-                body: JSON.stringify({
-                    roomCode: code,
-                    // the id of the student comes from the login; it is never made up here
-                    studentId: String(user?._id || user?.id || ''),
-                    studentName: user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || String(user?.name || user?.email || 'Student') : 'Student',
-                    grade: studentClassOf(user).label
-                })
             });
             const d = await res.json();
             if (d.success && d.room) {
                 setLiveRoom(d.room);
-                setLiveView(d.room.status === 'LIVE' ? 'EXAM' : 'LOBBY');
-                if (d.room.status === 'LIVE') {
+                setLiveView(d.room.status === 'ACTIVE' ? 'EXAM' : 'LOBBY');
+                if (d.room.status === 'ACTIVE') {
                     setLiveTimeLeft((d.room.durationMinutes || 15) * 60);
                 }
             } else {
-                // Fallback virtual room if room code format matches
-                const fetchRes = await fetch(`/api/v1/teacher-workspace/live-rooms/${code}`);
-                const fetchD = await fetchRes.json();
-                if (fetchD.success && fetchD.room) {
-                    setLiveRoom(fetchD.room);
-                    setLiveView(fetchD.room.status === 'LIVE' ? 'EXAM' : 'LOBBY');
-                } else {
-                    alert('Live Exam Room not found or invalid room code.');
-                }
+                alert(d.message || 'Live Exam Room not found or invalid room code.');
             }
         } catch (err) {
             alert('Failed to join room due to network error.');
@@ -310,17 +294,16 @@ const MinervaExamListPage: React.FC = () => {
     const handleStartLiveExam = async () => {
         if (!liveRoom) return;
         try {
-            const res = await fetch(`/api/v1/teacher-workspace/live-rooms/start`, {
+            const res = await fetch(`/api/future-education/live-exam/room/${liveRoom.roomCode}/start`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-                body: JSON.stringify({ roomCode: liveRoom.roomCode })
             });
             const d = await res.json();
             if (d.success && d.room) {
                 setLiveRoom(d.room);
                 setLiveView('EXAM');
                 setLiveTimeLeft((d.room.durationMinutes || 15) * 60);
-            }
+            } else alert(d.message || 'The exam could not be started.');
         } catch (err) {
             alert('Failed to start exam.');
         }
@@ -330,24 +313,15 @@ const MinervaExamListPage: React.FC = () => {
         if (!liveRoom || liveSubmitting) return;
         setLiveSubmitting(true);
         try {
-            // Each chosen option is sent as the student's answer; the server checks it against the key.
-            const questions: any[] = liveRoom.questions || [];
-            let latestRoom: any = null;
-            let failed = '';
-            for (const [qIdx, optIdx] of Object.entries(liveAnswers)) {
-                const q = questions[Number(qIdx)];
-                if (!q || !Array.isArray(q.options)) continue;
-                const res = await fetch(`/api/v1/teacher-workspace/live-rooms/submit-answer`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-                    body: JSON.stringify({ roomCode: liveRoom.roomCode, answer: { qId: q.questionId, text: String(q.options[optIdx] ?? '') } })
-                });
-                const d = await res.json().catch(() => ({}));
-                if (res.ok && d.success && d.room) latestRoom = d.room;
-                else { failed = d.message || d.error || `The answer was not saved (HTTP ${res.status}).`; break; }
-            }
-            if (failed) { alert(failed); return; }
-            if (latestRoom) setLiveRoom(latestRoom);
+            // The chosen options go to the server, which scores them against the answer key it keeps.
+            const res = await fetch(`/api/future-education/live-exam/room/${liveRoom.roomCode}/submit`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+                body: JSON.stringify({ answers: liveAnswers, timeTakenSeconds: Math.max(0, (liveRoom.durationMinutes || 15) * 60 - liveTimeLeft) })
+            });
+            const d = await res.json().catch(() => ({}));
+            if (!res.ok || !d.success) { alert(d.message || `The answers were not saved (HTTP ${res.status}).`); return; }
+            if (d.room) setLiveRoom(d.room);
             setLiveView('LEADERBOARD');
         } catch (err: any) {
             alert(`The answers were not saved: ${err?.message || 'network error'}`);
@@ -379,9 +353,7 @@ const MinervaExamListPage: React.FC = () => {
                         ...e,
                         isCustom: true,
                         title: e.generatedPaper?.title || `AI Predicted Paper: ${e.subject}`,
-                        status: 'submitted',
-                        percentage: 100,
-                        grade: 'A+' // Default grade display for completed predicted papers
+                        status: 'generated'
                     }));
                 }
             } catch (e) {
@@ -410,12 +382,13 @@ const MinervaExamListPage: React.FC = () => {
                             isLiveArena: true,
                             isHost,
                             liveRoom: r,
-                            status: 'submitted',
-                            score: myParticipant ? myParticipant.score : (r.participants?.[0]?.score || 0),
-                            totalMarks: r.totalMarks || 10,
-                            percentage: myParticipant ? myParticipant.percentage : (r.participants?.[0]?.percentage || 100),
-                            rank: myParticipant ? myParticipant.rank : 1,
-                            grade: myParticipant ? (myParticipant.percentage >= 70 ? 'A+' : myParticipant.percentage >= 50 ? 'B' : 'C') : 'A+'
+                            // only my own result, and only once I submitted; nothing is shown for a room I did not sit
+                            status: myParticipant?.submittedAt ? 'submitted' : 'not_submitted',
+                            score: myParticipant?.submittedAt ? myParticipant.score : null,
+                            totalMarks: r.totalMarks || 0,
+                            percentage: myParticipant?.submittedAt ? myParticipant.percentage : null,
+                            rank: myParticipant?.submittedAt ? myParticipant.rank : null,
+                            grade: ''
                         };
                     });
                 }
@@ -456,7 +429,7 @@ const MinervaExamListPage: React.FC = () => {
         if (res.success) {
             navigate(`/future-education/exam/${res.exam._id}`);
         } else {
-            alert(res.error || 'Exam generate nahi hua');
+            alert(res.code === 'NO_TEXTBOOK' ? `Textbook not connected (kitab nahi judi): ${res.message || res.error || ''}` : (res.message || res.error || 'Exam generate nahi hua'));
         }
     };
 
@@ -934,7 +907,7 @@ const MinervaExamListPage: React.FC = () => {
                                 <div className="space-y-4">
                                     <div>
                                         <label className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-1.5 block">Active Study Course</label>
-                                        <select value={selectedSession} onChange={e => setSelectedSession(e.target.value)}
+                                        <select data-testid="exam-session" value={selectedSession} onChange={e => setSelectedSession(e.target.value)}
                                             className="w-full bg-black/40 border border-white/10 rounded-2xl px-4 py-3 text-xs text-white outline-none focus:border-indigo-500/40">
                                             {sessions.length === 0 ? (
                                                 <option value="">No completed topics yet. Please complete a topic first!</option>
@@ -957,7 +930,7 @@ const MinervaExamListPage: React.FC = () => {
                                         </div>
                                         <div>
                                             <label className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-1.5 block">Total Marks Weightage</label>
-                                            <select value={totalMarks} onChange={e => setTotalMarks(Number(e.target.value))}
+                                            <select data-testid="exam-marks" value={totalMarks} onChange={e => setTotalMarks(Number(e.target.value))}
                                                 className="w-full bg-black/40 border border-white/10 rounded-2xl px-4 py-3 text-xs text-white outline-none">
                                                 {[25, 30, 50, 70, 80, 100].map(m => (
                                                     <option key={m} value={m}>{m} Marks Paper</option>
@@ -983,7 +956,7 @@ const MinervaExamListPage: React.FC = () => {
                                             </select>
                                         </div>
                                     </div>
-                                    <button onClick={handleGenerateCourseExam} disabled={genLoading || !selectedSession}
+                                    <button data-testid="exam-generate" onClick={handleGenerateCourseExam} disabled={genLoading || !selectedSession}
                                         className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:opacity-90 disabled:opacity-50 text-white font-bold py-3.5 rounded-2xl transition-all text-xs shadow-lg flex items-center justify-center gap-1.5 active:scale-[0.99]">
                                         {genLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText size={14} />}
                                         <span>Assemble and Generate Exam Paper</span>
@@ -1688,9 +1661,16 @@ const MinervaExamListPage: React.FC = () => {
                                         {liveRoom.questions?.[liveCurrentQ] && (
                                             <div className="bg-black/40 border border-white/10 rounded-3xl p-6 relative">
                                                 <div className="text-xs font-bold text-slate-400 mb-2">Q{liveCurrentQ + 1}.</div>
-                                                <h3 className="text-base font-bold text-white mb-6 leading-relaxed">
+                                                <h3 className="text-base font-bold text-white mb-2 leading-relaxed">
                                                     {liveRoom.questions[liveCurrentQ].question}
                                                 </h3>
+                                                <div data-testid="question-source" className="text-[11px] mb-5 font-medium">
+                                                    {liveRoom.questions[liveCurrentQ].source === 'TEXTBOOK' ? (
+                                                        <span className="text-emerald-400">📖 {liveRoom.questions[liveCurrentQ].bookTitle}{liveRoom.questions[liveCurrentQ].chapter ? ` — ${liveRoom.questions[liveCurrentQ].chapter}` : ''}, page {liveRoom.questions[liveCurrentQ].page}</span>
+                                                    ) : liveRoom.questions[liveCurrentQ].source === 'AI_GENERAL' ? (
+                                                        <span className="text-amber-400">AI question: there is no official textbook for this level.</span>
+                                                    ) : null}
+                                                </div>
 
                                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
                                                     {liveRoom.questions[liveCurrentQ].options?.map((opt: string, idx: number) => {
@@ -1763,7 +1743,7 @@ const MinervaExamListPage: React.FC = () => {
                                             <div className="text-center bg-gradient-to-r from-amber-500/10 via-cyan-500/10 to-indigo-500/10 border border-white/10 p-6 rounded-3xl">
                                                 <Trophy className="w-12 h-12 text-amber-400 mx-auto mb-2 animate-bounce" />
                                                 <h3 className="text-xl font-black text-white">Live Exam Leaderboard & Analytics</h3>
-                                                <p className="text-xs text-slate-400 mt-1">{liveRoom.title} • Instant AI Results Evaluation</p>
+                                                <p className="text-xs text-slate-400 mt-1">{liveRoom.title} • Scored by the server against the answer key</p>
                                             </div>
 
                                             {/* Leaderboard Table */}
@@ -1905,6 +1885,12 @@ const MinervaExamListPage: React.FC = () => {
                                                                         <div className="bg-indigo-950/25 border-l-2 border-indigo-500/50 rounded-r-xl p-3 text-[10px] text-indigo-200 mt-2 leading-relaxed">
                                                                             <span className="font-black text-indigo-400 uppercase tracking-wider block mb-1">Concept Explanation</span>
                                                                             {q.explanation}
+                                                                        </div>
+                                                                    )}
+                                                                    {q.evidence && (
+                                                                        <div data-testid="review-evidence" className="bg-emerald-950/20 border-l-2 border-emerald-500/50 rounded-r-xl p-3 text-[10px] text-emerald-200 mt-2 leading-relaxed">
+                                                                            <span className="font-black text-emerald-400 uppercase tracking-wider block mb-1">The book says (page {q.page}{q.bookTitle ? `, ${q.bookTitle}` : ''})</span>
+                                                                            “{q.evidence}”
                                                                         </div>
                                                                     )}
                                                                 </div>

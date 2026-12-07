@@ -66,7 +66,13 @@ const LiveExamQuestionSchema = new Schema({
     correctAnswer: Number,
     marks: { type: Number, default: 1 },
     topic: String,
-    explanation: String
+    explanation: String,
+    source: String,      // TEXTBOOK | AI_GENERAL
+    page: Number,        // the book page the question comes from
+    bookTitle: String,
+    sourceUrl: String,
+    chapter: String,
+    evidence: String     // the words of that page that hold the answer
 }, { _id: false });
 
 const LiveExamRoomSchema = new Schema({

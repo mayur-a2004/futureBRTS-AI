@@ -1,5 +1,7 @@
 import { Request, Response } from 'express';
 import { getProviderResponse } from '../../shared/services/openai.service';
+import { gradeAnswers, totalsOf, areasOf, reportOf } from './examResult';
+import { sendError } from '../../shared/utils/sendError';
 import MinervaStudentProfile from './models/minerva_student_profile.model';
 import { OnboardingProfile } from '../onboarding/onboarding.model';
 import MinervaStudySession from './models/minerva_study_session.model';
@@ -26,10 +28,8 @@ import {
     extractProfileFromChat,
     generateStudentStudyMaterial,
     translateContent,
-    gradeExamWrittenAnswers,
     generatePYQRoadmap,
     getCombinedMinervaResponse,
-    appealExamGrading,
     validateAndResolveSketchfabModel,
     translateExamPaper,
     generateUniqueMixTasks,
@@ -264,6 +264,17 @@ const generationLocks = new Map<string, Promise<any>>();
 // ─────────────────────────────────────────────────────────────────
 // CONTROLLER EXPORTS
 // ─────────────────────────────────────────────────────────────────
+/** Until the exam is submitted the student gets no answer key and no quote of the answer. */
+const examForStudent = (exam: any) => {
+    if (!exam || exam.status === 'submitted' || exam.status === 'graded') return exam;
+    const strip = (q: any) => { const { expected_answer, evidence, ...rest } = q || {}; return rest; };
+    return {
+        ...exam,
+        questions: (exam.questions || []).map(strip),
+        sections: (exam.sections || []).map((sec: any) => ({ ...sec, questions: (sec.questions || []).map(strip) })),
+    };
+};
+
 export const minervaController = {
 
     // ❤️ Message Feedback Logic
@@ -1525,12 +1536,9 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
                 exam_type,
                 total_marks,
                 session.board,
-                session.grade_level
+                session.grade_level,
+                session.medium && session.medium.toLowerCase() !== 'english' ? session.medium : 'English',
             );
-
-            if (!examData) {
-                return res.status(500).json({ success: false, error: 'Exam generate nahi hua. Dobara try karo.' });
-            }
 
             // Translate exam paper if target language is specified or stored in profile
             const targetLang = language || profile.language_preference || 'english';
@@ -1551,27 +1559,6 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
                 section.section_marks = sectionSum;
             });
 
-            // If there's an arithmetic mismatch, correct the last question to ensure sum === total_marks
-            if (allQuestions.length > 0 && currentTotal !== total_marks) {
-                const diff = total_marks - currentTotal;
-                
-                // Adjust in flattened list
-                allQuestions[allQuestions.length - 1].marks = Math.max(1, (allQuestions[allQuestions.length - 1].marks || 0) + diff);
-                
-                // Adjust inside nested sections structure to keep them synchronized
-                for (let s = examData.sections.length - 1; s >= 0; s--) {
-                    const section = examData.sections[s];
-                    if (section.questions && section.questions.length > 0) {
-                        const lastQ = section.questions[section.questions.length - 1];
-                        lastQ.marks = Math.max(1, (lastQ.marks || 0) + diff);
-                        
-                        // Recalculate section_marks for that section
-                        section.section_marks = section.questions.reduce((sum: number, q: any) => sum + (q.marks || 0), 0);
-                        break;
-                    }
-                }
-            }
-
             const exam = await MinervaExam.create({
                 session_id,
                 userId,
@@ -1580,21 +1567,20 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
                 board: session.board,
                 grade_level: session.grade_level,
                 subject: session.subject,
-                total_marks,
-                duration_minutes: examData.duration_minutes || 60,
+                total_marks: currentTotal,   // the marks of the questions that were checked (nothing padded)
+                duration_minutes: examData.duration_minutes,
                 sections: examData.sections || [],
                 questions: allQuestions,
             });
 
             return res.json({
                 success: true,
-                exam,
-                message: `✅ ${allQuestions.length} questions ka exam ready hai! All the best! 🎯`,
+                exam: examForStudent(exam.toObject()),
+                message: `✅ ${allQuestions.length} questions ka exam ready hai, har sawal kitab ke page se! All the best! 🎯`,
             });
 
         } catch (err: any) {
-            console.error('[Minerva Exam Generate Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'exam-generate');
         }
     },
 
@@ -1608,9 +1594,9 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
             const { id } = req.params;
             const exam = await MinervaExam.findOne({ _id: id, userId }).lean();
             if (!exam) return res.status(404).json({ success: false, error: 'Exam not found' });
-            return res.json({ success: true, exam });
+            return res.json({ success: true, exam: examForStudent(exam) });
         } catch (err: any) {
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'exam');
         }
     },
 
@@ -1719,151 +1705,27 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
 
             const exam = await MinervaExam.findOne({ _id: id, userId });
             if (!exam) return res.status(404).json({ success: false, error: 'Exam not found' });
-            if (exam.status === 'submitted') return res.json({ success: true, message: 'Already submitted', exam });
+            if (exam.status === 'submitted' || exam.status === 'graded') return res.json({ success: true, message: 'Already submitted', exam });
 
             const profile = await getOrCreateProfile(userId);
             const language = profile.language_preference || 'hinglish';
 
-            // Gather all written answers to grade via AI in bulk
-            const writtenQuestionsToGrade: any[] = [];
-            for (const question of exam.questions) {
-                const studentAnswer = answers[question.question_number] || '';
-                if (question.type !== 'mcq') {
-                    writtenQuestionsToGrade.push({
-                        question_number: question.question_number,
-                        question: question.question,
-                        expected_answer: question.expected_answer || '',
-                        student_answer: studentAnswer,
-                        marks: question.marks,
-                        topic: question.topic || '',
-                    });
-                }
-            }
-
-            // Grade written questions in bulk using the helper
-            let aiGrades: Record<number, { obtained_marks: number; feedback: string; correction: string }> = {};
-            if (writtenQuestionsToGrade.length > 0) {
-                try {
-                    aiGrades = await gradeExamWrittenAnswers(writtenQuestionsToGrade, language);
-                } catch (gradeErr) {
-                    console.error('[submitExam AI Grading failed, using fallback]', gradeErr);
-                }
-            }
-
-            let totalObtained = 0;
-            const gradedAnswers: any[] = [];
-            const weak_areas: string[] = [];
-            const strong_areas: string[] = [];
-
-            for (const question of exam.questions) {
-                const studentAnswer = answers[question.question_number] || '';
-                let obtained = 0;
-                let feedback = '';
-                let correction = '';
-
-                if (question.type === 'mcq' && question.expected_answer) {
-                    const cleanExpected = question.expected_answer.trim().toLowerCase();
-                    const cleanStudent = studentAnswer.trim().toLowerCase();
-                    
-                    // Determine index of expected and student choices to get option letters (A, B, C, D)
-                    const expectedIdx = question.options?.findIndex((o: string) => o.trim().toLowerCase() === cleanExpected);
-                    const selectedIdx = question.options?.findIndex((o: string) => o.trim().toLowerCase() === cleanStudent);
-                    
-                    const expectedLetter = expectedIdx !== -1 ? String.fromCharCode(65 + expectedIdx) : '';
-                    const selectedLetter = selectedIdx !== -1 ? String.fromCharCode(65 + selectedIdx) : '';
-
-                    const isCorrect = cleanStudent === cleanExpected ||
-                                      (selectedLetter && selectedLetter.toLowerCase() === cleanExpected) ||
-                                      (expectedLetter && expectedLetter.toLowerCase() === cleanStudent);
-
-                    obtained = isCorrect ? question.marks : 0;
-
-                    if (isCorrect) {
-                        feedback = 'Correct Answer!';
-                    } else {
-                        const selectedText = selectedLetter ? `${selectedLetter}. ${studentAnswer}` : (studentAnswer || 'no option selected');
-                        const expectedText = expectedLetter ? `${expectedLetter}. ${question.expected_answer}` : question.expected_answer;
-                        feedback = `Incorrect. You selected "${selectedText}", but the correct answer is "${expectedText}".`;
-                    }
-                } else {
-                    // Written answer
-                    const aiGrade = aiGrades[question.question_number];
-                    if (aiGrade) {
-                        obtained = Math.min(question.marks, Math.max(0, Number(aiGrade.obtained_marks) || 0));
-                        feedback = aiGrade.feedback || '';
-                        correction = aiGrade.correction || '';
-                    } else if (studentAnswer.trim().length > 10) {
-                        // Fallback partial credit if AI call fails completely
-                        obtained = Math.round(question.marks * 0.7);
-                        feedback = 'Answer recorded (Self-graded fallback).';
-                    } else {
-                        obtained = 0;
-                        feedback = 'Incorrect or empty answer.';
-                    }
-                }
-
-                totalObtained += obtained;
-
-                // Track weak vs strong areas based on score percentage
-                const pct = question.marks > 0 ? (obtained / question.marks) * 100 : 0;
-                if (question.topic) {
-                    if (pct < 70) {
-                        if (!weak_areas.includes(question.topic)) weak_areas.push(question.topic);
-                    } else {
-                        if (!strong_areas.includes(question.topic)) strong_areas.push(question.topic);
-                    }
-                }
-
-                gradedAnswers.push({
-                    question_number: question.question_number,
-                    student_answer: studentAnswer,
-                    obtained_marks: obtained,
-                    total_marks: question.marks,
-                    feedback,
-                    correction,
-                });
-            }
-
-            let cheatPenalty = 0;
-            const switches = Number(tab_switches) || 0;
-            if (switches === 1) {
-                cheatPenalty = Math.round(totalObtained * 0.05);
-            } else if (switches === 2) {
-                cheatPenalty = Math.round(totalObtained * 0.15);
-            } else if (switches >= 3) {
-                cheatPenalty = Math.round(totalObtained * 0.30);
-            }
-            const finalObtained = Math.max(0, totalObtained - cheatPenalty);
-            const percentage = Math.round((finalObtained / exam.total_marks) * 100);
-            const grade = percentage >= 90 ? 'A+' : percentage >= 75 ? 'A' : percentage >= 60 ? 'B' :
-                percentage >= 50 ? 'C' : percentage >= 35 ? 'D' : 'F';
-
-            // Generate structured consolidated AI report
-            let ai_report = `### Exam Evaluation Report
-**Subject:** ${exam.subject}
-**Score Obtained:** ${finalObtained} / ${exam.total_marks} (${percentage}%)
-**Final Grade:** ${grade}
-
-#### Topic Performance Summary:
-- **Strong Topics:** ${strong_areas.length > 0 ? strong_areas.join(', ') : 'None'}
-- **Topics Needing Improvement:** ${weak_areas.length > 0 ? weak_areas.join(', ') : 'None'}
-
-#### Section Details:
-${gradedAnswers.map(ans => {
-    const q = exam.questions.find(qu => qu.question_number === ans.question_number);
-    return `**Q${ans.question_number}.** ${q?.question}
-- *Your Answer:* ${ans.student_answer || '(No Answer Provided)'}
-- *Marks Obtained:* ${ans.obtained_marks} / ${ans.total_marks}
-- *Feedback:* ${ans.feedback}
-${ans.correction ? `- *Ideal Correction:* ${ans.correction}` : ''}`;
-}).join('\n\n')}`;
-            if (switches > 0) {
-                ai_report += `\n\n⚠️ **CHEATING DETECTION ALERT:** Student switched browser tabs ${switches} time(s) during this assessment. A cheating penalty of -${cheatPenalty} marks (${switches === 1 ? '5%' : switches === 2 ? '15%' : '30%'}) has been applied automatically to the total score.`;
-            }
+            // MCQs against their key; written answers get the AI's suggested marks, marked
+            // "AI ka andaaza, teacher jaanchega" until a teacher of the school checks them.
+            const gradedAnswers = await gradeAnswers(exam, answers || {}, language);
+            const switches = Math.max(0, Number(tab_switches) || 0);
+            const totals = totalsOf(gradedAnswers, exam.total_marks, switches);
+            const { weak: weak_areas, strong: strong_areas } = areasOf(exam, gradedAnswers);
+            const finalObtained = totals.final;
+            const percentage = totals.percentage;
+            const grade = totals.grade;
+            const ai_report = reportOf(exam, gradedAnswers, totals, weak_areas, strong_areas, switches);
 
             const updatedExam = await MinervaExam.findByIdAndUpdate(id, {
                 status: 'submitted',
                 student_answers: gradedAnswers,
+                review_status: totals.reviewStatus,
+                tab_switches: switches,
                 total_obtained: finalObtained,
                 percentage,
                 grade,
@@ -1938,7 +1800,9 @@ ${ans.correction ? `- *Ideal Correction:* ${ans.correction}` : ''}`;
                     {
                         topic: exam.title || "Minerva Exam",
                         score: percentage,
-                        feedback: ai_report,
+                        feedback: totals.pendingReview ? `${ai_report}
+
+(Provisional: ${totals.pendingReview} written answer(s) are an AI estimate until the teacher checks them.)` : ai_report,
                         correction: ""
                     }
                 ).catch(err => console.error("Failed to send parent exam scorecard email:", err));
@@ -1947,8 +1811,10 @@ ${ans.correction ? `- *Ideal Correction:* ${ans.correction}` : ''}`;
             return res.json({
                 success: true,
                 exam: updatedExam,
-                score: totalObtained,
+                score: finalObtained,
                 total: exam.total_marks,
+                reviewStatus: totals.reviewStatus,
+                pendingReview: totals.pendingReview,
                 percentage,
                 grade,
                 message: percentage >= 60
@@ -3144,87 +3010,40 @@ ${ans.correction ? `- *Ideal Correction:* ${ans.correction}` : ''}`;
                 return res.status(400).json({ success: false, error: 'An appeal has already been submitted for this question.' });
             }
 
-            // Call AI appeal service
-            const appealResult = await appealExamGrading(
-                questionMeta.question,
-                questionMeta.expected_answer || '',
-                studentAnswerText,
-                currentMarks,
-                questionMeta.marks,
-                student_reason
-            );
-
-            // Record appeal in exam document
+            // An appeal goes to a teacher of the student's school: the AI never changes marks by itself.
+            if (questionMeta.type === 'mcq') {
+                return res.status(400).json({ success: false, code: 'VALIDATION_FAILED', error: 'An MCQ is marked by its answer key.' });
+            }
+            const me: any = await User.findById(userId).select('tenantOrgId').lean();
+            const hasTeacher = !!String(me?.tenantOrgId || '').trim();
             const newAppeal = {
                 question_number: Number(question_number),
-                student_reason,
-                status: appealResult.approved ? 'approved' : 'rejected',
-                ai_decision_feedback: appealResult.appeal_feedback,
-                new_obtained_marks: appealResult.new_marks,
-                reviewed_at: new Date()
+                student_reason: String(student_reason).slice(0, 1000),
+                status: hasTeacher ? 'PENDING_TEACHER' : 'NO_TEACHER_LINKED',
+                marks_at_appeal: currentMarks,
+                created_at: new Date(),
             };
-
-            // Update student's marks and feedback in student_answers
-            let marksDifference = 0;
-            const updatedAnswers = exam.student_answers.map((ans: any) => {
-                if (ans.question_number === Number(question_number)) {
-                    marksDifference = appealResult.new_marks - ans.obtained_marks;
-                    return {
-                        ...ans,
-                        obtained_marks: appealResult.new_marks,
-                        feedback: `[Appeal Approved] ${appealResult.appeal_feedback}`
-                    };
-                }
-                return ans;
-            });
-
-            // Update exam score aggregates
-            const newTotalObtained = exam.total_obtained + marksDifference;
-            const newPercentage = Math.round((newTotalObtained / exam.total_marks) * 100);
-            const newGrade = newPercentage >= 90 ? 'A+' : newPercentage >= 75 ? 'A' : newPercentage >= 60 ? 'B' :
-                newPercentage >= 50 ? 'C' : newPercentage >= 35 ? 'D' : 'F';
-
-            exam.student_answers = updatedAnswers;
-            exam.total_obtained = newTotalObtained;
-            exam.percentage = newPercentage;
-            exam.grade = newGrade;
-            if (!exam.appeals) exam.appeals = [];
-            exam.appeals.push(newAppeal);
-
-            // Update consolidated AI report to mention the approved appeal
-            if (appealResult.approved) {
-                exam.ai_report += `\n\n⚖️ **APPEAL APPROVED (Q${question_number}):** Marks increased to ${appealResult.new_marks}/${questionMeta.marks}. Decision: ${appealResult.appeal_feedback}`;
-            } else {
-                exam.ai_report += `\n\n⚖️ **APPEAL REJECTED (Q${question_number}):** Original marks maintained. Decision: ${appealResult.appeal_feedback}`;
+            exam.appeals = [...(exam.appeals || []), newAppeal];
+            if (hasTeacher) {
+                // the answer waits for the teacher again
+                exam.student_answers = exam.student_answers.map((ans: any) => ans.question_number === Number(question_number) && ans.marks_source === 'TEACHER'
+                    ? { ...ans, marks_source: 'AI_ESTIMATE' } : ans);
+                const t = totalsOf(exam.student_answers, exam.total_marks, Number((exam as any).tab_switches) || 0);
+                (exam as any).review_status = t.reviewStatus;
+                exam.status = 'submitted';
             }
-
+            exam.markModified('student_answers');
             await exam.save();
-
-            // Award XP to user if score increased
-            if (marksDifference > 0) {
-                const xpGain = marksDifference * 20; // 20 XP per mark added
-                const userObj = await User.findById(userId);
-                if (userObj) {
-                    userObj.xp = (userObj.xp || 0) + xpGain;
-                    // Check level up
-                    const currentLvl = userObj.level || 1;
-                    const needed = currentLvl * 1000;
-                    if (userObj.xp >= needed) {
-                        userObj.level = currentLvl + 1;
-                    }
-                    await userObj.save();
-                }
-            }
-
             return res.json({
                 success: true,
-                message: appealResult.approved ? 'Appeal approved! Your grade has been updated.' : 'Appeal processed. Original marks maintained.',
+                message: hasTeacher
+                    ? 'Your appeal is sent to your teacher. The marks change only when the teacher checks the answer.'
+                    : 'Your account is not linked to a school, so no teacher can check this answer. The marks stay an AI estimate.',
                 appeal: newAppeal,
-                exam
+                exam,
             });
         } catch (err: any) {
-            console.error('[AppealExamQuestion Error]', err);
-            return res.status(500).json({ success: false, error: err.message });
+            return sendError(res, err, 'exam-appeal');
         }
     },
 

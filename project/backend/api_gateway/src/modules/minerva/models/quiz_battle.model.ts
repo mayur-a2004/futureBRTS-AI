@@ -11,6 +11,12 @@ export interface IArenaQuestion {
     difficulty: 'Easy' | 'Medium' | 'Hard';
     board?: string;            // Which board this question is from
     topicRef?: string;         // Chapter/topic reference
+    source?: 'TEXTBOOK' | 'AI_GENERAL'; // from a page of the official book, or (no book for this level) AI
+    page?: number;             // the book page the question comes from
+    bookTitle?: string;
+    sourceUrl?: string;
+    chapter?: string;
+    evidence?: string;         // the words of that page that hold the answer
 }
 
 // ─── Per-Player State ────────────────────────────────────────────────────────
@@ -163,7 +169,13 @@ const ArenaQuestionSchema = new Schema({
     explanation: { type: String },
     difficulty: { type: String, enum: ['Easy', 'Medium', 'Hard'], default: 'Medium' },
     board: { type: String },    // ← NEW: which board these questions are for
-    topicRef: { type: String }  // ← NEW: which topic/chapter
+    topicRef: { type: String }, // ← NEW: which topic/chapter
+    source: { type: String },   // TEXTBOOK | AI_GENERAL
+    page: { type: Number },
+    bookTitle: { type: String },
+    sourceUrl: { type: String },
+    chapter: { type: String },
+    evidence: { type: String },
 }, { _id: false });
 
 const ArenaRoomSchema: Schema = new Schema({

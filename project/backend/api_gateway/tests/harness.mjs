@@ -25,7 +25,8 @@ const THIS_FILE = path.basename(process.argv[1] || 'run').replace(/\.test\.mjs$/
 const SUFFIX = String(process.env.TEST_DB_SUFFIX || 'qa').replace(/[^a-z0-9]/gi, '').toLowerCase();
 export const TEST_DB = `futurebilder_tool_${SUFFIX}_${THIS_FILE}_test`;
 export const TEST_URI = `mongodb://127.0.0.1:27027/${TEST_DB}?directConnection=true`;
-export const TEST_PORT = Number(process.env.TEST_PORT || 7099) + (THIS_FILE.split('').reduce((a, c) => a + c.charCodeAt(0), 0) % 90);
+// (a sum of letters gave two files the same port; a hash over 700 ports does not, for the files we have)
+export const TEST_PORT = Number(process.env.TEST_PORT || 7200) + (parseInt(crypto.createHash('sha1').update(THIS_FILE).digest('hex').slice(0, 8), 16) % 700);
 export const BASE_URL = `http://127.0.0.1:${TEST_PORT}`;
 
 // Refuses anything that is not a local "_test" database.

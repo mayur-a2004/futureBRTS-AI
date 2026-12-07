@@ -1,5 +1,6 @@
 // Trigger reload 2
 import express from 'express';
+import { sendError } from '../../shared/utils/sendError';
 import { minervaController } from './minerva.controller';
 import { exportMinervaAnswer } from '../../shared/services/files/exportRoutes';
 import { authMiddleware, guestOrAuthMiddleware, adminMiddleware } from '../../shared/middleware/auth.middleware';
@@ -17,6 +18,10 @@ import { examGeneratorClassTestLink } from './services/exam_generator_class_test
 import schoolFilesProxyRouter from '../erp_integration/school_files_proxy.service';
 
 const router = express.Router();
+
+// teachers check the written answers of their school's students (marks the AI only suggested)
+import examReviewRouter from './examReview.routes';
+router.use(examReviewRouter);
 
 // Setup Multer for Minerva student uploads
 const uploadDir = path.join(__dirname, '../../../../uploads');
@@ -153,6 +158,7 @@ router.get('/battle/my-stats', authMiddleware, battleController.getMyBattleStats
 // ─── LIVE GROUP EXAM ARENA ───────────────────────────────────
 import { liveExamController } from './live_exam.controller';
 router.post('/live-exam/room', authMiddleware, liveExamController.createRoom);
+router.get('/live-exam/history', authMiddleware, liveExamController.getUserHistory);
 router.post('/live-exam/room/:roomCode/join', authMiddleware, liveExamController.joinRoom);
 router.get('/live-exam/room/:roomCode', authMiddleware, liveExamController.getRoom);
 router.post('/live-exam/room/:roomCode/start', authMiddleware, liveExamController.startExam);
@@ -228,7 +234,7 @@ router.get('/media/youtube/search', authMiddleware, async (req: any, res: any) =
         const results = await mediaLanguageEngine.searchYouTube(query as string, language as string, Number(maxResults));
         res.json({ success: true, results });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.get('/media/sketchfab/search', authMiddleware, async (req: any, res: any) => {
@@ -238,7 +244,7 @@ router.get('/media/sketchfab/search', authMiddleware, async (req: any, res: any)
         const results = await mediaLanguageEngine.searchSketchfab(query as string, language as string, Number(maxResults));
         res.json({ success: true, results });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/media/mermaid/generate', authMiddleware, async (req: any, res: any) => {
@@ -248,7 +254,7 @@ router.post('/media/mermaid/generate', authMiddleware, async (req: any, res: any
         const diagram = await mediaLanguageEngine.generateMermaidWithRetry(prompt, language as string);
         res.json({ success: true, diagram });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/media/smartboard/steps', authMiddleware, async (req: any, res: any) => {
@@ -258,7 +264,7 @@ router.post('/media/smartboard/steps', authMiddleware, async (req: any, res: any
         const steps = mediaLanguageEngine.getDrawingTemplate(topic, language as string);
         res.json({ success: true, steps });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.get('/media/language/preference', authMiddleware, async (req: any, res: any) => {
@@ -267,7 +273,7 @@ router.get('/media/language/preference', authMiddleware, async (req: any, res: a
         const language = await mediaLanguageEngine.getUserLanguagePreference(userId);
         res.json({ success: true, language });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.put('/media/language/preference', authMiddleware, async (req: any, res: any) => {
@@ -277,7 +283,7 @@ router.put('/media/language/preference', authMiddleware, async (req: any, res: a
         await mediaLanguageEngine.setUserLanguagePreference(userId, language);
         res.json({ success: true, message: 'Language preference updated' });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 
@@ -289,7 +295,7 @@ router.post('/exam/blueprint', authMiddleware, async (req: any, res: any) => {
         const blueprint = await examSystemService.generateBlueprint(board, medium, class_, subject, overrides);
         res.json({ success: true, blueprint });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/exam/generate', authMiddleware, async (req: any, res: any) => {
@@ -298,7 +304,7 @@ router.post('/exam/generate', authMiddleware, async (req: any, res: any) => {
         const exam = await examSystemService.generateExamFromBlueprint(blueprint, seed, language);
         res.json({ success: true, exam });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/exam/class-test/create', authMiddleware, async (req: any, res: any) => {
@@ -307,7 +313,7 @@ router.post('/exam/class-test/create', authMiddleware, async (req: any, res: any
         const test = await examSystemService.createClassTest(req.user.id, { blueprint, assignedSections, startTime, endTime, allowRetake, shuffleQuestions });
         res.json({ success: true, test });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/exam/class-test/:testId/submit', authMiddleware, async (req: any, res: any) => {
@@ -317,7 +323,7 @@ router.post('/exam/class-test/:testId/submit', authMiddleware, async (req: any, 
         const result = await examSystemService.submitClassTest(testId, req.user.id, answers);
         res.json({ success: true, result });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/exam/battle-paper', authMiddleware, async (req: any, res: any) => {
@@ -326,7 +332,7 @@ router.post('/exam/battle-paper', authMiddleware, async (req: any, res: any) => 
         const exam = await examSystemService.generateBattlePaper({ subject, board, class: class_, topic, difficulty, totalQuestions, seed });
         res.json({ success: true, exam });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 
@@ -341,7 +347,7 @@ router.get('/lab/phet/catalog', authMiddleware, async (req: any, res: any) => {
         if (language) results = results.filter(s => s.languages.includes(language as string));
         res.json({ success: true, simulations: results });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.get('/lab/module', authMiddleware, async (req: any, res: any) => {
@@ -361,7 +367,7 @@ router.get('/lab/module', authMiddleware, async (req: any, res: any) => {
         });
         res.json({ success: true, module });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.get('/lab/phet/embed/:simulationId', authMiddleware, async (req: any, res: any) => {
@@ -371,7 +377,7 @@ router.get('/lab/phet/embed/:simulationId', authMiddleware, async (req: any, res
         const url = virtualLabContent.getPhetEmbedUrl(simulationId, language as string);
         res.json({ success: true, embedUrl: url });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 
@@ -384,7 +390,7 @@ router.post('/homework/grade', authMiddleware, async (req: any, res: any) => {
         const result = await homeworkCheckerService.gradeNotebookImage(submission);
         res.json({ success: true, result });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/homework/calibrate', authMiddleware, async (req: any, res: any) => {
@@ -394,7 +400,7 @@ router.post('/homework/calibrate', authMiddleware, async (req: any, res: any) =>
         const result = await homeworkCheckerService.calibrateGrade(calibration);
         res.json({ success: true, result });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/homework/batch-grade', authMiddleware, async (req: any, res: any) => {
@@ -403,7 +409,7 @@ router.post('/homework/batch-grade', authMiddleware, async (req: any, res: any) 
         const results = await homeworkCheckerService.batchGrade(submissions.map((s: any) => ({ ...s, studentId: req.user.id })));
         res.json({ success: true, results });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.get('/homework/stats', authMiddleware, async (req: any, res: any) => {
@@ -412,7 +418,7 @@ router.get('/homework/stats', authMiddleware, async (req: any, res: any) => {
         const stats = await homeworkCheckerService.getGradingStats(req.user.id, assignmentId as string);
         res.json({ success: true, stats });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 
@@ -428,7 +434,7 @@ router.post('/class-test/schedule', authMiddleware, async (req: any, res: any) =
         const result = await classTestScheduler.scheduleClassTest(req.user.id, config);
         res.json({ success: true, ...result });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/class-test/:testId/generate', authMiddleware, async (req: any, res: any) => {
@@ -437,7 +443,7 @@ router.post('/class-test/:testId/generate', authMiddleware, async (req: any, res
         const result = await classTestScheduler.generatePapersAtMinus30(testId);
         res.json({ success: true, ...result });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/class-test/:testId/retry', authMiddleware, async (req: any, res: any) => {
@@ -446,7 +452,7 @@ router.post('/class-test/:testId/retry', authMiddleware, async (req: any, res: a
         const result = await classTestScheduler.retryGeneration(testId);
         res.json({ success: true, ...result });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/class-test/:testId/review', authMiddleware, async (req: any, res: any) => {
@@ -456,7 +462,7 @@ router.post('/class-test/:testId/review', authMiddleware, async (req: any, res: 
         const result = await classTestScheduler.teacherReview(testId, req.user.id, action, data);
         res.json({ success: true, ...result });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.get('/class-test/:testId/student', authMiddleware, async (req: any, res: any) => {
@@ -465,7 +471,7 @@ router.get('/class-test/:testId/student', authMiddleware, async (req: any, res: 
         const result = await classTestScheduler.getStudentTest(testId, req.user.id);
         res.json({ success: true, ...result });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/class-test/:testId/submit', authMiddleware, async (req: any, res: any) => {
@@ -479,7 +485,7 @@ router.post('/class-test/:testId/submit', authMiddleware, async (req: any, res: 
         });
         res.json({ success: true, ...result });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/class-test/:testId/publish', authMiddleware, async (req: any, res: any) => {
@@ -488,7 +494,7 @@ router.post('/class-test/:testId/publish', authMiddleware, async (req: any, res:
         const result = await classTestScheduler.publishResults(testId, req.user.id);
         res.json({ success: true, ...result });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.get('/class-test/:testId/results', authMiddleware, async (req: any, res: any) => {
@@ -498,7 +504,7 @@ router.get('/class-test/:testId/results', authMiddleware, async (req: any, res: 
         const submissions = await ClassTestSubmission.find({ testId }).populate('studentId', 'firstName lastName').lean();
         res.json({ success: true, submissions });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 
@@ -512,7 +518,7 @@ router.get('/nep/presets', authMiddleware, async (req: any, res: any) => {
         const presets = await nepBlueprintPresetsService.getPresets(board as string, class_ as string, subject as string, officialOnly === 'true');
         res.json({ success: true, presets });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.get('/nep/presets/:presetId', authMiddleware, async (req: any, res: any) => {
@@ -521,7 +527,7 @@ router.get('/nep/presets/:presetId', authMiddleware, async (req: any, res: any) 
         const preset = await nepBlueprintPresetsService.getPreset(presetId);
         res.json({ success: true, preset });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/nep/presets', authMiddleware, async (req: any, res: any) => {
@@ -531,7 +537,7 @@ router.post('/nep/presets', authMiddleware, async (req: any, res: any) => {
         const preset = await nepBlueprintPresetsService.createPreset(data);
         res.json({ success: true, preset });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.put('/nep/presets/:presetId', authMiddleware, async (req: any, res: any) => {
@@ -540,7 +546,7 @@ router.put('/nep/presets/:presetId', authMiddleware, async (req: any, res: any) 
         const preset = await nepBlueprintPresetsService.updatePreset(presetId, req.user.id, req.body);
         res.json({ success: true, preset });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.delete('/nep/presets/:presetId', authMiddleware, async (req: any, res: any) => {
@@ -549,7 +555,7 @@ router.delete('/nep/presets/:presetId', authMiddleware, async (req: any, res: an
         await nepBlueprintPresetsService.deletePreset(presetId, req.user.id);
         res.json({ success: true, message: 'Preset deleted' });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/nep/presets/:presetId/generate', authMiddleware, async (req: any, res: any) => {
@@ -559,7 +565,7 @@ router.post('/nep/presets/:presetId/generate', authMiddleware, async (req: any, 
         const exam = await nepBlueprintPresetsService.generateFromPreset(presetId, seed, language);
         res.json({ success: true, exam });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.get('/nep/boards', authMiddleware, async (req: any, res: any) => {
@@ -567,7 +573,7 @@ router.get('/nep/boards', authMiddleware, async (req: any, res: any) => {
         const boards = await nepBlueprintPresetsService.getAvailableBoards();
         res.json({ success: true, boards });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.get('/nep/subjects', authMiddleware, async (req: any, res: any) => {
@@ -579,7 +585,7 @@ router.get('/nep/subjects', authMiddleware, async (req: any, res: any) => {
         const subjects = await nepBlueprintPresetsService.getSubjectsForBoardClass(board as string, class_ as string);
         res.json({ success: true, subjects });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 
@@ -591,7 +597,7 @@ router.post('/teacher/notes/share', authMiddleware, async (req: any, res: any) =
         const result = await teacherBattleNotesService.shareNote(req.user.id, data);
         res.json({ success: true, ...result });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.get('/teacher/notes', authMiddleware, async (req: any, res: any) => {
@@ -599,7 +605,7 @@ router.get('/teacher/notes', authMiddleware, async (req: any, res: any) => {
         const notes = await teacherBattleNotesService.getTeacherSharedNotes(req.user.id);
         res.json({ success: true, notes });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.get('/notes/student', authMiddleware, async (req: any, res: any) => {
@@ -607,7 +613,7 @@ router.get('/notes/student', authMiddleware, async (req: any, res: any) => {
         const notes = await teacherBattleNotesService.getNotesForStudent(req.user.id);
         res.json({ success: true, notes });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/notes/:noteId/view', authMiddleware, async (req: any, res: any) => {
@@ -616,7 +622,7 @@ router.post('/notes/:noteId/view', authMiddleware, async (req: any, res: any) =>
         await teacherBattleNotesService.recordNoteView(noteId);
         res.json({ success: true });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/notes/:noteId/deactivate', authMiddleware, async (req: any, res: any) => {
@@ -625,7 +631,7 @@ router.post('/notes/:noteId/deactivate', authMiddleware, async (req: any, res: a
         await teacherBattleNotesService.deactivateNote(noteId, req.user.id);
         res.json({ success: true, message: 'Note deactivated' });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/teacher/battle/create', authMiddleware, async (req: any, res: any) => {
@@ -634,7 +640,7 @@ router.post('/teacher/battle/create', authMiddleware, async (req: any, res: any)
         const result = await teacherBattleNotesService.createClassBattle(req.user.id, data);
         res.json({ success: true, ...result });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/teacher/battle/:battleId/start', authMiddleware, async (req: any, res: any) => {
@@ -643,7 +649,7 @@ router.post('/teacher/battle/:battleId/start', authMiddleware, async (req: any, 
         const result = await teacherBattleNotesService.startClassBattle(battleId, req.user.id);
         res.json({ success: true, ...result });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/battle/:battleId/join', authMiddleware, async (req: any, res: any) => {
@@ -652,7 +658,7 @@ router.post('/battle/:battleId/join', authMiddleware, async (req: any, res: any)
         const result = await teacherBattleNotesService.joinClassBattle(battleId, req.user.id);
         res.json({ success: true, ...result });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/battle/:battleId/submit', authMiddleware, async (req: any, res: any) => {
@@ -662,7 +668,7 @@ router.post('/battle/:battleId/submit', authMiddleware, async (req: any, res: an
         const result = await teacherBattleNotesService.submitBattleAnswers(battleId, req.user.id, answers);
         res.json({ success: true, ...result });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/teacher/battle/:battleId/end', authMiddleware, async (req: any, res: any) => {
@@ -671,7 +677,7 @@ router.post('/teacher/battle/:battleId/end', authMiddleware, async (req: any, re
         const result = await teacherBattleNotesService.endClassBattle(battleId, req.user.id);
         res.json({ success: true, ...result });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.get('/teacher/battle/:battleId/results', authMiddleware, async (req: any, res: any) => {
@@ -680,7 +686,7 @@ router.get('/teacher/battle/:battleId/results', authMiddleware, async (req: any,
         const result = await teacherBattleNotesService.getBattleResults(battleId, req.user.id);
         res.json({ success: true, ...result });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.get('/teacher/battles', authMiddleware, async (req: any, res: any) => {
@@ -689,7 +695,7 @@ router.get('/teacher/battles', authMiddleware, async (req: any, res: any) => {
         const battles = await teacherBattleNotesService.getTeacherBattles(req.user.id, status as string);
         res.json({ success: true, battles });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 
@@ -701,7 +707,7 @@ router.post('/exam-generator/paper/save', authMiddleware, async (req: any, res: 
         const result = await examGeneratorClassTestLink.saveGeneratedPaper(req.user.id, data);
         res.json({ success: true, ...result });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.get('/exam-generator/papers', authMiddleware, async (req: any, res: any) => {
@@ -710,7 +716,7 @@ router.get('/exam-generator/papers', authMiddleware, async (req: any, res: any) 
         const papers = await examGeneratorClassTestLink.getTeacherPapers(req.user.id, status as string);
         res.json({ success: true, papers });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/exam-generator/paper/:paperId/use-as-test', authMiddleware, async (req: any, res: any) => {
@@ -720,7 +726,7 @@ router.post('/exam-generator/paper/:paperId/use-as-test', authMiddleware, async 
         const result = await examGeneratorClassTestLink.createClassTestFromPaper(req.user.id, { paperId, classTestConfig });
         res.json({ success: true, ...result });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/exam-generator/paper/from-syllabus', authMiddleware, async (req: any, res: any) => {
@@ -730,7 +736,7 @@ router.post('/exam-generator/paper/from-syllabus', authMiddleware, async (req: a
         const result = await examGeneratorClassTestLink.generateFromSyllabus(req.user.id, data);
         res.json({ success: true, ...result });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 router.post('/exam-generator/paper/from-old-paper', authMiddleware, async (req: any, res: any) => {
@@ -740,7 +746,7 @@ router.post('/exam-generator/paper/from-old-paper', authMiddleware, async (req: 
         const result = await examGeneratorClassTestLink.generateFromOldPaper(req.user.id, data);
         res.json({ success: true, ...result });
     } catch (err: any) {
-        res.status(500).json({ success: false, error: err.message });
+        return sendError(res, err, 'minerva');
     }
 });
 

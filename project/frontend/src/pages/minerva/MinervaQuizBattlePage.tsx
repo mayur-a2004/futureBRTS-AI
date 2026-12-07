@@ -9,6 +9,7 @@ import {
     Bot, Crown, Flame, Star, ChevronRight, Play, BookOpen, HelpCircle, X
 } from 'lucide-react';
 import { useI18n } from '@/i18n';
+import { socketOrigin } from '@/utils/socketOrigin';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface ArenaPlayer {
@@ -20,9 +21,16 @@ interface ArenaPlayer {
 }
 interface ArenaTeam { label: string; hp: number; maxHp: number; playerIds: string[]; }
 interface ArenaQuestion {
-    question: string; options: string[]; correctAnswer: number;
-    grade: number; subject: string; explanation?: string;
+    question: string; options: string[];
+    grade: number; subject: string;
+    // where the question comes from: a page of the official textbook, or (no book for this level) AI
+    source?: 'TEXTBOOK' | 'AI_GENERAL'; page?: number; bookTitle?: string; sourceUrl?: string; chapter?: string;
 }
+// what the server reveals for my question when the round is over
+interface RoundReveal { correctAnswer: number; explanation: string; evidence: string; page: number | null; bookTitle: string }
+// the title of the message box for an answer the server refused
+const questionErrorTitle = (code?: string) => code === 'NO_TEXTBOOK' ? 'Textbook not connected (kitab nahi judi)'
+    : code === 'NO_CHECKED_QUESTIONS' ? 'No checked questions' : code === 'AI_UNAVAILABLE' ? 'AI not connected' : 'Error';
 interface ArenaRoom {
     _id: string; roomCode: string; hostId: any; status: string; mode: string;
     teamASizeTarget: number; teamBSizeTarget: number; subject: string;
@@ -114,6 +122,7 @@ export const BOARDS = [
     { id: 'CBSE', name: 'CBSE (Central Board of Secondary Education)' },
     { id: 'NCERT', name: 'NCERT' },
     { id: 'ICSE', name: 'CISCE (ICSE / ISC Board)' },
+    { id: 'NIOS', name: 'NIOS (National Institute of Open Schooling)' },
     
     // All 28 State Boards
     { id: 'BSEAP', name: 'Andhra Pradesh (BSEAP)' },
@@ -818,8 +827,9 @@ export default function MinervaQuizBattlePage() {
     // Create form state
     const [selMode, setSelMode] = useState('SOLO_VS_SOLO');
     const [selBoard, setSelBoard] = useState(user?.board || '');
-    const [selGrade, setSelGrade] = useState<string>('10');
-    const [selSubject, setSelSubject] = useState('Science');
+    // the class and subject start empty (or the student's own class): nothing is chosen for them
+    const [selGrade, setSelGrade] = useState<string>(String(user?.grade || ''));
+    const [selSubject, setSelSubject] = useState('');
     const [selDiff, setSelDiff] = useState('Medium');
     const [selAiDiff, setSelAiDiff] = useState('SCHOLAR');
     const [totalRounds, setTotalRounds] = useState(10);
@@ -840,10 +850,9 @@ export default function MinervaQuizBattlePage() {
 
 
     useEffect(() => {
+        // a subject that is not taught in the new class is cleared (never replaced by a guess)
         const subjects = STANDARD_SUBJECTS_MAP[selGrade] || SUBJECTS;
-        if (subjects.length > 0) {
-            setSelSubject(subjects[0]);
-        }
+        setSelSubject(prev => (subjects.includes(prev) ? prev : ''));
     }, [selGrade]);
 
     useEffect(() => {
@@ -964,6 +973,7 @@ export default function MinervaQuizBattlePage() {
         // The correct option of the round, as the SERVER revealed it when the round ended.
         // The browser never decides this itself (the server keeps the answer away from the players).
         const [revealedCorrect, setRevealedCorrect] = useState<number | null>(null);
+        const [roundReveal, setRoundReveal] = useState<RoundReveal | null>(null);
     const [battleFeed, setBattleFeed] = useState<string[]>([]);
     const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const watchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1058,28 +1068,7 @@ export default function MinervaQuizBattlePage() {
     useEffect(() => {
         fetchActiveRooms();
         fetchDailyChallengeStatus();
-        const isProd = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
-        // 🔧 PROD FIX: VITE_API_URL is baked at build-time (points to localhost:7001).
-        // On futurebrts.com we MUST use window.location.origin, never the inlined localhost URL.
-        let socketUrl = (import.meta as any).env?.VITE_SOCKET_URL;
-        if (!socketUrl) {
-            if (isProd) {
-                // Production: always connect to the live domain (futurebrts.com)
-                socketUrl = window.location.origin;
-            } else {
-                const viteApiUrl = (import.meta as any).env?.VITE_API_URL;
-                if (viteApiUrl) {
-                    try {
-                        const url = new URL(viteApiUrl);
-                        socketUrl = url.origin;
-                    } catch (e) {
-                        socketUrl = viteApiUrl;
-                    }
-                } else {
-                    socketUrl = window.location.origin.replace(/:\d+$/, ':7001');
-                }
-            }
-        }
+        const socketUrl = socketOrigin();
         const s = io(socketUrl);
 
         s.on('connect', () => {
@@ -1096,6 +1085,10 @@ export default function MinervaQuizBattlePage() {
         checkMyActiveRoom(s);
 
         s.on('arena_lobby_update', (d: { room: ArenaRoom }) => setRoom(d.room));
+        s.on('arena_room_closed', (d: { roomCode: string }) => {
+            if (localStorage.getItem('active_room_code') === d.roomCode) localStorage.removeItem('active_room_code');
+            setRoom(r => (r && r.roomCode === d.roomCode && r.status !== 'FINISHED' ? null : r));
+        });
         s.on('arena_room_updated', (d: any) => setRoom(d.room || d));
 
         // Host notification when someone joins with their choice details
@@ -1125,14 +1118,16 @@ export default function MinervaQuizBattlePage() {
         });
 
         s.on('arena_update', (d: {
-            room: ArenaRoom; team: string; isCorrect: boolean; correctOption?: number | null;
+            room: ArenaRoom; team: string; isCorrect: boolean; correctOption?: number | null; reveal?: Record<string, RoundReveal>;
             damage: number; selfDamage: number; roundComplete: boolean;
             event: string; answeredBy: string; playerName?: string; xpDeducted?: number;
             shieldUsed?: boolean; activeTurn?: 'A' | 'B';
         }) => {
             setRoom(d.room);
             // The server reveals the right option when the round is over.
-            if (typeof d.correctOption === 'number') setRevealedCorrect(d.correctOption);
+            const mine = user?._id ? d.reveal?.[String(user._id)] : undefined;
+            if (mine) { setRevealedCorrect(mine.correctAnswer); setRoundReveal(mine); }
+            else if (typeof d.correctOption === 'number') setRevealedCorrect(d.correctOption);
 
             // Add detailed battle feed activity message
             if (d.event === 'AI_ANSWER') {
@@ -1311,6 +1306,8 @@ export default function MinervaQuizBattlePage() {
         const uid = String(user?._id ?? '');
         const qs = r.playerQuestions?.[uid] || (r.playerQuestions as any)?.[uid];
         setMyQuestion(qs?.[roundIdx] ?? null);
+        setRevealedCorrect(null);
+        setRoundReveal(null);
     };
 
     // ─── API ──────────────────────────────────────────────────────────────────
@@ -1393,7 +1390,8 @@ export default function MinervaQuizBattlePage() {
                     subject: dailySubject,
                     difficulty: 'Medium',
                     totalRounds: 10,
-                    grade: user?.grade || 10,
+                    grade: user?.grade || '',
+                    board: (user as any)?.board || '',
                     aiDifficulty: 'SCHOLAR',
                     isDaily: true
                 })
@@ -1404,7 +1402,7 @@ export default function MinervaQuizBattlePage() {
                 setView('WAITING');
                 socket?.emit('join_arena_lobby', { roomCode: d.room.roomCode, userId: user?._id });
             } else {
-                showAlert('Error', d.message || 'Failed to start daily challenge');
+                showAlert(questionErrorTitle(d.code), d.message || 'Failed to start daily challenge');
             }
         } catch (err: any) {
             console.error("Daily challenge start error:", err);
@@ -1420,6 +1418,12 @@ export default function MinervaQuizBattlePage() {
         if (!selTopic.trim()) {
             setTopicError('Topic is required to start a battle room!');
             showAlert('Topic Required', 'Please enter a topic or chapter to battle on.');
+            setLoading(false);
+            return;
+        }
+
+        if (!selGrade || !selSubject) {
+            showAlert('Class Required', 'Please choose the class and the subject.');
             setLoading(false);
             return;
         }
@@ -1470,7 +1474,7 @@ export default function MinervaQuizBattlePage() {
                 }
                 
                 socket?.emit('join_arena_lobby', { roomCode: d.room.roomCode, userId: user?._id });
-            } else showAlert('Error', d.message || 'Failed to create room');
+            } else showAlert(questionErrorTitle(d.code), d.message || 'Failed to create room');
         } catch (err: any) { 
             console.error("Room creation error:", err);
             showAlert('Error', `Connection failed: ${err.message || 'Server returned invalid response. Make sure backend is running.'}`); 
@@ -1626,7 +1630,7 @@ export default function MinervaQuizBattlePage() {
                     topic: topicToSend
                 });
             } else {
-                showAlert('Error', d.message || 'Room not found or full');
+                showAlert(questionErrorTitle(d.code), d.message || 'Room not found or full');
             }
         } catch (err: any) { 
             console.error("Room join error:", err);
@@ -1851,7 +1855,7 @@ export default function MinervaQuizBattlePage() {
                         className="fixed inset-0 bg-black/90 backdrop-blur-md z-[9999] flex items-center justify-center p-4">
                         <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }}
                             className="bg-[#0b0e1a] border border-indigo-500/40 rounded-3xl p-6 max-w-lg w-full relative shadow-[0_0_50px_rgba(99,102,241,0.25)]">
-                            <button onClick={closeTraining} className="absolute top-4 right-4 text-slate-500 hover:text-white transition-colors">
+                            <button onClick={closeTraining} data-testid="battle-tutorial-close" aria-label="Close" className="absolute top-4 right-4 text-slate-500 hover:text-white transition-colors">
                                 <X className="w-5 h-5" />
                             </button>
 
@@ -2265,7 +2269,7 @@ export default function MinervaQuizBattlePage() {
                                 {/* Interactive RPG Cards */}
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
                                     <motion.button whileHover={{ scale: 1.01, y: -2 }} whileTap={{ scale: 0.99 }}
-                                        onClick={() => setView('CREATE')}
+                                        data-testid="battle-open-create" onClick={() => setView('CREATE')}
                                         className="relative bg-gradient-to-br from-indigo-950/30 via-indigo-900/10 to-[#070914] border border-indigo-500/25 hover:border-indigo-400/50 rounded-3xl p-6 text-left transition-all group overflow-hidden shadow-[0_10px_30px_rgba(0,0,0,0.4)]">
                                         <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/10 rounded-full blur-2xl pointer-events-none group-hover:bg-indigo-500/20 transition-all duration-500" />
                                         <div className="w-12 h-12 rounded-2xl bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition-transform">➕</div>
@@ -2390,7 +2394,7 @@ export default function MinervaQuizBattlePage() {
                                     <span>Exam Board</span>
                                     <span className="text-red-400 font-bold">*</span>
                                 </div>
-                                <select value={selBoard} onChange={e => setSelBoard(e.target.value)}
+                                <select data-testid="battle-board" value={selBoard} onChange={e => setSelBoard(e.target.value)}
                                     className="w-full bg-[#0a0c16] border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none">
                                     <option value="">-- Select Exam Board --</option>
                                     {BOARDS.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -2398,15 +2402,17 @@ export default function MinervaQuizBattlePage() {
                             </div>
                             <div>
                                 <div className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Class / Standard</div>
-                                <select value={selGrade} onChange={e => setSelGrade(e.target.value)}
+                                <select data-testid="battle-grade" value={selGrade} onChange={e => setSelGrade(e.target.value)}
                                     className="w-full bg-[#0a0c16] border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none">
+                                    <option value="">-- Select Class --</option>
                                     {STANDARDS.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
                                 </select>
                             </div>
                             <div>
                                 <div className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Subject / Course</div>
-                                <select value={selSubject} onChange={e => setSelSubject(e.target.value)}
+                                <select data-testid="battle-subject" value={selSubject} onChange={e => setSelSubject(e.target.value)}
                                     className="w-full bg-[#0a0c16] border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none">
+                                    <option value="">-- Select Subject --</option>
                                     {(STANDARD_SUBJECTS_MAP[selGrade] || SUBJECTS).map(s => <option key={s} value={s}>{s}</option>)}
                                 </select>
                             </div>
@@ -2439,6 +2445,7 @@ export default function MinervaQuizBattlePage() {
                                 </div>
                                 <div className="relative">
                                     <input
+                                        data-testid="battle-topic"
                                         type="text"
                                         value={selTopic}
                                         onChange={e => { setSelTopic(e.target.value); setNormalizedTopic(''); setTopicError(''); }}
@@ -2510,7 +2517,7 @@ export default function MinervaQuizBattlePage() {
                             <div className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-2 flex justify-between">
                                 <span>Total Match Rounds / Questions</span><span className="text-indigo-400 font-bold">{totalRounds} Questions</span>
                             </div>
-                            <input type="range" min={5} max={100} step={5} value={totalRounds} onChange={e => setTotalRounds(+e.target.value)}
+                            <input data-testid="battle-rounds" type="range" min={5} max={100} step={5} value={totalRounds} onChange={e => setTotalRounds(+e.target.value)}
                                 className="w-full accent-indigo-500 cursor-pointer" />
                             <div className="flex justify-between text-[9px] text-slate-500 mt-1 font-mono">
                                 <span>5 Qs</span>
@@ -2647,7 +2654,7 @@ export default function MinervaQuizBattlePage() {
                             </div>
                         )}
 
-                        <motion.button whileTap={{ scale: 0.97 }} onClick={createRoom} disabled={loading}
+                        <motion.button data-testid="battle-create" whileTap={{ scale: 0.97 }} onClick={createRoom} disabled={loading}
                             className="w-full py-4 bg-gradient-to-r from-indigo-600 via-indigo-700 to-violet-700 hover:from-indigo-500 hover:to-violet-600 rounded-2xl font-black text-base shadow-lg shadow-indigo-950/45 transition-all disabled:opacity-50 flex items-center justify-center gap-2">
                             {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Swords className="w-5 h-5" />}
                             {loading ? 'Generating adaptive questions...' : 'Initialize Arena Match'}
@@ -3020,7 +3027,7 @@ export default function MinervaQuizBattlePage() {
                         )}
 
                         {isHost ? (
-                            <motion.button whileTap={{ scale: 0.97 }} onClick={startMatch}
+                            <motion.button data-testid="battle-start" whileTap={{ scale: 0.97 }} onClick={startMatch}
                                 disabled={!isReady}
                                 className="w-full py-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:from-slate-900 disabled:to-slate-950 disabled:text-slate-700 disabled:border-slate-900 disabled:border rounded-2xl font-black text-base shadow-lg transition-all flex items-center justify-center gap-2">
                                 <Play className="w-4 h-4" />
@@ -3317,8 +3324,17 @@ export default function MinervaQuizBattlePage() {
 
                             {myQuestion ? (
                                 <div className="relative z-10 flex flex-col flex-1">
-                                    <div className="text-[10px] text-slate-500 mb-1 font-bold uppercase tracking-wider">Class {myPlayer?.grade} • {room.subject} Syllabus</div>
-                                    <h3 className="text-base font-bold text-white mb-6 leading-relaxed">{cleanQuestionText(myQuestion.question)}</h3>
+                                    <div className="text-[10px] text-slate-500 mb-1 font-bold uppercase tracking-wider">Class {myPlayer?.grade} • {room.subject}</div>
+                                    <h3 className="text-base font-bold text-white mb-2 leading-relaxed">{cleanQuestionText(myQuestion.question)}</h3>
+                                    <div data-testid="question-source" className="text-[11px] mb-5 font-medium">
+                                        {myQuestion.source === 'TEXTBOOK' && myQuestion.page !== undefined ? (
+                                            <span className="text-emerald-400">📖 {myQuestion.bookTitle}{myQuestion.chapter ? ` — ${myQuestion.chapter}` : ''}, page {myQuestion.page}
+                                                {myQuestion.sourceUrl && <a href={myQuestion.sourceUrl} target="_blank" rel="noopener noreferrer" className="ml-1 underline text-emerald-300">(official book)</a>}
+                                            </span>
+                                        ) : myQuestion.source === 'AI_GENERAL' ? (
+                                            <span className="text-amber-400">AI question: there is no official textbook for this level, so it is not from a book.</span>
+                                        ) : null}
+                                    </div>
 
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                         {myQuestion.options?.map((opt, idx) => {
@@ -3362,23 +3378,19 @@ export default function MinervaQuizBattlePage() {
                                         })}
                                     </div>
 
-                                    {/* Detailed Wrong/Right Feedback with Real Answer & XP deduction */}
-                                    {hasSubmitted && selectedOption !== null && selectedOption !== myQuestion.correctAnswer && (
-                                        <div className="mt-4 text-xs bg-rose-950/30 border border-rose-800/40 text-rose-455 rounded-xl px-4 py-3 font-bold flex items-center gap-2">
+                                    {/* The result, once the server has revealed the answer of my question */}
+                                    {hasSubmitted && revealedCorrect !== null && selectedOption !== revealedCorrect && myQuestion.options[revealedCorrect] !== undefined && (
+                                        <div className="mt-4 text-xs bg-rose-950/30 border border-rose-800/40 text-rose-400 rounded-xl px-4 py-3 font-bold flex items-center gap-2">
                                             <span>❌</span>
                                             <div>
-                                                Incorrect answer. The correct answer was: <span className="underline text-rose-300 font-black">{cleanOptionText(myQuestion.options[myQuestion.correctAnswer], String.fromCharCode(65 + myQuestion.correctAnswer))}</span>.
-                                                <div className="text-[10px] text-slate-500 mt-0.5">Deducted 150 team HP & lost 10 Profile XP.</div>
+                                                {selectedOption === -1 ? 'Time is up.' : 'Incorrect answer.'} The correct answer was: <span className="underline text-rose-300 font-black">{cleanOptionText(myQuestion.options[revealedCorrect], String.fromCharCode(65 + revealedCorrect))}</span>.
                                             </div>
                                         </div>
                                     )}
-                                    {hasSubmitted && selectedOption === myQuestion.correctAnswer && (
-                                        <div className="mt-4 text-xs bg-emerald-950/30 border border-emerald-800/40 text-emerald-455 rounded-xl px-4 py-3 font-bold flex items-center gap-2">
+                                    {hasSubmitted && revealedCorrect !== null && selectedOption === revealedCorrect && (
+                                        <div className="mt-4 text-xs bg-emerald-950/30 border border-emerald-800/40 text-emerald-400 rounded-xl px-4 py-3 font-bold flex items-center gap-2">
                                             <span>🎯</span>
-                                            <div>
-                                                Correct! Critical strike dealt to opponent team.
-                                                <div className="text-[10px] text-slate-500 mt-0.5">Claimed points for your team!</div>
-                                            </div>
+                                            <div>Correct!</div>
                                         </div>
                                     )}
 
@@ -3392,10 +3404,11 @@ export default function MinervaQuizBattlePage() {
                                                     : 'Waiting for opponent side to answer...'}
                                         </div>
                                     )}
-                                    {hasSubmitted && myQuestion.explanation && (
-                                        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-                                            className="mt-3 text-[11px] bg-blue-950/20 border border-blue-900/30 text-blue-300 rounded-xl px-4 py-2.5 leading-relaxed">
-                                            <strong>Concept:</strong> {myQuestion.explanation}
+                                    {hasSubmitted && roundReveal && (roundReveal.explanation || roundReveal.evidence) && (
+                                        <motion.div data-testid="round-reveal" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+                                            className="mt-3 text-[11px] bg-blue-950/20 border border-blue-900/30 text-blue-300 rounded-xl px-4 py-2.5 leading-relaxed space-y-1">
+                                            {roundReveal.explanation && <div><strong>Why:</strong> {roundReveal.explanation}</div>}
+                                            {roundReveal.evidence && <div className="text-emerald-300"><strong>The book says{roundReveal.page !== null ? ` (page ${roundReveal.page})` : ''}:</strong> “{roundReveal.evidence}”</div>}
                                         </motion.div>
                                     )}
                                 </div>
