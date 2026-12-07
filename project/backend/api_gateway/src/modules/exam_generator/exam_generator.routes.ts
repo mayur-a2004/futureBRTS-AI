@@ -3,6 +3,7 @@ import multer from 'multer';
 import * as path from 'path';
 import * as fs from 'fs';
 import { examGeneratorController } from './exam_generator.controller';
+import { authMiddleware } from '../../shared/middleware/auth.middleware';
 
 const router = Router();
 
@@ -25,12 +26,13 @@ const storage = multer.diskStorage({
 const upload = multer({ storage });
 
 // Routes
-router.post('/upload', upload.fields([
+// every paper belongs to the person who made it: login needed, and each sees only their own papers
+router.post('/upload', authMiddleware, upload.fields([
     { name: 'pdfFile', maxCount: 1 },
     { name: 'referenceFile', maxCount: 1 }
 ]), examGeneratorController.generateExam);
-router.get('/list', examGeneratorController.getExams);
-router.get('/:id/pdf', examGeneratorController.downloadPdf);
-router.put('/:id', examGeneratorController.updateExam);
+router.get('/list', authMiddleware, examGeneratorController.getExams);
+router.get('/:id/pdf', authMiddleware, examGeneratorController.downloadPdf);
+router.put('/:id', authMiddleware, examGeneratorController.updateExam);
 
 export default router;

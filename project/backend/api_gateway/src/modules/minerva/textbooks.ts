@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { Textbook, TextbookPage } from './models/textbook.model';
 import type { ToolResult } from '../../shared/services/chat/tools';
+import { chapterPdfs } from './curriculum/diksha';
 import { pdfPages } from '../../shared/services/files/readFile';
 
 // Official textbooks for Minerva: the admin uploads a book (or one chapter) as a PDF from the
@@ -24,6 +25,7 @@ export const isOfficialUrl = (u: string) => {
 
 const text = (v: any, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const MAX_PAGES = 800;
+const MAX_PDF_BYTES = 60 * 1024 * 1024;
 
 
 // A page is readable when most of its characters are letters of a real script. Old Hindi/Gujarati
@@ -52,8 +54,10 @@ export const readable = (s: string, language = '') => {
     return own >= letters * 0.3;
 };
 
+const readingNow = new Map<string, Promise<any>>();
+
 export const textbooks = {
-    add: async (file: { buffer: Buffer; mimetype?: string } | undefined, body: any, userId: string) => {
+    add: async (file: { buffer: Buffer; mimetype?: string } | undefined, body: any, userId: string, origin: { source: 'UPLOAD' | 'DIKSHA'; dikshaBookId?: string; dikshaUnitId?: string } = { source: 'UPLOAD' }) => {
         if (!file?.buffer?.length) throw new TextbookError(400, 'VALIDATION_FAILED', 'Choose the PDF file of the book or chapter.');
         if (file.buffer.subarray(0, 5).toString('latin1') !== '%PDF-') throw new TextbookError(400, 'VALIDATION_FAILED', 'The file is not a PDF.');
         const meta = {
@@ -65,7 +69,8 @@ export const textbooks = {
         };
         const missing = (['title', 'board', 'classLevel', 'subject', 'language', 'sourceUrl'] as const).filter(k => !meta[k]);
         if (missing.length) throw new TextbookError(400, 'VALIDATION_FAILED', `Missing: ${missing.join(', ')}.`);
-        if (!isOfficialUrl(meta.sourceUrl)) throw new TextbookError(400, 'VALIDATION_FAILED', 'sourceUrl must be the https address on the official site (ncert.nic.in, a .gov.in / .nic.in board site, gseb.org, cisce.org, nios.ac.in, ebalbharati.in).');
+        if (origin.source !== 'DIKSHA' && !isOfficialUrl(meta.sourceUrl)) // a DIKSHA file was checked by isDikshaFile
+             throw new TextbookError(400, 'VALIDATION_FAILED', 'sourceUrl must be the https address on the official site (ncert.nic.in, a .gov.in / .nic.in board site, gseb.org, cisce.org, nios.ac.in, ebalbharati.in).');
         if (meta.chapterNumber !== undefined && (!Number.isInteger(meta.chapterNumber) || meta.chapterNumber < 0 || meta.chapterNumber > 200)) throw new TextbookError(400, 'VALIDATION_FAILED', 'chapterNumber must be a whole number.');
         if (!Number.isInteger(meta.firstPage) || meta.firstPage < 0 || meta.firstPage > 5000) throw new TextbookError(400, 'VALIDATION_FAILED', 'firstPage must be a whole number.');
 
@@ -74,7 +79,7 @@ export const textbooks = {
         const kept = pages.map((t, i) => ({ page: meta.firstPage + i, text: t.replace(/[ \t]+/g, ' ').trim() })).filter(p => readable(p.text, meta.language));
         if (!kept.length) throw new TextbookError(422, 'NO_TEXT', 'No readable text in this PDF (a scanned book or an old font). Reading scanned pages (OCR) is not connected.');
 
-        const book = await Textbook.create({ ...meta, pageCount: kept.length, uploadedBy: mongoose.Types.ObjectId.isValid(userId) ? userId : undefined });
+        const book = await Textbook.create({ ...meta, ...origin, pageCount: kept.length, uploadedBy: mongoose.Types.ObjectId.isValid(userId) ? userId : undefined });
         try {
             await TextbookPage.insertMany(kept.map(p => ({ bookId: book._id, classLevel: meta.classLevel, subject: meta.subject, page: p.page, text: p.text.slice(0, 20000) })));
         } catch (err) {
@@ -83,6 +88,47 @@ export const textbooks = {
             throw err;
         }
         return { ...book.toObject(), id: String(book._id), skippedPages: pages.length - kept.length };
+    },
+
+    /**
+     * The official chapter PDF of a DIKSHA textbook, read once and kept like an uploaded book (the
+     * same pages the quiz and the exam are written from). A chapter already read is not read again.
+     * NO_OFFICIAL_PDF when DIKSHA has no chapter PDF (only videos / interactive pages).
+     */
+    fromDiksha: async (q: { bookId: string; unitId: string; board: string; medium: string; classLevel: string; subject: string; bookName: string; chapterNumber?: number; chapterName: string }, userId: string): Promise<any> => {
+        const already = await Textbook.findOne({ source: 'DIKSHA', dikshaBookId: q.bookId, dikshaUnitId: q.unitId }).lean();
+        if (already) return { ...(already as any), id: String((already as any)._id), reused: true };
+        // a second ask while this chapter is still being read waits for that reading (no second copy)
+        const k = `${q.bookId}/${q.unitId}`;
+        const running = readingNow.get(k);
+        if (running) return running.then((b: any) => ({ ...b, reused: true }));
+        const p = textbooks.readDikshaChapter(q, userId).finally(() => readingNow.delete(k));
+        readingNow.set(k, p);
+        return p;
+    },
+
+    readDikshaChapter: async (q: { bookId: string; unitId: string; board: string; medium: string; classLevel: string; subject: string; bookName: string; chapterNumber?: number; chapterName: string }, userId: string): Promise<any> => {
+        const pdfs = await chapterPdfs(q.bookId, q.unitId);
+        if (!pdfs.length) throw new TextbookError(404, 'NO_OFFICIAL_PDF', 'DIKSHA has no PDF of this chapter (only videos or interactive pages). The school can upload the official chapter PDF in Admin → AI → Textbooks.');
+        const pdf = pdfs[0];
+        let buffer: Buffer;
+        try {
+            const r = await fetch(pdf.url, { headers: { 'User-Agent': 'FutureBuilderAI/1.0 (education assistant; reads public data feeds)' }, signal: AbortSignal.timeout(60000) });
+            if (!r.ok) throw new Error(`answered ${r.status}`);
+            const len = Number(r.headers.get('content-length') || 0);
+            if (len > MAX_PDF_BYTES) throw new TextbookError(413, 'PDF_TOO_LARGE', 'The chapter PDF is larger than 60 MB.');
+            buffer = Buffer.from(await r.arrayBuffer());
+            if (buffer.length > MAX_PDF_BYTES) throw new TextbookError(413, 'PDF_TOO_LARGE', 'The chapter PDF is larger than 60 MB.');
+        } catch (err: any) {
+            if (err instanceof TextbookError) throw err;
+            throw new TextbookError(502, 'DIKSHA_UNREACHABLE', 'The chapter PDF could not be fetched from DIKSHA right now. Try again in a few minutes.');
+        }
+        const language = q.medium ? q.medium.charAt(0).toUpperCase() + q.medium.slice(1).toLowerCase() : 'English';
+        const book = await textbooks.add({ buffer }, {
+            title: q.bookName, board: q.board, classLevel: q.classLevel, subject: q.subject, language,
+            sourceUrl: pdf.url, chapterName: q.chapterName, chapterNumber: q.chapterNumber, firstPage: 1,
+        }, userId, { source: 'DIKSHA', dikshaBookId: q.bookId, dikshaUnitId: q.unitId });
+        return { ...book, reused: false };
     },
 
     list: async () => {

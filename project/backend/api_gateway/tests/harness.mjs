@@ -71,10 +71,11 @@ export const serverEnv = () => ({
 });
 
 /** The server of the gateway (the compiled one) on the test port. */
-export const startServer = async () => {
+export const startServer = async (extraEnv = {}) => {
   const child = spawn(process.execPath, ['dist/server.js'], {
     cwd: GATEWAY_DIR,
-    env: serverEnv(),
+    // extraEnv: a local stand-in of an outside service for one test file (never a real address)
+    env: { ...serverEnv(), ...extraEnv },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';

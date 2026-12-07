@@ -104,6 +104,7 @@ router.post('/translate', authMiddleware, minervaController.translateText);
 // ─── EXAMS ─────────────────────────────────────
 router.get('/exams', authMiddleware, minervaController.getExams);
 router.post('/exam/generate', authMiddleware, minervaController.generateExam);
+router.post('/exam/chapter', authMiddleware, minervaController.generateChapterExam);
 router.get('/exam/:id', authMiddleware, minervaController.getExam);
 router.get('/exam/:id/peer-comparison', authMiddleware, minervaController.getExamPeerComparison);
 router.delete('/exam/:id', authMiddleware, minervaController.deleteExam);
@@ -195,6 +196,8 @@ router.get('/chapter-pdf/details', minervaController.getChapterPdfDetails);
 
 // ─── CURRICULUM MASTER (official textbooks from DIKSHA) ───────
 import { curriculumSyncService } from './services/curriculum_sync.service';
+import { chapterChoiceOf, resolveChapter } from './curriculum/chapterSource';
+import { sendTextbookError } from './textbooks';
 const curriculumFail = (res: any, err: any) => {
     const ref = Math.random().toString(36).slice(2, 10);
     console.error(`[curriculum] ref ${ref}`, err);
@@ -212,6 +215,13 @@ router.get('/curriculum/catalog', guestOrAuthMiddleware, async (req: any, res: a
     } catch (err: any) {
         res.status(502).json({ success: false, code: 'SOURCE_UNAVAILABLE', message: 'DIKSHA did not answer. Try again in a few minutes.' });
     }
+});
+// the official chapter PDF of the chosen chapter (DIKSHA), read once and kept for quiz / exam questions
+router.post('/curriculum/chapter-pdf', authMiddleware, async (req: any, res: any) => {
+    const choice = chapterChoiceOf(req.body);
+    if ('error' in choice) return res.status(400).json({ success: false, code: 'VALIDATION_FAILED', message: choice.error });
+    try { res.json({ success: true, status: 'READY', ...(await resolveChapter(choice, String(req.user.id))) }); }
+    catch (err) { sendTextbookError(res, err); }
 });
 router.get('/curriculum/sources', authMiddleware, (_req: any, res: any) => {
     res.json({ success: true, sources: curriculumSyncService.getSourceRegistry() });

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { CurriculumPicker, EMPTY_CHOICE, type CurriculumChoice, type ChapterPdfState } from '../../components/curriculum/CurriculumPicker';
 import { motion, AnimatePresence } from 'framer-motion';
 import { io, Socket } from 'socket.io-client';
 import { useAuth } from '../../context/AuthContext';
@@ -372,6 +373,10 @@ const cleanOptionText = (opt: string, letter: string): string => {
     const regex = new RegExp(`^${letter}\\s*[.)\\-:]\\s*`, 'i');
     return trimmed.replace(regex, '').trim();
 };
+
+// entrance exams (not a school board): a battle on them takes a typed topic; a school class takes
+// an official chapter from the curriculum picker
+const ENTRANCE_IDS = new Set(['AP_ICET', 'TS_ICET', 'NEET', 'JEE_MAIN', 'JEE_ADV', 'GUJCET', 'KCET', 'MHT_CET', 'WBJEE']);
 
 export const isSchoolStandard = (stdId: string) => {
     return [
@@ -826,6 +831,11 @@ export default function MinervaQuizBattlePage() {
 
     // Create form state
     const [selMode, setSelMode] = useState('SOLO_VS_SOLO');
+    // 'CHAPTER': a school class → an official chapter (board → medium → standard → subject → chapter);
+    // 'OTHER': an entrance exam or a college course with a typed topic
+    const [battleSource, setBattleSource] = useState<'CHAPTER' | 'OTHER'>('CHAPTER');
+    const [battleChoice, setBattleChoice] = useState<CurriculumChoice>(EMPTY_CHOICE);
+    const [battlePdf, setBattlePdf] = useState<ChapterPdfState>({ status: 'idle', message: '', pages: 0, pdfUrl: '', textbook: '' });
     const [selBoard, setSelBoard] = useState(user?.board || '');
     // the class and subject start empty (or the student's own class): nothing is chosen for them
     const [selGrade, setSelGrade] = useState<string>(String(user?.grade || ''));
@@ -1414,6 +1424,13 @@ export default function MinervaQuizBattlePage() {
 
 
     const createRoom = async () => {
+        if (battleSource === 'CHAPTER') {
+            if (battlePdf.status !== 'ready') {
+                showAlert('Chapter Required', 'Choose the board, medium, standard, subject and a chapter whose official PDF is ready.');
+                return;
+            }
+            return createRoomWith({ board: battleChoice.board, medium: battleChoice.medium, grade: battleChoice.standard, subject: battleChoice.subject, bookId: battleChoice.bookId, unitId: battleChoice.unitId, topic: battleChoice.chapterTitle });
+        }
         // Validate topic
         if (!selTopic.trim()) {
             setTopicError('Topic is required to start a battle room!');
@@ -1435,22 +1452,22 @@ export default function MinervaQuizBattlePage() {
             return;
         }
 
+        return createRoomWith({ board: selBoard, subject: selSubject, topic: normalizedTopic || selTopic.trim(), grade: selGrade, semester: selSemester || undefined });
+    };
+
+    const createRoomWith = async (what: { board: string; subject: string; topic: string; grade: string; medium?: string; bookId?: string; unitId?: string; semester?: string }) => {
         resetBattleState();
         setLoading(true);
         try {
-            const finalTopic = normalizedTopic || selTopic.trim();
+            const finalTopic = what.topic;
             const res = await fetch('/api/future-education/battle/room', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` },
                 body: JSON.stringify({
                     mode: selRoomType === 'TEACHER_ROOM' ? 'CLASSROOM' : selMode,
-                    board: selBoard,
-                    subject: selSubject,
-                    topic: finalTopic,
+                    ...what,
                     difficulty: selDiff,
                     totalRounds,
-                    grade: selGrade,
-                    semester: selSemester || undefined,
                     roomType: selRoomType,
                     invitedStudentIds: selectedStudents.map(s => s._id),
                     aiDifficulty: selMode === 'SOLO_VS_AI' ? selAiDiff : undefined,
@@ -1468,7 +1485,7 @@ export default function MinervaQuizBattlePage() {
                 if (selRoomType === 'TEACHER_ROOM' && selectedStudents.length > 0) {
                     socket?.emit('broadcast_tournament_invite', {
                         roomCode: d.room.roomCode,
-                        subject: selSubject,
+                        subject: what.subject,
                         topic: finalTopic
                     });
                 }
@@ -2387,6 +2404,24 @@ export default function MinervaQuizBattlePage() {
                             </div>
                         </div>
 
+                        {/* What the battle is on: a school chapter (official) or an entrance / college topic */}
+                        <div className="flex gap-1.5 mb-4 bg-black/30 p-1 rounded-xl" role="tablist">
+                            <button type="button" data-testid="battle-source-chapter" onClick={() => setBattleSource('CHAPTER')}
+                                className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${battleSource === 'CHAPTER' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>
+                                📖 School chapter (official textbook)
+                            </button>
+                            <button type="button" data-testid="battle-source-other" onClick={() => setBattleSource('OTHER')}
+                                className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${battleSource === 'OTHER' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>
+                                🎯 Entrance exam / college topic
+                            </button>
+                        </div>
+                        {battleSource === 'CHAPTER' && (
+                            <div className="mb-5 rounded-2xl border border-slate-800 bg-[#0a0c16] p-4">
+                                <CurriculumPicker initial={{ board: user?.board || '', medium: user?.medium || '', standard: String(user?.grade || '') }}
+                                    onChange={(c, pdf) => { setBattleChoice(c); setBattlePdf(pdf); }} />
+                            </div>
+                        )}
+                        {battleSource === 'OTHER' && (<>
                         {/* Board, Standard, and Subject Selectors */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-5">
                             <div>
@@ -2396,16 +2431,16 @@ export default function MinervaQuizBattlePage() {
                                 </div>
                                 <select data-testid="battle-board" value={selBoard} onChange={e => setSelBoard(e.target.value)}
                                     className="w-full bg-[#0a0c16] border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none">
-                                    <option value="">-- Select Exam Board --</option>
-                                    {BOARDS.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                                    <option value="">-- Select Entrance Exam --</option>
+                                    {BOARDS.filter(b => ENTRANCE_IDS.has(b.id)).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                                 </select>
                             </div>
                             <div>
                                 <div className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Class / Standard</div>
                                 <select data-testid="battle-grade" value={selGrade} onChange={e => setSelGrade(e.target.value)}
                                     className="w-full bg-[#0a0c16] border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none">
-                                    <option value="">-- Select Class --</option>
-                                    {STANDARDS.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                                    <option value="">-- Select Course / Exam Path --</option>
+                                    {STANDARDS.filter(g => !isSchoolStandard(g.id)).map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
                                 </select>
                             </div>
                             <div>
@@ -2479,6 +2514,8 @@ export default function MinervaQuizBattlePage() {
                             </div>
                         </div>
 
+                        </>)}
+
                         {/* Difficulty Selector */}
                         <div className="mb-5">
                             <div className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5 font-display">Difficulty</div>
@@ -2492,7 +2529,8 @@ export default function MinervaQuizBattlePage() {
                             </div>
                         </div>
 
-                        {/* Quiz Language Selector */}
+                        {/* Quiz Language Selector (a school chapter is asked in its textbook's medium) */}
+                        {battleSource === 'OTHER' && (
                         <div className="mb-5">
                             <div className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5 font-display">Quiz Language</div>
                             <select value={selLanguage} onChange={e => setSelLanguage(e.target.value)}
@@ -2511,6 +2549,7 @@ export default function MinervaQuizBattlePage() {
                                 <option value="urdu">Urdu (اردو)</option>
                             </select>
                         </div>
+                        )}
 
                         {/* Rounds / Total Questions */}
                         <div className="mb-5 bg-[#080a13] border border-slate-850 rounded-2xl p-4">

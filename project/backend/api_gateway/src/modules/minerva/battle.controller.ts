@@ -1,4 +1,6 @@
 import { Request, Response } from 'express';
+import { chapterChoiceOf, resolveChapter } from './curriculum/chapterSource';
+import { TextbookError } from './textbooks';
 import ArenaRoom, { ARENA_MODE_SIZES, calculateTeamHP, IArenaQuestion, BASE_HP_PER_PLAYER } from './models/quiz_battle.model';
 import User from '../auth/user.model';
 import { logger } from '../../shared/utils/logger';
@@ -138,6 +140,21 @@ export const battleController = {
     // Create a new arena room
     createRoom: async (req: Request, res: Response) => {
         try {
+            // a chapter chosen from the curriculum (board → medium → class → subject → textbook →
+            // chapter): checked on the server against DIKSHA, its official chapter PDF read, and the
+            // board / subject / class / chapter of the battle taken from there (not from the browser)
+            let chapterSource: any = null;
+            if (req.body?.bookId || req.body?.unitId) {
+                const c = chapterChoiceOf({ board: req.body.board, medium: req.body.medium || req.body.language, class: req.body.grade, subject: req.body.subject, bookId: req.body.bookId, unitId: req.body.unitId });
+                if ('error' in c) return res.status(400).json({ success: false, code: 'VALIDATION_FAILED', message: c.error });
+                try {
+                    chapterSource = await resolveChapter(c, String((req as any).user?._id || (req as any).user?.id));
+                } catch (e: any) {
+                    if (e instanceof TextbookError) return res.status(e.status).json({ success: false, code: e.code, message: e.message }); // safe-error: typed user-facing error
+                    throw e;
+                }
+                req.body = { ...req.body, board: chapterSource.board, subject: chapterSource.subject, topic: chapterSource.chapterTitle, grade: chapterSource.classLevel, language: chapterSource.medium };
+            }
             const {
                 mode,
                 subject,

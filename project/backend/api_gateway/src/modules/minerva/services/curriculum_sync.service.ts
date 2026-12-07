@@ -38,7 +38,7 @@ const rank = (b: diksha.DikshaBook) =>
 export const curriculumFilter = (board: string, medium: string, class_: string, subject: string) => {
     const boards = diksha.dikshaBoards(board);
     const grade = diksha.dikshaGrade(class_);
-    const filter: any = { board: { $in: boards }, class: grade, subject: ci(diksha.dikshaSubject(subject)), isActive: true };
+    const filter: any = { board: { $in: boards.map(b => new RegExp(`^${esc(b)}$`, 'i')) }, class: grade, subject: ci(diksha.dikshaSubject(subject)), isActive: true };
     const med = diksha.dikshaMedium(medium);
     if (med) filter.medium = med;
     return { boards, grade, med, filter };
@@ -170,7 +170,7 @@ export const curriculumSyncService = {
                 const single = matching.filter(b => b.grades.length === 1 && b.subjects.length === 1);
                 const found = (single.length ? single : matching).sort((a, b) => rank(b) - rank(a)).slice(0, 3);
                 for (const b of found) {
-                    await saveBook(b, { board: b.boards.find(x => boards.includes(x)) || boards[0], medium: med || b.mediums[0], grade, subject: diksha.dikshaSubject(subject) });
+                    await saveBook(b, { board: b.boards.find(x => boards.some(y => y.toLowerCase() === x.toLowerCase())) || boards[0], medium: med || b.mediums[0], grade, subject: diksha.dikshaSubject(subject) });
                 }
                 docs = await CurriculumSync.find(filter).sort({ publishedAt: -1 }).lean();
             } catch (err: any) {

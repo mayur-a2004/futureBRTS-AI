@@ -53,6 +53,7 @@ const MinervaSessionPage = lazy(() => import('./pages/minerva/MinervaSessionPage
 const MinervaLearnPage = lazy(() => import('./pages/minerva/MinervaLearnPage'));
 const MinervaHomeworkPage = lazy(() => import('./pages/minerva/MinervaHomeworkPage'));
 const MinervaExamPage = lazy(() => import('./pages/minerva/MinervaExamPage'));
+const MinervaExamPrintPage = lazy(() => import('./pages/minerva/MinervaExamPrintPage'));
 const MinervaExamListPage = lazy(() => import('./pages/minerva/MinervaExamListPage'));
 const MinervaRoadmapsPage = lazy(() => import('./pages/minerva/MinervaRoadmapsPage'));
 const MinervaTasksPage = lazy(() => import('./pages/minerva/MinervaTasksPage'));
@@ -424,6 +425,8 @@ function App() {
 
                                                     {/* Dashboard & Workspace - Only after onboarding */}
                                                     <Route element={<OnboardingGuard />}>
+                                                        {/* the paper to print / save as PDF: a page of its own, without the app frame */}
+                                                        <Route path="future-education/exam/:id/print" element={<MinervaExamPrintPage />} />
                                                         <Route element={<Layout />}>
                                                             <Route path="dashboard" element={<Dashboard />} />
                                                             <Route path="careers" element={<Careers />} />

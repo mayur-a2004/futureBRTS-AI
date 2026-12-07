@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { minervaApi } from '../../api/minerva.api';
 import { BOARDS, STANDARDS, STANDARD_SUBJECTS_MAP, SUBJECTS, isSchoolStandard } from './MinervaQuizBattlePage';
-import { officialChapters, useCurriculumUpdates } from '../../utils/officialCurriculum';
+import { useCurriculumUpdates } from '../../utils/officialCurriculum';
 import { isHigherEdStandard, HIGHER_ED_COURSES, HIGHER_ED_SEMESTERS, HIGHER_ED_SUBJECTS_CATALOG } from '../teacher/TeacherWorkspacePage';
 import { io, Socket } from 'socket.io-client';
 import {
@@ -13,6 +13,10 @@ import {
 } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { studentClassOf } from '../../utils/myClass';
+import { printPaper } from '../../utils/printPaper';
+import { CurriculumPicker, EMPTY_CHOICE, type CurriculumChoice, type ChapterPdfState } from '../../components/curriculum/CurriculumPicker';
+
+const NO_PDF: ChapterPdfState = { status: 'idle', message: '', pages: 0, pdfUrl: '', textbook: '' };
 
 const gradeColor: Record<string, string> = {
     'A+': 'text-emerald-400', A: 'text-emerald-400', B: 'text-indigo-400',
@@ -33,19 +37,21 @@ const MinervaExamListPage: React.FC = () => {
     const [genLoading, setGenLoading] = useState(false);
     
     // Tab State: 'course' | 'custom' | 'live_group'
-    const [generatorTab, setGeneratorTab] = useState<'course' | 'custom' | 'live_group'>('course');
+    const [generatorTab, setGeneratorTab] = useState<'chapter' | 'course' | 'custom' | 'live_group'>('chapter');
+
+    // ─── Official chapter exam (board → medium → standard → subject → chapter, its PDF) ───
+    const myCurriculum = { board: user?.board || '', medium: user?.medium || '', standard: String(user?.standard || user?.grade || '') };
+    const [chapterChoice, setChapterChoice] = useState<CurriculumChoice>(EMPTY_CHOICE);
+    const [chapterPdf, setChapterPdf] = useState<ChapterPdfState>(NO_PDF);
+    const [chapterMarks, setChapterMarks] = useState(25);
+    const [chapterError, setChapterError] = useState('');
 
     // ─── Live Group Exam Arena States ───
     const [liveMode, setLiveMode] = useState<'PEER_GROUP' | 'TEACHER_CLASS' | 'SOLO_AI'>('PEER_GROUP');
-    const [liveScope, setLiveScope] = useState<'FULL_SUBJECT' | 'CHAPTER' | 'TOPIC'>('TOPIC');
-    const [liveStandard, setLiveStandard] = useState('');
-    const [liveBoard, setLiveBoard] = useState('');
-    const [liveSubject, setLiveSubject] = useState('');
-    const [liveChapter, setLiveChapter] = useState('');
-    const [liveTopic, setLiveTopic] = useState('');
+    const [liveChoice, setLiveChoice] = useState<CurriculumChoice>(EMPTY_CHOICE);
+    const [livePdf, setLivePdf] = useState<ChapterPdfState>(NO_PDF);
     const [liveQuestions, setLiveQuestions] = useState(10);
     const [liveDuration, setLiveDuration] = useState(15);
-    const [liveLanguage, setLiveLanguage] = useState('English');
 
     const [liveRoom, setLiveRoom] = useState<any | null>(null);
     const [liveView, setLiveView] = useState<'SETUP' | 'LOBBY' | 'EXAM' | 'LEADERBOARD'>('SETUP');
@@ -196,35 +202,22 @@ const MinervaExamListPage: React.FC = () => {
     }, [liveView]);
 
     const handleCreateLiveRoom = async () => {
+        if (livePdf.status !== 'ready') { alert('Choose a chapter whose official PDF is ready.'); return; }
         setGenLoading(true);
         try {
-            let targetTopic = liveTopic;
-            let targetTitle = `${liveSubject}: ${liveTopic} Assessment`;
-
-            if (liveScope === 'FULL_SUBJECT') {
-                targetTopic = `Full Subject Syllabus (All Chapters of ${liveSubject})`;
-                targetTitle = `${liveSubject}: Full Syllabus Grand Mock Exam`;
-            } else if (liveScope === 'CHAPTER') {
-                targetTopic = `Full Chapter: ${liveChapter}`;
-                targetTitle = `${liveSubject} - ${liveChapter} Assessment`;
-            } else {
-                targetTopic = `${liveChapter} -> Topic: ${liveTopic}`;
-                targetTitle = `${liveSubject}: ${liveTopic} Assessment`;
-            }
-
             const res = await fetch('/api/future-education/live-exam/room', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
                 body: JSON.stringify({
                     mode: liveMode,
-                    standard: liveStandard,
-                    board: liveBoard,
-                    subject: liveSubject,
-                    topic: targetTopic,
-                    language: liveLanguage,
+                    board: liveChoice.board,
+                    medium: liveChoice.medium,
+                    standard: liveChoice.standard,
+                    subject: liveChoice.subject,
+                    bookId: liveChoice.bookId,
+                    unitId: liveChoice.unitId,
                     totalQuestions: liveQuestions,
                     durationMinutes: liveDuration,
-                    title: targetTitle
                 })
             });
             const d = await res.json();
@@ -346,7 +339,7 @@ const MinervaExamListPage: React.FC = () => {
             // Fetch Custom generated exams
             let customExamsList: any[] = [];
             try {
-                const customRes = await fetch('/api/exam/list');
+                const customRes = await fetch('/api/exam/list', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
                 const customData = await customRes.json();
                 if (customData.status === 'success') {
                     customExamsList = (customData.data.exams || []).map((e: any) => ({
@@ -413,6 +406,25 @@ const MinervaExamListPage: React.FC = () => {
         } finally {
             setLoading(false);
         }
+    };
+
+    // An exam from one official chapter: the server checks the chapter against DIKSHA, reads its PDF
+    // and writes the paper from its pages (each question names its page).
+    const handleGenerateChapterExam = async () => {
+        if (chapterPdf.status !== 'ready') return;
+        setGenLoading(true); setChapterError('');
+        try {
+            const res = await fetch('/api/future-education/exam/chapter', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+                body: JSON.stringify({ board: chapterChoice.board, medium: chapterChoice.medium, class: chapterChoice.standard, subject: chapterChoice.subject, bookId: chapterChoice.bookId, unitId: chapterChoice.unitId, total_marks: chapterMarks }),
+            });
+            const d = await res.json().catch(() => ({}));
+            if (res.ok && d.success && d.exam?._id) { navigate(`/future-education/exam/${d.exam._id}`); return; }
+            setChapterError(d.message || `The paper was not made (HTTP ${res.status}).`);
+        } catch (e: any) {
+            setChapterError(`The paper was not made: ${e?.message || 'network error'}`);
+        } finally { setGenLoading(false); }
     };
 
     // Generate course-based exam
@@ -543,19 +555,10 @@ const MinervaExamListPage: React.FC = () => {
         }
     };
 
-    const downloadQuestionPaper = () => {
-        if (!customExamId) return;
-        window.open(`/api/exam/${customExamId}/pdf?mode=question`, '_blank');
-    };
-
-    const downloadAnswerKey = () => {
-        if (!customExamId) return;
-        window.open(`/api/exam/${customExamId}/pdf?mode=answer`, '_blank');
-    };
-
-    const downloadBothPDFs = () => {
-        downloadQuestionPaper();
-        setTimeout(() => downloadAnswerKey(), 500);
+    // the paper on the screen, printed by the browser: "Save as PDF" makes the PDF in any language
+    const printCustomPaper = (withAnswers: boolean) => {
+        const problem = printPaper(document.getElementById('printable-exam'), { withAnswers, title: loadedCustomExam?.title || 'Exam paper' });
+        if (problem) alert(problem);
     };
 
     const handleSaveEdits = async () => {
@@ -582,88 +585,6 @@ const MinervaExamListPage: React.FC = () => {
             alert('Failed to save edits due to network error.');
         } finally {
             setGenLoading(false);
-        }
-    };
-
-    const handlePrintPaper = () => {
-        const printContent = document.getElementById('printable-exam')?.innerHTML;
-        if (!printContent) return;
-        
-        const printWindow = window.open('', '', 'width=900,height=800');
-        if (printWindow) {
-            printWindow.document.write(`
-                <html>
-                    <head>
-                        <title>Print Question Paper</title>
-                        <style>
-                            body {
-                                font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-                                color: #000;
-                                margin: 40px;
-                                line-height: 1.5;
-                            }
-                            h2 { text-align: center; font-size: 22px; margin-bottom: 5px; text-transform: uppercase; }
-                            .meta-table {
-                                width: 100%;
-                                border: 2px solid #000;
-                                border-collapse: collapse;
-                                margin: 15px 0 25px 0;
-                                font-size: 12px;
-                            }
-                            .meta-table td {
-                                border: 1px solid #000;
-                                padding: 8px;
-                            }
-                            .section-header {
-                                font-size: 15px;
-                                font-weight: bold;
-                                text-decoration: underline;
-                                margin-top: 25px;
-                                margin-bottom: 15px;
-                            }
-                            .question-block {
-                                margin-bottom: 18px;
-                                page-break-inside: avoid;
-                            }
-                            .question-text {
-                                font-weight: bold;
-                                font-size: 13px;
-                                display: flex;
-                                justify-content: space-between;
-                            }
-                            .mcq-options {
-                                list-style-type: upper-alpha;
-                                margin-left: 25px;
-                                margin-top: 5px;
-                                font-size: 12px;
-                            }
-                            .mcq-options li { margin-bottom: 3px; }
-                            .solution-box {
-                                background-color: #f8fafc;
-                                border: 1px solid #e2e8f0;
-                                padding: 10px;
-                                border-radius: 8px;
-                                margin-top: 8px;
-                                font-size: 12px;
-                            }
-                            @media print {
-                                body { margin: 20px; }
-                                .no-print { display: none; }
-                            }
-                        </style>
-                    </head>
-                    <body>
-                        ${printContent}
-                        <script>
-                            window.onload = function() {
-                                window.print();
-                                window.close();
-                            }
-                        </script>
-                    </body>
-                </html>
-            `);
-            printWindow.document.close();
         }
     };
 
@@ -733,9 +654,8 @@ const MinervaExamListPage: React.FC = () => {
                                                     <div><strong>Board:</strong> {loadedCustomExam.board || customBoard}</div>
                                                     <div><strong>{t('bt.subject')}</strong> {loadedCustomExam.subject}</div>
                                                     <div><strong>{t('bt.standard')}</strong> {loadedCustomExam.standard} {loadedCustomExam.stream ? `(${loadedCustomExam.stream})` : ''}</div>
-                                                    <div><strong>{t('bt.difficulty')}</strong> {loadedCustomExam.difficulty || 'Medium'}</div>
+                                                    <div><strong>{t('bt.difficulty')}</strong> {loadedCustomExam.difficulty || '—'}</div>
                                                     <div className="col-span-2"><strong>{t('bt.scope')}</strong> {loadedCustomExam.examScope || 'AI Predicted'}</div>
-                                                    <div><strong>Time Allowed:</strong> 3 Hours</div>
                                                     <div><strong>Total Marks:</strong> {loadedCustomExam.marks} {t('bt.marks')}</div>
                                                 </div>
                                             </div>
@@ -813,7 +733,7 @@ const MinervaExamListPage: React.FC = () => {
                                                             })()
                                                         )}
                                                         {q.answer && (
-                                                            <div className="bg-emerald-50 border border-emerald-200/60 p-3.5 rounded-2xl mt-3 text-xs text-slate-800">
+                                                            <div data-answer className="bg-emerald-50 border border-emerald-200/60 p-3.5 rounded-2xl mt-3 text-xs text-slate-800">
                                                                 <strong className="text-emerald-700 block mb-1">Answer / solution:</strong> 
                                                                 <p className="leading-relaxed whitespace-pre-line">{q.answer}</p>
                                                             </div>
@@ -837,33 +757,19 @@ const MinervaExamListPage: React.FC = () => {
                                 {genLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                                 <span>{customEditMode ? '✓ Save Edits' : '✍️ Edit Paper'}</span>
                             </button>
-                            <button 
-                                onClick={downloadQuestionPaper} 
+                            <button data-testid="custom-print-paper"
+                                onClick={() => printCustomPaper(false)} 
                                 disabled={customEditMode}
                                 className="px-5 py-2.5 bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white font-bold rounded-xl text-xs transition-colors shadow-lg flex items-center gap-1.5"
                             >
-                                <FileText size={14} /> Download Question Paper
+                                <FileText size={14} /> Question paper (PDF / print)
                             </button>
-                            <button 
-                                onClick={downloadAnswerKey} 
+                            <button data-testid="custom-print-key"
+                                onClick={() => printCustomPaper(true)} 
                                 disabled={customEditMode}
                                 className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold rounded-xl text-xs transition-colors shadow-lg flex items-center gap-1.5"
                             >
-                                <span>🔑 Download Answer Key</span>
-                            </button>
-                            <button 
-                                onClick={downloadBothPDFs} 
-                                disabled={customEditMode}
-                                className="px-5 py-2.5 bg-purple-650 hover:opacity-90 disabled:opacity-50 text-white font-bold rounded-xl text-xs transition-colors shadow-lg flex items-center gap-1.5"
-                            >
-                                <span>📦 Download Both PDFs</span>
-                            </button>
-                            <button 
-                                onClick={handlePrintPaper} 
-                                disabled={customEditMode}
-                                className="px-5 py-2.5 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-bold rounded-xl text-xs transition-colors shadow-lg flex items-center gap-1.5"
-                            >
-                                <span>🖨️ Print Paper</span>
+                                <span>🔑 Answer key (PDF / print)</span>
                             </button>
                             <button onClick={() => { setLoadedCustomExam(null); setCustomEditMode(false); }} className="px-5 py-2.5 bg-slate-900 hover:bg-slate-850 text-white border border-white/5 rounded-xl text-xs transition-colors">
                                 Back to Exams
@@ -876,7 +782,13 @@ const MinervaExamListPage: React.FC = () => {
                     <div className="space-y-8">
                         
                         {/* Selector Tabs */}
-                        <div className="bg-white/[0.02] border border-white/5 p-1 rounded-2xl flex gap-1">
+                        <div className="bg-white/[0.02] border border-white/5 p-1 rounded-2xl flex flex-wrap gap-1">
+                            <button data-testid="tab-chapter-exam"
+                                onClick={() => setGeneratorTab('chapter')}
+                                className={`flex-1 py-3 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 ${generatorTab === 'chapter' ? 'bg-emerald-600 text-white shadow-md' : 'text-slate-400 hover:text-white'}`}
+                            >
+                                <FileText size={14} /> Official Chapter Exam
+                            </button>
                             <button 
                                 onClick={() => setGeneratorTab('course')}
                                 className={`flex-1 py-3 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 ${generatorTab === 'course' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-white'}`}
@@ -896,6 +808,32 @@ const MinervaExamListPage: React.FC = () => {
                                 <Users size={14} /> Live Group Exam Arena
                             </button>
                         </div>
+
+                        {/* TAB 0: OFFICIAL CHAPTER EXAM */}
+                        {generatorTab === 'chapter' && (
+                            <div data-testid="chapter-exam-panel" className="bg-white dark:bg-[#071a15] border border-slate-200 dark:border-emerald-500/20 rounded-3xl p-6 shadow-xl">
+                                <h2 className="font-bold text-sm text-emerald-700 dark:text-emerald-300 mb-1 flex items-center gap-2 uppercase tracking-wider">
+                                    <FileText size={16} /> Exam from an official chapter
+                                </h2>
+                                <p className="text-xs text-slate-600 dark:text-slate-400 mb-4">Choose the board, medium, standard, subject and chapter. The paper is written from the chapter's official textbook PDF; every question names its page.</p>
+                                <CurriculumPicker initial={myCurriculum} onChange={(c, pdf) => { setChapterChoice(c); setChapterPdf(pdf); setChapterError(''); }} />
+                                <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                                    <label className="block">
+                                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Total marks</span>
+                                        <select data-testid="chapter-marks" value={chapterMarks} onChange={e => setChapterMarks(Number(e.target.value))}
+                                            className="w-full rounded-xl border border-slate-300 dark:border-white/10 bg-white dark:bg-black/40 text-slate-900 dark:text-white px-3 py-2.5 text-sm">
+                                            {[10, 20, 25, 30, 40, 50].map(m => <option key={m} value={m}>{m} marks</option>)}
+                                        </select>
+                                    </label>
+                                    <button data-testid="chapter-exam-generate" onClick={handleGenerateChapterExam} disabled={genLoading || chapterPdf.status !== 'ready'}
+                                        className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold py-3 rounded-xl text-xs flex items-center justify-center gap-1.5">
+                                        {genLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText size={14} />}
+                                        <span>{genLoading ? 'Writing the paper from the chapter…' : 'Make the paper'}</span>
+                                    </button>
+                                </div>
+                                {chapterError && <p data-testid="chapter-exam-error" className="mt-3 text-xs text-red-600 dark:text-red-300">{chapterError}</p>}
+                            </div>
+                        )}
 
                         {/* TAB A: COURSE EXAMS GENERATOR */}
                         {generatorTab === 'course' && (
@@ -1354,172 +1292,25 @@ const MinervaExamListPage: React.FC = () => {
                                                     <span className="text-[10px] text-slate-400 font-normal">Dynamic Curriculum Catalog</span>
                                                 </div>
 
-                                                {/* Exam Scope Selector */}
-                                                <div>
-                                                    <label className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1.5 block">Select Assessment Coverage Scope</label>
-                                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                                                        {[
-                                                            { id: 'FULL_SUBJECT', label: '🌐 Full Subject Syllabus', desc: 'Complete exam covering all chapters' },
-                                                            { id: 'CHAPTER', label: '📖 Single Chapter Focus', desc: 'Deep dive into 1 selected chapter' },
-                                                            { id: 'TOPIC', label: '🎯 Pinpoint Topic Practice', desc: 'Targeted test on 1 specific concept' }
-                                                        ].map(scope => (
-                                                            <div key={scope.id} onClick={() => setLiveScope(scope.id as any)}
-                                                                className={`p-3 rounded-xl border cursor-pointer transition-all ${liveScope === scope.id ? 'border-cyan-400 bg-cyan-950/60 text-cyan-200 shadow-md' : 'border-white/10 bg-black/40 hover:border-white/20 text-slate-400'}`}>
-                                                                <div className="font-bold text-xs text-white">{scope.label}</div>
-                                                                <div className="text-[9px] text-slate-400 mt-0.5">{scope.desc}</div>
-                                                            </div>
-                                                        ))}
+                                                {/* Board → Medium → Standard → Subject → Chapter, from the official curriculum (DIKSHA) */}
+                                                <CurriculumPicker initial={myCurriculum} onChange={(c, pdf) => { setLiveChoice(c); setLivePdf(pdf); }} />
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-white/5">
+                                                    <div>
+                                                        <label className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1 block">Total Questions</label>
+                                                        <select data-testid="live-questions" value={liveQuestions} onChange={e => setLiveQuestions(Number(e.target.value))}
+                                                            className="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:border-cyan-500/40">
+                                                            {[5, 10, 15, 20, 30].map(q => <option key={q} value={q}>{q} Questions</option>)}
+                                                        </select>
+                                                    </div>
+                                                    <div>
+                                                        <label className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1 block">Time Duration</label>
+                                                        <select value={liveDuration} onChange={e => setLiveDuration(Number(e.target.value))}
+                                                            className="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:border-cyan-500/40">
+                                                            {[5, 10, 15, 20, 30, 45, 60].map(d => <option key={d} value={d}>{d} Minutes</option>)}
+                                                        </select>
                                                     </div>
                                                 </div>
-
-                                                {/* Cascading Dropdowns */}
-                                                {(() => {
-                                                    // the official chapters of the board's textbook (empty → the chapter is typed)
-                                                    const chaptersOf = (std: string, sub: string) => officialChapters(liveBoard, liveLanguage, std, sub).chapters;
-                                                    const official = officialChapters(liveBoard, liveLanguage, liveStandard, liveSubject);
-                                                    const catalogSubjects = STANDARD_SUBJECTS_MAP[liveStandard] || SUBJECTS;
-                                                    const currentSubjectObj = official.chapters;
-                                                    const catalogChapters = currentSubjectObj.map(c => c.chapter);
-                                                    const currentChapterObj = currentSubjectObj.find(c => c.chapter === liveChapter) || currentSubjectObj[0];
-                                                    const catalogTopics = currentChapterObj ? currentChapterObj.topics : [];
-
-                                                    return (
-                                                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 pt-2 border-t border-white/5">
-                                                            {/* 1. Class / Standard */}
-                                                            <div>
-                                                                <label className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1 block">Class / Standard</label>
-                                                                <select value={liveStandard} 
-                                                                    onChange={e => {
-                                                                        const newStd = e.target.value;
-                                                                        setLiveStandard(newStd);
-                                                                        const subList = STANDARD_SUBJECTS_MAP[newStd] || SUBJECTS;
-                                                                        if (subList.length > 0) {
-                                                                            const firstSub = (subList[0] || '');
-                                                                            setLiveSubject(firstSub);
-                                                                            setLiveChapter('');
-                                                                            setLiveTopic('');
-                                                                            const chList = chaptersOf(newStd, firstSub);
-                                                                            if (chList.length > 0) {
-                                                                                setLiveChapter(chList[0].chapter);
-                                                                                if (chList[0].topics && chList[0].topics.length > 0) {
-                                                                                    setLiveTopic(chList[0].topics[0]);
-                                                                                }
-                                                                            }
-                                                                        }
-                                                                    }}
-                                                                    className="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:border-cyan-500/40">
-                                                                    {STANDARDS.map((s: any) => <option key={typeof s === 'string' ? s : s.id} value={typeof s === 'string' ? s : s.id}>{typeof s === 'string' ? `Class ${s}` : s.name}</option>)}
-                                                                </select>
-                                                            </div>
-
-                                                            {/* 2. Board */}
-                                                            <div>
-                                                                <label className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1 block">Board</label>
-                                                                <select value={liveBoard} onChange={e => setLiveBoard(e.target.value)}
-                                                                    className="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:border-cyan-500/40">
-                                                                    {BOARDS.map((b: any) => <option key={typeof b === 'string' ? b : b.id} value={typeof b === 'string' ? b : b.id}>{typeof b === 'string' ? b : b.name}</option>)}
-                                                                </select>
-                                                            </div>
-
-                                                            {/* 3. Subject (Dynamic - Includes All Standard Subjects) */}
-                                                            <div>
-                                                                <label className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1 block">Subject ({catalogSubjects.length})</label>
-                                                                <select value={liveSubject} 
-                                                                    onChange={e => {
-                                                                        const newSub = e.target.value;
-                                                                        setLiveSubject(newSub);
-                                                                        setLiveChapter('');
-                                                                        setLiveTopic('');
-                                                                        const chList = chaptersOf(liveStandard, newSub);
-                                                                        if (chList.length > 0) {
-                                                                            setLiveChapter(chList[0].chapter);
-                                                                            if (chList[0].topics && chList[0].topics.length > 0) {
-                                                                                setLiveTopic(chList[0].topics[0]);
-                                                                            }
-                                                                        }
-                                                                    }}
-                                                                    className="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:border-cyan-500/40 font-semibold text-cyan-300">
-                                                                    {catalogSubjects.map(sb => <option key={sb} value={sb}>{sb}</option>)}
-                                                                </select>
-                                                            </div>
-
-                                                            {/* 4. Chapter (Dynamic - Enabled for CHAPTER & TOPIC scope) */}
-                                                            {liveScope !== 'FULL_SUBJECT' && (
-                                                                <div className="sm:col-span-2 md:col-span-3">
-                                                                    <label className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1 block">{t('bt.select.chapter')}</label>
-                                                                    {catalogChapters.length > 0 ? (
-                                                                    <select value={liveChapter}
-                                                                        onChange={e => {
-                                                                            const newCh = e.target.value;
-                                                                            setLiveChapter(newCh);
-                                                                            const chObj = currentSubjectObj.find(c => c.chapter === newCh);
-                                                                            setLiveTopic(chObj && chObj.topics && chObj.topics.length > 0 ? chObj.topics[0] : '');
-                                                                        }}
-                                                                        className="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:border-cyan-500/40">
-                                                                        <option value="">Choose a chapter</option>
-                                                                        {catalogChapters.map(ch => <option key={ch} value={ch}>{ch}</option>)}
-                                                                    </select>
-                                                                    ) : (
-                                                                    <input value={liveChapter} onChange={e => setLiveChapter(e.target.value)} placeholder="Type the chapter name"
-                                                                        className="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:border-cyan-500/40" />
-                                                                    )}
-                                                                    <p className="text-[10px] text-slate-500 mt-1">
-                                                                        {official.status === 'ok'
-                                                                            ? <>Chapters of “{official.textbook}” (official textbook on <a href={official.url} target="_blank" rel="noopener noreferrer" className="underline">DIKSHA</a>)</>
-                                                                            : official.message}
-                                                                    </p>
-                                                                </div>
-                                                            )}
-
-                                                            {/* 5. Topic (Dynamic - Enabled for TOPIC scope only) */}
-                                                            {liveScope === 'TOPIC' && (
-                                                                <div className="sm:col-span-2 md:col-span-3">
-                                                                    <label className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1 block">Select Specific Topic / Concept</label>
-                                                                    {catalogTopics.length > 0 ? (
-                                                                    <select value={liveTopic} onChange={e => setLiveTopic(e.target.value)}
-                                                                        className="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:border-cyan-500/40">
-                                                                        {catalogTopics.map(t => <option key={t} value={t}>{t}</option>)}
-                                                                    </select>
-                                                                    ) : (
-                                                                    <input value={liveTopic} onChange={e => setLiveTopic(e.target.value)} placeholder="Type the topic"
-                                                                        className="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:border-cyan-500/40" />
-                                                                    )}
-                                                                </div>
-                                                            )}
-
-                                                            {/* 6. Questions Count, Time Duration & Language */}
-                                                            <div>
-                                                                <label className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1 block">Total Questions</label>
-                                                                <select value={liveQuestions} onChange={e => setLiveQuestions(Number(e.target.value))}
-                                                                    className="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:border-cyan-500/40">
-                                                                    {[5, 10, 15, 20, 30, 50].map(q => <option key={q} value={q}>{q} Questions</option>)}
-                                                                </select>
-                                                            </div>
-                                                            <div>
-                                                                <label className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1 block">Time Duration</label>
-                                                                <select value={liveDuration} onChange={e => setLiveDuration(Number(e.target.value))}
-                                                                    className="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:border-cyan-500/40">
-                                                                    {[5, 10, 15, 20, 30, 45, 60].map(d => <option key={d} value={d}>{d} Minutes</option>)}
-                                                                </select>
-                                                            </div>
-                                                            <div>
-                                                                <label className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1 block">Exam Medium / Language</label>
-                                                                <select value={liveLanguage} onChange={e => setLiveLanguage(e.target.value)}
-                                                                    className="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2.5 text-xs font-bold text-cyan-300 outline-none focus:border-cyan-500/40">
-                                                                    <option value="English">🇬🇧 English Medium</option>
-                                                                    <option value="Hindi">🇮🇳 Hindi Medium (हिंदी)</option>
-                                                                    <option value="Gujarati">🇮🇳 Gujarati Medium (ગુજરાતી)</option>
-                                                                    <option value="Marathi">🇮🇳 Marathi Medium (मराठी)</option>
-                                                                    <option value="Tamil">🇮🇳 Tamil Medium (தமிழ்)</option>
-                                                                    <option value="Telugu">🇮🇳 Telugu Medium (తెలుగు)</option>
-                                                                    <option value="Bengali">🇮🇳 Bengali Medium (বাংলা)</option>
-                                                                    <option value="Kannada">🇮🇳 Kannada Medium (ಕನ್ನಡ)</option>
-                                                                    <option value="Malayalam">🇮🇳 Malayalam Medium (മലയാളം)</option>
-                                                                </select>
-                                                            </div>
-                                                        </div>
-                                                    );
-                                                })()}
+                                                <p className="text-[10px] text-slate-500">The questions are written in the medium of the chapter's textbook, from its official PDF; each names its page.</p>
                                             </div>
 
                                             <button onClick={handleCreateLiveRoom} disabled={genLoading}
@@ -2025,6 +1816,15 @@ const MinervaExamListPage: React.FC = () => {
                                                         </div>
                                                     </div>
                                                      <div className="flex items-center gap-2">
+                                                         {!exam.isCustom && !exam.isLiveArena && (
+                                                             <button data-testid="exam-print-link"
+                                                                 onClick={(e) => { e.stopPropagation(); navigate(`/future-education/exam/${exam._id}/print?part=${exam.status === 'submitted' || exam.status === 'graded' ? 'result' : 'paper'}`); }}
+                                                                 title="The paper as PDF (print / save as PDF)"
+                                                                 className="px-2 py-1 bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 rounded-xl text-[10px] font-bold transition-all"
+                                                             >
+                                                                 PDF
+                                                             </button>
+                                                         )}
                                                          <button 
                                                              onClick={(e) => handleDeleteExam(e, exam._id)}
                                                              title="Delete Exam / Practice Paper"

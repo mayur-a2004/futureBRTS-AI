@@ -9,6 +9,17 @@ import ExamPaper from '../../models/exam_paper.model';
 
 const error = (res: Response, message: string, code: string) => res.status(400).json({ status: 'error', message, code });
 const success = (res: Response, message: string, data: any) => res.status(200).json({ status: 'success', message, data });
+const notFound = (res: Response) => res.status(404).json({ status: 'error', message: 'Exam paper not found.', code: 'NOT_FOUND' });
+const meOf = (req: Request) => String((req as any).user?.id || (req as any).user?._id || '');
+// a paper of this person (another person's paper is "not found"); a malformed id is refused
+const ownPaper = async (req: Request, res: Response) => {
+    const { id } = req.params;
+    if (!/^[0-9a-f]{24}$/i.test(String(id))) { res.status(400).json({ status: 'error', message: 'Bad paper id.', code: 'VALIDATION_FAILED' }); return null; }
+    const me = meOf(req);
+    const exam = me ? await ExamPaper.findOne({ _id: id, creatorId: me }) : null;
+    if (!exam) { notFound(res); return null; }
+    return exam;
+};
 
 const extractSmartContent = (fullText: string, examScope: string, chapter: string, topic: string, targetLength: number = 30000): string => {
     const textLength = fullText.length;
@@ -537,7 +548,7 @@ Instructions:
     
     getExams: async (req: Request, res: Response) => {
         try {
-            const exams = await ExamPaper.find().sort({ createdAt: -1 });
+            const exams = await ExamPaper.find({ creatorId: meOf(req) }).sort({ createdAt: -1 });
             success(res, "Exams retrieved", { exams });
         } catch(err: any) {
             sendError(res, err, 'exam-generator');
@@ -546,14 +557,17 @@ Instructions:
     
     downloadPdf: async (req: Request, res: Response) => {
         try {
-            const { id } = req.params;
             const { mode } = req.query; // 'question' or 'answer'
-            
-            const exam = await ExamPaper.findById(id);
-            if (!exam) return error(res, "Exam paper not found", "NOT_FOUND");
+            const exam = await ownPaper(req, res);
+            if (!exam) return;
             
             const paper = exam.generatedPaper;
             const isAnswerKey = mode === 'answer';
+            // the built-in PDF fonts have Latin letters only: Gujarati / Hindi / any other script would
+            // print as boxes, so such a paper is printed by the browser on the page instead
+            if (/[^ -ɏ -⁯₹]/.test(JSON.stringify(paper || {}) + exam.subject + exam.board)) {
+                return res.status(422).json({ status: 'error', code: 'USE_BROWSER_PRINT', message: 'This paper is not in English letters. Open it and use "Question paper (PDF / print)" or "Answer key (PDF / print)": the browser makes the PDF with the right script.' });
+            }
             
             // Create PDF Document using PDFKit
             const PDFDocument = require('pdfkit');
@@ -570,7 +584,7 @@ Instructions:
             doc.moveDown(0.2);
             doc.fontSize(14).text(`CLASS: ${exam.standard} | SUBJECT: ${exam.subject}`, { align: 'center' });
             doc.moveDown(0.2);
-            doc.fontSize(12).text(`Time Allowed: 3 Hours | Maximum Marks: ${exam.marks}`, { align: 'center' });
+            doc.fontSize(12).text(`Maximum Marks: ${exam.marks}`, { align: 'center' });
             doc.moveDown(0.2);
             doc.fontSize(11).text(isAnswerKey ? "OFFICIAL ANSWER KEY & EVALUATION SHEET" : "QUESTION PAPER", { align: 'center', underline: true });
             doc.moveDown(1.5);
@@ -687,17 +701,14 @@ Instructions:
     
     updateExam: async (req: Request, res: Response) => {
         try {
-            const { id } = req.params;
             const { generatedPaper } = req.body;
             
-            if (!generatedPaper) {
+            if (!generatedPaper || typeof generatedPaper !== 'object') {
                 return error(res, "Missing generatedPaper body payload.", "VALIDATION_FAILED");
             }
             
-            const exam = await ExamPaper.findById(id);
-            if (!exam) {
-                return error(res, "Exam paper not found.", "NOT_FOUND");
-            }
+            const exam = await ownPaper(req, res);
+            if (!exam) return;
             
             if (generatedPaper.subject) exam.subject = generatedPaper.subject;
             if (generatedPaper.board) exam.board = generatedPaper.board;

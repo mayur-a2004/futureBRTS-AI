@@ -27,8 +27,11 @@ const words = (s: any) => String(s || '').replace(/\(.*?\)/g, ' ').replace(/[_-]
 
 /** The DIKSHA board names for a board as the user wrote it ("GSEB", "Gujarat (GSEB)", "CBSE"…); [] when DIKSHA has none. */
 export const dikshaBoards = (board: string): string[] => {
-    const raw = String(board || '');
+    const raw = String(board || '').trim();
     const up = raw.toUpperCase();
+    // a DIKSHA board name as DIKSHA writes it ("State (Gujarat)", "UT (DNH and DD)"): used as it is
+    if (/^(state|ut)\s*\([^)]+\)$/i.test(raw)) return [raw];
+    if (up === 'BOSEM') return ['BOSEM', 'State (Manipur)'];
     if (/\b(CISCE|ICSE|ISC|IB|CAMBRIDGE|IGCSE)\b/.test(up)) return [];
     if (/\bNIOS\b/.test(up)) return ['NIOS'];
     if (/\bCBSE\b/.test(up) && !/ARUNACHAL|LADAKH/.test(up)) return ['CBSE', 'NCERT'];
@@ -159,6 +162,40 @@ export const chaptersOf = async (identifier: string): Promise<{ name: string; ch
         })
         .filter((c: DikshaChapter) => c.title.length > 0);
     return { name: String(book.name || ''), chapters, lastPublishedOn: String(book.lastPublishedOn || '') };
+};
+
+export interface DikshaChapterPdf { name: string; url: string; kind: string }
+
+/**
+ * The official PDFs of one chapter of a DIKSHA textbook: the "eTextbook" items under that chapter
+ * (the board's own chapter PDF), on DIKSHA's own file store. [] when the chapter has none (many
+ * books carry only videos / interactive pages).
+ */
+// a file of DIKSHA itself (its own hosts, or the DIKSHA address this server is set to read)
+const isDikshaFile = (url: string) => /^https:\/\/[a-z0-9.-]+\.diksha\.gov\.in\//i.test(url) || url.startsWith(`${base()}/`);
+
+export const chapterPdfs = async (bookId: string, unitId: string): Promise<DikshaChapterPdf[]> => {
+    const res = await get(`/api/course/v1/hierarchy/${encodeURIComponent(bookId)}`);
+    const find = (n: any): any => {
+        if (!n) return null;
+        if (String(n.identifier || '') === unitId) return n;
+        for (const k of n.children || []) { const f = find(k); if (f) return f; }
+        return null;
+    };
+    const unit = find(res?.content);
+    if (!unit) return [];
+    const out: DikshaChapterPdf[] = [];
+    const walk = (n: any) => {
+        for (const k of n.children || []) {
+            const url = String(k.artifactUrl || '');
+            if (k.mimeType === 'application/pdf' && /^eTextbook$/i.test(String(k.primaryCategory || '')) && isDikshaFile(url)) {
+                out.push({ name: String(k.name || '').trim(), url, kind: String(k.primaryCategory) });
+            }
+            walk(k);
+        }
+    };
+    walk(unit);
+    return out;
 };
 
 export const bookUrl = (identifier: string) => `${base()}/play/collection/${encodeURIComponent(identifier)}`;

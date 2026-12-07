@@ -15,6 +15,10 @@ const TextbookSchema = new Schema({
     sourceUrl: { type: String, required: true, trim: true },   // the official page or PDF address
     pageCount: { type: Number, default: 0 },
     uploadedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    // a chapter PDF read from DIKSHA (no person uploaded it): where it came from
+    source: { type: String, enum: ['UPLOAD', 'DIKSHA'], default: 'UPLOAD' },
+    dikshaBookId: { type: String },
+    dikshaUnitId: { type: String },
 }, { timestamps: true, collection: 'textbooks' });
 
 TextbookSchema.index({ classLevel: 1, subject: 1 });

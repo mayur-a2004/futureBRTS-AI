@@ -25,6 +25,7 @@ export interface IMinervaExam extends Document {
     board: string;
     grade_level: string;
     subject: string;
+    medium?: string; // the medium of the textbook the paper is written from
     total_marks: number;
     duration_minutes: number;
     sections: any[];
@@ -82,6 +83,7 @@ const MinervaExamSchema = new Schema({
     board: { type: String, default: '' },
     grade_level: { type: String, default: '' },
     subject: { type: String, default: '' },
+    medium: { type: String, default: '' },
     total_marks: { type: Number, default: 50 },
     duration_minutes: { type: Number, default: 60 },
     sections: { type: Schema.Types.Mixed, default: [] },

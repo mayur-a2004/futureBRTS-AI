@@ -2,6 +2,9 @@ import { Request, Response } from 'express';
 import LiveExamRoom, { ILiveExamQuestion } from './models/live_exam.model';
 import { logger } from '../../shared/utils/logger';
 import { questionsFromBook, questionErrorBody } from './bookQuestions';
+import { chapterChoiceOf, resolveChapter } from './curriculum/chapterSource';
+import { TextbookError } from './textbooks';
+const niceMedium = (m: string) => m ? m.charAt(0).toUpperCase() + m.slice(1).toLowerCase() : 'English';
 
 // The questions of a live exam: from the pages of the official textbook, each with its page, and
 // checked by the server (quote on the page, calculator, a second reading). No uploaded book for a
@@ -59,6 +62,21 @@ export const liveExamController = {
             const user = (req as any).user;
             if (!user) {
                 return res.status(401).json({ success: false, message: 'Unauthorized' });
+            }
+            // a chapter chosen from the curriculum (board → medium → class → subject → textbook →
+            // chapter): checked against DIKSHA on the server, its official PDF read, and the board /
+            // class / subject / chapter of the room taken from there (not from the browser)
+            if (req.body?.bookId || req.body?.unitId) {
+                const c = chapterChoiceOf({ board: req.body.board, medium: req.body.medium, class: req.body.standard, subject: req.body.subject, bookId: req.body.bookId, unitId: req.body.unitId });
+                if ('error' in c) return res.status(400).json({ success: false, code: 'VALIDATION_FAILED', message: c.error });
+                let ch;
+                try { ch = await resolveChapter(c, String(user._id || user.id)); }
+                catch (e: any) {
+                    if (e instanceof TextbookError) return res.status(e.status).json({ success: false, code: e.code, message: e.message }); // safe-error: typed user-facing error
+                    throw e;
+                }
+                req.body = { ...req.body, board: ch.board, standard: ch.classLevel, subject: ch.subject, topic: ch.chapterTitle, language: niceMedium(ch.medium),
+                    title: `${ch.subjectName} — Chapter ${ch.chapterNumber}: ${ch.chapterTitle}` };
             }
 
             const {

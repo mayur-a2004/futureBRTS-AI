@@ -18,6 +18,8 @@ import MinervaBuilderMaterial from './models/minerva_builder_material.model';
 import MinervaStudyTimeLog from './models/minerva_study_time_log.model';
 import MinervaSmartBoardSession from './models/minerva_smartboard_session.model';
 import { SpacedRepetitionEngine } from './spaced_repetition_engine';
+import { chapterChoiceOf, resolveChapter } from './curriculum/chapterSource';
+import { TextbookError } from './textbooks';
 import {
     detectStudentIntent,
     getMinervaChat,
@@ -1582,6 +1584,65 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
 
         } catch (err: any) {
             return sendError(res, err, 'exam-generate');
+        }
+    },
+
+    // ──────────────────────────────────────────
+    // 9b. A CHAPTER EXAM: board → medium → class → subject → textbook → chapter
+    // POST /api/minerva/exam/chapter  { board, medium, class, subject, bookId, unitId, total_marks }
+    // The chapter is checked against the curriculum master (DIKSHA); its official chapter PDF is read
+    // and every question is written from its pages (each names its page). No PDF → 404 NO_OFFICIAL_PDF.
+    // ──────────────────────────────────────────
+    generateChapterExam: async (req: Request | any, res: Response) => {
+        try {
+            const userId = req.user?.id || req.user?._id;
+            const choice = chapterChoiceOf(req.body);
+            if ('error' in choice) return res.status(400).json({ success: false, code: 'VALIDATION_FAILED', message: choice.error });
+            const marks = Number(req.body?.total_marks);
+            if (!Number.isFinite(marks) || marks < 5 || marks > 100) return res.status(400).json({ success: false, code: 'VALIDATION_FAILED', message: 'total_marks (the marks of the paper) must be from 5 to 100.' });
+
+            const ch = await resolveChapter(choice, String(userId));
+            const grade = `class_${ch.classLevel}`;
+            const language = ch.medium ? ch.medium.charAt(0).toUpperCase() + ch.medium.slice(1) : 'English';
+            // the student's study record of this chapter (the exam belongs to it)
+            const session = await MinervaStudySession.create({
+                userId, title: ch.chapterTitle, subject: ch.subject, board: ch.board, grade_level: grade, medium: ch.medium,
+                source_type: 'pdf', source_content: ch.textbook.sourceUrl, detected_board: ch.board, detected_grade: grade, detected_language: ch.medium,
+            });
+            let examData: any;
+            try {
+                examData = await generateExamPaper(session, [], [], 'chapter_test', marks, ch.board, grade, language);
+            } catch (err) {
+                await MinervaStudySession.deleteOne({ _id: session._id });
+                throw err;
+            }
+            const allQuestions: any[] = [];
+            let currentTotal = 0;
+            (examData.sections || []).forEach((section: any) => {
+                let sectionSum = 0;
+                (section.questions || []).forEach((q: any) => { allQuestions.push({ ...q, section: section.section_name }); currentTotal += q.marks || 0; sectionSum += q.marks || 0; });
+                section.section_marks = sectionSum;
+            });
+            if (!allQuestions.length) {
+                await MinervaStudySession.deleteOne({ _id: session._id });
+                return res.status(422).json({ success: false, code: 'NO_CHECKED_QUESTIONS', message: 'No question could be checked against the chapter pages. Try again.' });
+            }
+            const exam = await MinervaExam.create({
+                session_id: session._id, userId,
+                title: `${ch.subjectName} — Chapter ${ch.chapterNumber}: ${ch.chapterTitle}`,
+                exam_type: 'chapter_test', board: ch.board, grade_level: grade, subject: ch.subject, medium: ch.medium,
+                total_marks: currentTotal, duration_minutes: examData.duration_minutes,
+                sections: examData.sections || [], questions: allQuestions,
+            });
+            return res.json({
+                success: true,
+                exam: examForStudent(exam.toObject()),
+                source: { textbook: ch.textbookName, chapter: `Chapter ${ch.chapterNumber}: ${ch.chapterTitle}`, pdf: ch.textbook.sourceUrl, pages: ch.textbook.pageCount },
+                message: `${allQuestions.length} questions from the official chapter PDF; each names its page.`,
+            });
+        } catch (err: any) {
+            if (err instanceof TextbookError) return res.status(err.status).json({ success: false, code: err.code, message: err.message }); // safe-error: typed user-facing error
+            return sendError(res, err, 'exam-chapter');
         }
     },
 

@@ -297,6 +297,17 @@ const MinervaExamPage: React.FC = () => {
                         return null;
                     })()}
 
+                    <div className="mt-6 flex flex-wrap justify-center gap-2">
+                        <button data-testid="result-print" onClick={() => navigate(`/future-education/exam/${id}/print?part=result`)}
+                            className="px-4 py-2 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-xs font-bold text-gray-200">
+                            📄 Marked paper as PDF
+                        </button>
+                        <button onClick={() => navigate(`/future-education/exam/${id}/print?part=paper`)}
+                            className="px-4 py-2 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-xs font-bold text-gray-200">
+                            📄 Question paper as PDF
+                        </button>
+                    </div>
+
                     {/* Official School-like Report Card */}
                     <div className="mt-8 mb-8 text-left bg-[#05040a]/80 border border-indigo-500/25 rounded-3xl p-6 shadow-2xl relative overflow-hidden backdrop-blur-2xl">
                         {/* Blueprint grid overlay */}

@@ -1,3 +1,4 @@
+import { dikshaBoards } from './curriculum/diksha';
 import mongoose from 'mongoose';
 import { Textbook, TextbookPage } from './models/textbook.model';
 import { classOf } from './textbooks';
@@ -64,7 +65,9 @@ export type AskFn = (messages: ChatMessage[], o: LlmOptions) => Promise<LlmResul
 // ── matching a book to the wanted board / subject ────────────────────────────────────────────
 const key = (v: any) => String(v ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const BOARD_ALIAS: Record<string, string> = { cbse: 'ncert', ncert: 'ncert', ncertcbse: 'ncert', cbsencert: 'ncert', gujaratboard: 'gseb', gshseb: 'gseb', gseb: 'gseb', maharashtraboard: 'msbshse', msbshse: 'msbshse', icse: 'cisce', cisce: 'cisce', kseeb: 'kseab', kseab: 'kseab', ktbs: 'kseab', karnatakaboard: 'kseab' };
-const boardKey = (b: string) => BOARD_ALIAS[key(b)] || key(b);
+// a board written as the school knows it ("GSEB", "Gujarat board") or as DIKSHA names it
+// ("State (Gujarat)") is the same board
+const boardKey = (b: string) => { const d = dikshaBoards(b); const k = d.length ? key(d[0]) : key(b); return BOARD_ALIAS[k] || k; };
 const SUBJECT_ALIAS: Record<string, string> = { maths: 'mathematics', math: 'mathematics', ganit: 'mathematics', ganith: 'mathematics', vigyan: 'science', evs: 'environmentalstudies' };
 const subjectKey = (s: string) => SUBJECT_ALIAS[key(s)] || key(s);
 export const sameBoard = (a: string, b: string) => { const x = boardKey(a), y = boardKey(b); return !!x && !!y && (x === y || x.includes(y) || y.includes(x)); };
@@ -104,7 +107,9 @@ export const findBookPages = async (p: { board: string; standard: string; subjec
     if (topic) {
         // a book (chapter PDF) whose chapter name is the topic: its pages in order
         const t = key(topic);
-        const chapterBooks = books.filter((b: any) => b.chapterName && (key(b.chapterName) === t || key(b.chapterName).includes(t) || t.includes(key(b.chapterName))));
+        // the chapter with exactly this name first ("Light" must not also take "Light: Reflection")
+        const exact = books.filter((b: any) => b.chapterName && key(b.chapterName) === t);
+        const chapterBooks = exact.length ? exact : books.filter((b: any) => b.chapterName && (key(b.chapterName).includes(t) || t.includes(key(b.chapterName))));
         if (chapterBooks.length) {
             rows = await TextbookPage.find({ bookId: { $in: chapterBooks.map((b: any) => b._id) } }).sort({ page: 1 }).lean();
         } else {

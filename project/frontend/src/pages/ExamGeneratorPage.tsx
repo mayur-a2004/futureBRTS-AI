@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { BOARDS, STANDARDS, STANDARD_SUBJECTS_MAP, SUBJECTS, isSchoolStandard } from './minerva/MinervaQuizBattlePage';
 import { useI18n } from '@/i18n';
+import { printPaper } from '../utils/printPaper';
 
 const ExamGeneratorPage: React.FC = () => {
   const { t } = useI18n();
@@ -208,23 +209,10 @@ const ExamGeneratorPage: React.FC = () => {
         }
     };
 
-    const downloadQuestionPaper = () => {
-        if (!examId) return;
-        const url = `/api/exam/${examId}/pdf?mode=question`;
-        window.open(url, '_blank');
-    };
-
-    const downloadAnswerKey = () => {
-        if (!examId) return;
-        const url = `/api/exam/${examId}/pdf?mode=answer`;
-        window.open(url, '_blank');
-    };
-
-    const downloadBothPDFs = () => {
-        downloadQuestionPaper();
-        setTimeout(() => {
-            downloadAnswerKey();
-        }, 500);
+    // the paper on the screen, printed by the browser: "Save as PDF" makes the PDF in any language
+    const printThePaper = (withAnswers: boolean) => {
+        const problem = printPaper(document.getElementById('printable-exam'), { withAnswers, title: generatedExam?.title || 'Exam paper' });
+        if (problem) alert(problem);
     };
 
     return (
@@ -759,22 +747,16 @@ const ExamGeneratorPage: React.FC = () => {
                             {editMode ? 'Save Edits' : 'Edit Paper Details'}
                         </button>
                         <button 
-                            onClick={downloadQuestionPaper}
+                            onClick={() => printThePaper(false)}
                             className="px-6 py-3 bg-teal-600 text-white font-bold rounded hover:bg-teal-500 transition-colors shadow-lg"
                         >
-                            Download Question Paper
+                            Question paper (PDF / print)
                         </button>
                         <button 
-                            onClick={downloadAnswerKey}
+                            onClick={() => printThePaper(true)}
                             className="px-6 py-3 bg-emerald-600 text-white font-bold rounded hover:bg-emerald-500 transition-colors shadow-lg"
                         >
-                            Download Answer Key
-                        </button>
-                        <button 
-                            onClick={downloadBothPDFs}
-                            className="px-6 py-3 bg-red-600 text-white font-bold rounded hover:bg-red-500 transition-colors shadow-lg"
-                        >
-                            Download Both
+                            Answer key (PDF / print)
                         </button>
                         <button 
                             onClick={() => {
