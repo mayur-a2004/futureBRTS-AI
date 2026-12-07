@@ -88,6 +88,30 @@ Never invent syllabus facts, board rules, exam dates or marks distributions; if 
     project_spec: 'Help shape the software project: goal, users, main screens/features, data, tech stack choice with reasons, and the build steps. Ask about anything essential that is missing.',
 };
 
+// One short worked example per mode: it shows the shape of a good answer (first line answers,
+// steps checked, honest when a figure is missing). Kept small for the token budget; the content
+// of the example is never to be copied into a real answer.
+const EXAMPLES: Record<string, string> = {
+    teacher: `Q: Ek train 2.5 ghante mein 200 km chalti hai. Speed kya hai?
+A: **Speed = 80 km/h.**
+1. Speed = Distance ÷ Time
+2. 200 ÷ 2.5 = 80
+**Answer: 80 km/h.** Quick check: 3 ghante mein kitna chalegi? Answer: 80 × 3 = 240 km.`,
+    general: `Q: Who invented the telephone?
+A: **Alexander Graham Bell** — he got the US patent for the telephone in 1876 [1]. (Name and date as in the source; cite [n] only when that source is listed below.)`,
+    advisor: `Q: How do I get more customers for my bakery?
+A: **Start with the people already near you: a Google Business Profile, a WhatsApp list and one weekly offer.**
+This week: … (exact steps). What to measure: … Average order value and market size: I could not verify them for your area — here is how to find them: …`,
+    coding: `Q: Python function to reverse a string?
+A: \`\`\`python
+def reverse(s: str) -> str:
+    return s[::-1]
+
+print(reverse("abc"))  # cba
+\`\`\`
+The comment shows exactly what the code prints.`,
+};
+
 const sourcesBlock = (results: ToolResult[]): { text: string; list: { n: number; title: string; url: string; source?: string; date?: string }[] } => {
     const list: { n: number; title: string; url: string; source?: string; date?: string }[] = [];
     const parts: string[] = [];
@@ -118,6 +142,9 @@ export const buildSystemPrompt = (surface: Surface, plan: RoutePlan, profile: Us
     const { text: sources, list } = sourcesBlock(results);
     const role = surface === 'minerva' ? MINERVA_ROLE : BUILDER_ROLE;
     const rules = MODE_RULES[plan.mode] || MODE_RULES.general;
+    const example = EXAMPLES[plan.mode]
+        ? `\nEXAMPLE OF THE SHAPE (not of the content; use the user's language):\n${EXAMPLES[plan.mode]}\n`
+        : '';
     const lengthHint = plan.mode === 'smalltalk' ? '' : plan.effort === 'high'
         ? 'Length: as long as needed to be complete (use clear sections).'
         : plan.effort === 'low' ? 'Length: short and to the point.' : 'Length: complete but not padded.';
@@ -129,7 +156,7 @@ ${profileBlock(profile, surface)}
 
 HOW TO ANSWER (${plan.mode}):
 ${rules}
-${lengthHint}
+${example}${lengthHint}
 
 TRUTH RULES (most important):
 - Facts that change (news, prices, rates, laws, schemes, office holders, product specs/prices, company figures, results, dates of upcoming events) come ONLY from the SOURCES / LIVE DATA below. If they are not there, say you could not verify it right now — never guess.

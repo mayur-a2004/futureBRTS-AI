@@ -7,7 +7,8 @@
         "build": "tsc",
         "start": "node dist/server.js",
         "test": "npm run build && node --test tests/*.test.mjs",
-        "check:guides": "node scripts/check-guide-routes.mjs"
+        "check:guides": "node scripts/check-guide-routes.mjs",
+        "eval:gate": "npm run build && node tests/chat-eval/run.mjs --gate"
     },
     "dependencies": {
         "@types/archiver": "^7.0.0",

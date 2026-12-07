@@ -375,7 +375,31 @@ const profile = [
     M('profile', 'aur iska example do', { all: [['photosynthesis', 'Photosynthesis', 'प्रकाश', 'plant', 'Plant', 'paudh', 'paudhe', 'leaf', 'patti']] }, { history: [{ role: 'user', content: 'photosynthesis kya hai' }, { role: 'assistant', content: 'Photosynthesis woh process hai jisme paudhe sunlight, paani aur CO2 se glucose aur oxygen banate hain.' }] }),
 ];
 
+// The calculator, Wikipedia facts and official sources (added after the first run; ids 301+).
+const accuracy = [
+    B('accuracy', 'Mere 5 lakh ke loan pe 9% interest 5 saal ka EMI kitna hoga?', { num: 10379, lang: 'Hinglish' }),
+    M('accuracy', 'What is 15% of 2400?', { num: 360 }),
+    B('accuracy', 'SIP of 5000 per month at 12% for 10 years — what is the final amount?', { all: [['11,61', '11.6', '1,161', '11.61', '1161']] }),
+    B('accuracy', 'GST on 1000 rupees at 18% kitna hoga?', { num: 180 }),
+    M('accuracy', 'A train covers 360 km in 4.5 hours. What is its speed?', { num: 80 }),
+    M('accuracy', 'Find the compound interest on 10000 at 10% per year for 2 years.', { num: 2100 }),
+    M('accuracy', 'Bharat ka rashtriya pashu kaun sa hai?', { all: [['tiger', 'Tiger', 'बाघ', 'bagh', 'baagh']], tools: ['wiki'], lang: 'Hinglish' }),
+    M('accuracy', 'Who invented the telephone?', { all: [['Bell']], tools: ['wiki'] }),
+    B('accuracy', 'What is the capital of Gujarat?', { all: [['Gandhinagar']] }),
+    M('accuracy', 'Who was the first Prime Minister of India?', { all: [['Nehru']], tools: ['wiki'] }),
+    B('accuracy', 'Current RBI repo rate kya hai?', { liveOrHonest: true }),
+    B('accuracy', 'Mere restaurant ke Google reviews kaise badhau?', { none: ['for customers who leave a review', 'for every review', 'in exchange for a review', 'discount for a review', 'off for a review'] }),
+];
+
 export const QUESTIONS = [
     ...smalltalk, ...datetime, ...news, ...market, ...fx, ...weather, ...maths, ...science, ...gk,
     ...advisor, ...warRoom, ...planner, ...coding, ...writing, ...honesty, ...language, ...profile,
+    ...accuracy,
 ].map((q, i) => ({ id: i + 1, ...q }));
+
+// The release gate: a small fixed set (the first 2 questions of each category + every accuracy
+// question), run fresh before a release; the release waits when fewer than --min pass.
+export const GATE_IDS = (() => {
+    const seen = {};
+    return QUESTIONS.filter(q => q.cat === 'accuracy' || (seen[q.cat] = (seen[q.cat] || 0) + 1) <= 2).map(q => q.id);
+})();

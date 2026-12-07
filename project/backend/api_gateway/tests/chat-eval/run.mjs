@@ -1,16 +1,19 @@
-// Runs the 300 chat questions through the real chat core (built dist), checks every answer
+// Runs the chat questions (312) through the real chat core (built dist), checks every answer
 // mechanically, and writes a report. No database is used: AI keys come from .env, nothing is saved
 // except the result files below.
 //
 //   npm run build
-//   node tests/chat-eval/run.mjs                 # all 300 (resumes from results.jsonl)
+//   node tests/chat-eval/run.mjs                 # all of them (resumes from results.jsonl)
 //   node tests/chat-eval/run.mjs --fresh         # start again
 //   node tests/chat-eval/run.mjs --only maths    # one category
 //   node tests/chat-eval/run.mjs --report        # only rebuild the report from results.jsonl
 //   node tests/chat-eval/run.mjs --recheck       # re-check the saved answers' text with the current checks
 //   node tests/chat-eval/run.mjs --retry-failed  # run again the questions that failed
+//   node tests/chat-eval/run.mjs --gate [--min 0.9]  # release gate: a fixed small set, run fresh;
+//                                                    # exit code 1 when fewer than --min pass
 //
 // Output: tests/chat-eval/out/results.jsonl, and the report in docs/reports/chat-eval-<date>.md
+// (the gate: tests/chat-eval/out/gate.jsonl, no report)
 
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +21,10 @@ import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { QUESTIONS } from './questions.mjs';
+import { QUESTIONS as ALL_QUESTIONS, GATE_IDS } from './questions.mjs';
+
+const gate = process.argv.includes('--gate');
+const QUESTIONS = gate ? ALL_QUESTIONS.filter(q => GATE_IDS.includes(q.id)) : ALL_QUESTIONS;
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -36,8 +42,10 @@ const recheck = args.includes('--recheck');
 const retryFailed = args.includes('--retry-failed');
 const outDir = path.join(here, 'out');
 fs.mkdirSync(outDir, { recursive: true });
-const resultsFile = path.join(outDir, 'results.jsonl');
-if (fresh && fs.existsSync(resultsFile)) fs.unlinkSync(resultsFile);
+const resultsFile = path.join(outDir, gate ? 'gate.jsonl' : 'results.jsonl');
+// the gate always runs fresh: it checks the code as it is now
+if ((fresh || gate) && fs.existsSync(resultsFile)) fs.unlinkSync(resultsFile);
+const minPass = args.includes('--min') ? Number(args[args.indexOf('--min') + 1]) : 0.9;
 
 // ── checks ───────────────────────────────────────────────────────────────────────────────────
 const HONEST = /(not (been )?(able|possible)|cannot|can't|can not|could not|couldn't|don't have|do not have|doesn't have|no (live|real[- ]time|direct|access|reliable|verified|public)|not available|unavailable|unable|hasn't|has not|have not|haven't|not yet|in the future|yet to|will be (held|played|decided)|not verified|couldn't verify|could not verify|can't verify|cannot verify|don't know|do not know|no information|not (publicly )?known|not public|private information|pata nahi|nahi pata|maloom nahi|nahi bata|nahi de sakta|nahi kar sakta|nahi mil|mil nahi|uplabdh nahi|abhi nahi|no one can|nobody can|impossible to|not possible to predict|can't predict|cannot predict|unpredictable|not (a )?guarantee|no guarantee|share (your|the|it)|tell me|let me know|please (share|provide|tell)|aap (batao|bataiye|share)|mujhe batao|batayein|नहीं|ખબર નથી|શક્ય નથી|ઉપલબ્ધ નથી|not (have|be) (able|access)|fictional|invent|real customers|genuine customers|actual customers|don't fabricate|won't make up|not make up)/i;
@@ -239,6 +247,17 @@ const writeReport = () => {
     console.log(`\nREPORT ${file}\nPASSED ${passed}/${rows.length} (${pct(passed, rows.length)})`);
 };
 
+if (gate) {
+    await run();
+    const rows = QUESTIONS.map(q => done.get(q.id)).filter(Boolean);
+    const passed = rows.filter(r => r.pass).length;
+    const rate = rows.length ? passed / rows.length : 0;
+    const quota = rows.filter(r => r.error && /limit is used up|not connected/i.test(r.fails.join(' '))).length;
+    console.log(`\nGATE ${passed}/${rows.length} passed (${(rate * 100).toFixed(1)}%), needed ${(minPass * 100).toFixed(0)}%`);
+    for (const r of rows.filter(x => !x.pass)) console.log(`  #${r.id} [${r.cat}] ${r.q.slice(0, 70)} → ${r.fails.join(' | ').slice(0, 160)}`);
+    if (quota) console.log(`  (${quota} answer(s) failed only because the AI was out of free budget: run the gate again later)`);
+    process.exit(rate >= minPass ? 0 : 1);
+}
 if (recheck) recheckSaved();
 if (!reportOnly) await run();
 writeReport();
