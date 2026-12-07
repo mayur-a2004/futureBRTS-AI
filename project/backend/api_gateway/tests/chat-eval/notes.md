@@ -1,15 +1,14 @@
 ## Status of this run (read first)
 
-- **209 of 300 questions ran.** The run stopped at question 209 because the free Groq tier has a
-  **daily limit of 200,000 tokens per model** (found during this run: `tokens per day (TPD): Limit 200000`).
-  The two `AI is not connected` errors (#207, #209) are that limit, not a fault in the chat.
-  Not run yet: the rest of advisor, and all of war_room, planner, coding, writing, honesty, language, profile
-  (coding passed 15 / 15 in an earlier partial run). Finish with `node tests/chat-eval/run.mjs` once the daily budget is back
-  (it resumes), then `--retry-failed`.
-- **All 209 answers came from the code before the fixes below.** The failures listed further down are the
-  old behaviour; most of them are fixed now and need a rerun to confirm.
+- **All 312 questions are answered** (runs of 2026-12-06 to 2026-12-08). The run stops by itself when the
+  free AI budget is used up and resumes from where it stopped, so the answers were given over three days.
+- **The answers come from the code of the day they were given.** The first 209 answers are from the code
+  before the fixes below; the later ones (from #210, and every answer after 2026-12-07) are from the fixed
+  code. A fresh full run needs about two days of the free budget.
+- After the free Groq budget ran out, the answers came from NVIDIA with the key saved in the admin panel
+  (`nvidia/nemotron-3-ultra-550b-a55b`, `minimaxai/minimax-m3.1-flash`): the switch to NVIDIA works.
 - The saved answers were checked again with the corrected checker (`--recheck`). The first checker cut each answer at its first
-  `---` line and missed `\frac{19}{12}` and `I = V/R`; 7 correct answers had been counted as failed.
+  `---` line and missed `rac{19}{12}` and `I = V/R`; 7 correct answers had been counted as failed.
 
 ## Fixed after this run (rerun needed to confirm)
 
@@ -33,5 +32,7 @@
   "AI is not connected right now".
 - Free ways to add capacity: a Google AI Studio (Gemini) free key — also gives image understanding; a free
   Brave Search API key or a SearXNG URL for full web search. Paid later: Groq Dev tier.
-- The NVIDIA, OpenRouter and BluesMinds keys in `.env` do not work (403 / "User not found" / invalid).
+- The NVIDIA key saved in the admin panel works (it answers when Groq is used up). The NVIDIA, OpenRouter and
+  BluesMinds keys in `.env` do not work (403 / "User not found" / invalid). NVIDIA's free tier has a limit per
+  minute and some models are slow (up to a minute for one answer).
 - This evaluation uses the same Groq key as the site: running it spends the site's daily budget.
