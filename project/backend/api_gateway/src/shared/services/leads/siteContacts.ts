@@ -123,12 +123,14 @@ export const extractContacts = (html: string, pageUrl: string) => {
     $('address').each((_, el) => { const t = $(el).text().replace(/\s+/g, ' ').trim(); if (t.length > 10 && t.length < 300) out.addresses.add(t); });
 
     $('script, style, noscript, svg').remove();
-    const text = $('body').text().replace(/\s+/g, ' ');
+    // every tag becomes a space, so the text of two elements never runs together ("x@y.com" + "Local")
+    const text = ($('body').html() || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ').replace(/&amp;/gi, '&').replace(/\s+/g, ' ');
     for (const m of text.match(EMAIL) || []) out.emails.add(m.toLowerCase());
     for (const m of text.match(PHONE_TEXT) || []) { const p = normalisePhone(m); if (p) out.phones.add(p); }
     if (!out.name) out.name = ($('meta[property="og:site_name"]').attr('content') || '').trim();
 
-    const emails = [...out.emails].filter(e => /^[^@\s]+@[^@\s]+\.[a-z]{2,24}$/i.test(e) && !NOT_EMAIL.test(e));
+    const emails = [...new Set([...out.emails].map(e => e.replace(/^[^a-z0-9]+/i, '')))]
+        .filter(e => /^[a-z0-9][^@\s]*@[^@\s]+\.[a-z]{2,24}$/i.test(e) && !NOT_EMAIL.test(e));
     return { name: out.name, emails, phones: [...out.phones], socials: [...out.socials], addresses: [...out.addresses], links: out.links, title: $('title').text().trim() };
 };
 

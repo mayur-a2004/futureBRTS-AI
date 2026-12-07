@@ -1,5 +1,5 @@
 import { Outlet, Link, useLocation, useNavigate } from "react-router-dom"
-import { LayoutDashboard, Zap, LogOut, Clock, Menu, MessageSquare, Map, CheckSquare, Edit2, Check, MoreHorizontal, Trash2, Share2, Pin, Archive, FolderInput, Sparkles, PanelLeftClose, PanelLeftOpen, Settings, User, ChevronRight, ShieldCheck, FileText, GraduationCap, Award, Swords, Sun, Moon, Monitor, Smartphone, Tablet, RotateCcw } from "lucide-react"
+import { LayoutDashboard, Zap, LogOut, Clock, Menu, MessageSquare, Map, CheckSquare, Edit2, Check, MoreHorizontal, Trash2, Share2, Pin, Archive, FolderInput, Sparkles, PanelLeftClose, PanelLeftOpen, Settings, User, ChevronRight, ShieldCheck, FileText, GraduationCap, Award, Swords, Sun, Moon, Monitor, Smartphone, Tablet, RotateCcw, Search } from "lucide-react"
 import { useAuth } from "@/context/AuthContext"
 import { useI18n } from "@/i18n"
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
@@ -477,17 +477,18 @@ export default function Layout() {
         { name: t('nav.dashboard'), path: "/dashboard", icon: <LayoutDashboard size={20} /> },
         { name: t('nav.futureEducation'), path: "/future-education", icon: <GraduationCap size={20} /> },
         { name: t('nav.builder'), path: "/builder", icon: <Zap size={20} /> },
+        { name: 'Lead Finder', path: "/leads", icon: <Search size={20} /> },
     ];
 
     if (!isFutureEd && user?.role === 'admin') {
         navItems.push({ name: t('nav.genesisAdmin'), path: "/admin", icon: <ShieldCheck size={20} className="text-orange-400" /> });
     }
 
-    const xp = futureEdStats ? (futureEdStats.completed_topics * 200 + futureEdStats.total_exams_taken * 300 + futureEdStats.total_study_minutes * 5) : 650;
+    const xp = futureEdStats ? (futureEdStats.completed_topics * 200 + futureEdStats.total_exams_taken * 300 + futureEdStats.total_study_minutes * 5) : 0;
     const level = Math.floor(xp / 1000) + 1;
     const levelProgressXp = xp % 1000;
     const levelProgressPercent = (levelProgressXp / 1000) * 100;
-    const gold = futureEdStats ? (futureEdStats.completed_topics * 50 + futureEdStats.total_exams_taken * 100 + futureEdStats.streak_days * 10) : 320;
+    const gold = futureEdStats ? (futureEdStats.completed_topics * 50 + futureEdStats.total_exams_taken * 100 + futureEdStats.streak_days * 10) : 0;
 
     return (
         <div className="flex h-screen text-white overflow-hidden font-sans relative bg-black">

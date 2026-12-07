@@ -27,6 +27,7 @@ import collageProjectRoutes from './modules/collage_project/collage_project.rout
 import guestRoutes from './modules/guest/guest.routes';
 import growthRoutes from './modules/growth/growth.routes';
 import warRoomRoutes from './modules/war_room/war_room.routes';
+import leadsRoutes from './modules/leads/leads.routes';
 import { tokenGuard } from './shared/middleware/token.middleware';
 import minervaRoutes from './modules/minerva/minerva.routes';
 
@@ -140,6 +141,7 @@ app.use('/api/collage-project', collageProjectRoutes);
 app.use('/api/guest', guestRoutes);
 app.use('/api/growth', growthRoutes);
 app.use('/api/war-room', warRoomRoutes);
+app.use('/api/leads', leadsRoutes);
 console.log('✅ Routes Mounted: /api/war-room');
 
 // 🎓 MINERVA & FUTURE EDUCATION OS MODULE

@@ -37,6 +37,7 @@ const PromptWorkspace = lazy(() => import('./pages/workspace/PromptWorkspace'));
 const Resume = lazy(() => import('./pages/resume/Resume'));
 const History = lazy(() => import('./pages/history/History'));
 const Builder = lazy(() => import('./pages/builder/Builder'));
+const LeadFinderPage = lazy(() => import('./pages/leads/LeadFinderPage'));
 const BusinessWarRoom = lazy(() => import('./pages/war-room/BusinessWarRoom'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
@@ -410,6 +411,7 @@ function App() {
                                                             <Route path="projects/:id" element={<ProjectEdit />} />
                                                             <Route path="projects/live/:id" element={<FactoryLiveTracking />} />
                                                             <Route path="workspace" element={<PromptWorkspace />} />
+                                                            <Route path="leads" element={<LeadFinderPage />} />
                                                             <Route path="prediction" element={<Prediction />} />
                                                             <Route path="skill-gap" element={<SkillGap />} />
                                                             <Route path="roadmap" element={<Roadmap />} />
