@@ -11,7 +11,7 @@ export type Surface = 'builder' | 'minerva';
 export type Mode =
     | 'smalltalk' | 'general' | 'teacher' | 'advisor' | 'war_room' | 'news' | 'market'
     | 'weather' | 'fx' | 'planner' | 'coding' | 'writing' | 'project_spec';
-export type ToolName = 'news' | 'web' | 'wiki' | 'stock' | 'fx' | 'weather' | 'youtube' | 'arxiv';
+export type ToolName = 'news' | 'web' | 'wiki' | 'stock' | 'fx' | 'weather' | 'youtube' | 'arxiv' | 'disaster' | 'satellite' | 'map';
 
 export interface RoutePlan {
     mode: Mode;
@@ -32,7 +32,7 @@ export interface RoutePlan {
 }
 
 const MODES: Mode[] = ['smalltalk', 'general', 'teacher', 'advisor', 'war_room', 'news', 'market', 'weather', 'fx', 'planner', 'coding', 'writing', 'project_spec'];
-const TOOLS: ToolName[] = ['news', 'web', 'wiki', 'stock', 'fx', 'weather', 'youtube', 'arxiv'];
+const TOOLS: ToolName[] = ['news', 'web', 'wiki', 'stock', 'fx', 'weather', 'youtube', 'arxiv', 'disaster', 'satellite', 'map'];
 
 const ROUTER_PROMPT = (surface: Surface, now: string) => `You route questions for an AI assistant (${surface === 'minerva' ? 'Minerva, a 24/7 personal teacher' : 'FutureBuilder, a senior business / career / life mentor'}).
 Current time in India: ${now}.
@@ -44,7 +44,7 @@ Read the LAST user message (earlier turns only give context) and return ONLY a J
  "news_topic": "TOP|WORLD|NATION|BUSINESS|TECHNOLOGY|SCIENCE|HEALTH|SPORTS|ENTERTAINMENT or a short search phrase, '' if no news",
  "stock_queries": ["company / index / commodity / crypto names whose live price is needed"],
  "fx": {"from":"USD","to":"INR"} or null,
- "place": "city for weather, '' if none",
+ "place": "the city/town/country for weather, disaster, satellite or map, '' if none",
  "language": "the language/style to answer in: English, Hinglish (Hindi in Latin letters), Hindi, Gujarati, ...",
  "effort": "low|medium|high (high = multi-step maths/logic/code/strategy)",
  "subject": "subject or domain, '' if none",
@@ -72,6 +72,9 @@ Tool guide:
 - wiki for any fact question with one right answer about a named person/place/thing/event/symbol (who/what/which/when/where, capitals, national symbols, inventors, founders, dates in history). search_query = the English Wikipedia article to read (e.g. "National symbols of India", "Photosynthesis").
 - youtube only if the user asks for a video, or for a teacher answer on a concept where a video helps.
 - arxiv only for research papers.
+- disaster for earthquakes, wildfires, cyclones/storms, floods, volcanoes happening now or recently (USGS + NASA). Set place when one is named.
+- satellite when the user wants to SEE a place from space / a satellite picture / clouds, smoke or floods over a place (NASA). Set place.
+- map for where a place, landmark or address is, or what is at a place (OpenStreetMap). search_query = the place name.
 - Timeless knowledge (maths, grammar, coding, how-to, advice) needs no tool; arithmetic goes in calc.
 Language: if the user writes Hindi words in Latin letters (e.g. "kya", "kaise", "batao", "mera"), answer language is Hinglish. Devanagari → Hindi. Gujarati script → Gujarati. Otherwise English.`;
 
@@ -137,6 +140,10 @@ export const rulePlan = (msg: string, surface: Surface): RoutePlan => {
         const name = m.replace(/\b(share|stock|price|rate|today|aaj|ka|ki|ke|kya|hai|he|what|is|the|of|current|live|now|abhi)\b/gi, ' ').replace(/[?!.]/g, ' ').replace(/\s+/g, ' ').trim();
         return { ...plan, mode: 'market', tools: ['stock'], stock_queries: name ? [name] : [] };
     }
+    const placeIn = m.match(/\b(?:in|at|of|near|ka|ki|ke|me|mein|par)\s+([A-Z][a-zA-Z]+(?:\s[A-Z][a-zA-Z]+)?)/)?.[1] || m.match(/\b([A-Z][a-z]{2,}(?:\s[A-Z][a-z]{2,})?)\b/)?.[1] || '';
+    if (/\b(satellite|setelite|sattelite|from space|space se)\b/i.test(low)) return { ...plan, tools: placeIn ? ['satellite'] : [], place: placeIn, ask_back: placeIn ? '' : 'Which place should I show?' };
+    if (/\b(earthquakes?|bhukamp|bhookamp|tremors?|wildfires?|forest fires?|cyclones?|toofan|tufan|floods?|baadh|volcano(es)?|tsunami)\b/i.test(low)) return { ...plan, tools: ['disaster'], place: placeIn };
+    if (/\b(where is|kahan hai|kaha hai|kaha he|location of|address of|map of|naksha)\b/i.test(low)) return { ...plan, tools: ['map'], search_query: placeIn || m.slice(0, 80) };
     if (/\b(latest|today|current|recent|2025|2026|abhi|aaj)\b/.test(low)) plan.tools = ['web'];
     return plan;
 };

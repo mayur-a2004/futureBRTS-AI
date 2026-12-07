@@ -139,6 +139,25 @@ const braveSearch = async (q: string, key: string, max: number): Promise<SourceI
     } catch { return []; } finally { clearTimeout(t); }
 };
 
+/** Tavily search (AI-ready results with page text; free plan: 1,000 searches a month). */
+const tavilySearch = async (q: string, key: string, max: number): Promise<SourceItem[]> => {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 12000);
+    try {
+        const res = await fetch('https://api.tavily.com/search', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+            body: JSON.stringify({ query: q, max_results: max, search_depth: 'basic', include_answer: false }),
+            signal: ctrl.signal,
+        });
+        if (!res.ok) return [];
+        const j: any = await res.json();
+        return (j?.results || []).slice(0, max).map((r: any) => ({
+            title: String(r.title || ''), url: r.url, source: hostName(r.url), date: r.published_date || '', text: String(r.content || ''),
+        }));
+    } catch { return []; } finally { clearTimeout(t); }
+};
+
 const searxSearch = async (q: string, base: string, max: number): Promise<SourceItem[]> => {
     const j = await getJson(`${base.replace(/\/$/, '')}/search?q=${encodeURIComponent(q)}&format=json&language=en-IN`, 9000);
     return (j?.results || []).slice(0, max).map((r: any) => ({
@@ -155,25 +174,28 @@ const ddgInstant = async (q: string): Promise<SourceItem[]> => {
     return out;
 };
 
-let searchKeys: { brave: string; searx: string; at: number } | null = null;
+let searchKeys: { brave: string; tavily: string; searx: string; at: number } | null = null;
 const getSearchKeys = async () => {
     if (searchKeys && Date.now() - searchKeys.at < 60000) return searchKeys;
     let brave = '';
+    let tavily = '';
     let searx = '';
     try {
         brave = String(await getDynamicConfig('BRAVE_SEARCH_API_KEY', '') || '');
+        tavily = String(await getDynamicConfig('TAVILY_API_KEY', '') || '');
         searx = String(await getDynamicConfig('SEARXNG_URL', '') || '');
     } catch {
         brave = process.env.BRAVE_SEARCH_API_KEY || '';
+        tavily = process.env.TAVILY_API_KEY || '';
         searx = process.env.SEARXNG_URL || '';
     }
-    searchKeys = { brave, searx, at: Date.now() };
+    searchKeys = { brave, tavily, searx, at: Date.now() };
     return searchKeys;
 };
 
 export const webSearchStatus = async () => {
     const k = await getSearchKeys();
-    return k.brave ? 'brave' : k.searx ? 'searxng' : 'basic';
+    return k.brave ? 'brave' : k.tavily ? 'tavily' : k.searx ? 'searxng' : 'basic';
 };
 
 /** The text of a public page (the safe reader: public addresses only, checked on every redirect). */
@@ -193,6 +215,8 @@ export const webTool = async (query: string, max = 6, readTop = 2): Promise<Tool
         let items: SourceItem[] = [];
         let engine = 'basic';
         if (keys.brave) { items = await braveSearch(q, keys.brave, max); engine = 'brave'; }
+        // Tavily is the second engine: it answers when Brave is not set, fails or its month is used up
+        if (!items.length && keys.tavily) { items = await tavilySearch(q, keys.tavily, max); engine = 'tavily'; }
         if (!items.length && keys.searx) { items = await searxSearch(q, keys.searx, max); engine = 'searxng'; }
         if (!items.length) {
             // no full web search connected: official free answers + recent news on the query
@@ -205,7 +229,7 @@ export const webTool = async (query: string, max = 6, readTop = 2): Promise<Tool
             const seen = new Set<string>();
             items = [...ia, ...gov.items, ...news.items].filter(i => !seen.has(i.title) && seen.add(i.title)).slice(0, max);
         }
-        if (!items.length) return { tool: 'web', ok: false, items: [], note: engine === 'basic' ? 'full web search is not connected (add a free BRAVE_SEARCH_API_KEY or SEARXNG_URL) and no news/instant answer matched' : 'web search found nothing' };
+        if (!items.length) return { tool: 'web', ok: false, items: [], note: engine === 'basic' ? 'full web search is not connected (add a free BRAVE_SEARCH_API_KEY, TAVILY_API_KEY or SEARXNG_URL) and no news/instant answer matched' : 'web search found nothing' };
         // the text of the top pages, so the answer rests on more than a one-line snippet
         if (engine !== 'basic') {
             const pages = await Promise.all(items.slice(0, readTop).map(i => readPage(i.url, 1500)));
@@ -441,7 +465,7 @@ export const arxivTool = async (query: string, max = 4): Promise<ToolResult> => 
 };
 
 // ── admin panel: is a search source connected and does it answer? ────────────────────────────
-export const LIVE_SOURCE_SETTINGS = ['BRAVE_SEARCH_API_KEY', 'SEARXNG_URL'] as const;
+export const LIVE_SOURCE_SETTINGS = ['BRAVE_SEARCH_API_KEY', 'TAVILY_API_KEY', 'SEARXNG_URL'] as const;
 export type LiveSourceSetting = typeof LIVE_SOURCE_SETTINGS[number];
 
 /** Asks the source itself with a real search; the key/URL saved in the admin panel (or .env) is used. */
@@ -452,6 +476,11 @@ export const testLiveSource = async (name: LiveSourceSetting): Promise<{ ok: boo
         if (!k.brave) return { ok: false, message: 'No Brave Search key is saved.' };
         const items = await braveSearch('India', k.brave, 1);
         return items.length ? { ok: true, message: 'Brave Search answered: full web search is on.' } : { ok: false, message: 'Brave Search did not answer with this key (wrong key or its limit is used up).' };
+    }
+    if (name === 'TAVILY_API_KEY') {
+        if (!k.tavily) return { ok: false, message: 'No Tavily key is saved.' };
+        const items = await tavilySearch('India', k.tavily, 1);
+        return items.length ? { ok: true, message: 'Tavily answered: the second web search engine is on.' } : { ok: false, message: 'Tavily did not answer with this key (wrong key or its limit is used up).' };
     }
     if (!k.searx) return { ok: false, message: 'No SearXNG address is saved.' };
     const items = await searxSearch('India', k.searx, 1);

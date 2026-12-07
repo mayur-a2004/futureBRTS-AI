@@ -70,7 +70,7 @@ const adminCall = async (method: 'GET' | 'POST' | 'DELETE', path: string, body?:
 };
 
 interface LiveSource { name: string; secret: boolean; source: Source; connected: boolean; shown: string }
-interface LiveSources { sources: LiveSource[]; webSearch: 'brave' | 'searxng' | 'basic'; canSaveKeys: boolean }
+interface LiveSources { sources: LiveSource[]; webSearch: 'brave' | 'tavily' | 'searxng' | 'basic'; canSaveKeys: boolean }
 
 const LIVE_SOURCE_INFO: Record<string, { label: string; help: string; link?: string; placeholder: string }> = {
     BRAVE_SEARCH_API_KEY: {
@@ -78,6 +78,12 @@ const LIVE_SOURCE_INFO: Record<string, { label: string; help: string; link?: str
         help: 'Full web search for the chat (free plan: 2,000 searches a month).',
         link: 'https://brave.com/search/api/',
         placeholder: 'Paste the Brave Search key',
+    },
+    TAVILY_API_KEY: {
+        label: 'Tavily API key',
+        help: 'The second web search engine: used when Brave is not set or its month is used up (free plan: 1,000 searches a month).',
+        link: 'https://tavily.com/',
+        placeholder: 'Paste the Tavily key',
     },
     SEARXNG_URL: {
         label: 'SearXNG address',
@@ -124,6 +130,7 @@ function LiveSourcesCard() {
     };
 
     const modeText = info?.webSearch === 'brave' ? 'Full web search through Brave'
+        : info?.webSearch === 'tavily' ? 'Full web search through Tavily'
         : info?.webSearch === 'searxng' ? 'Full web search through SearXNG'
         : 'Basic: news headlines and DuckDuckGo instant answers only (add a Brave key or a SearXNG address for full web search)';
 

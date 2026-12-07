@@ -7,6 +7,7 @@
 import { askModel, ChatMessage, LlmUnavailableError } from './llm';
 import { routeQuestion, rulePlan, RoutePlan, Surface, Mode, detectLanguage } from './router';
 import { newsTool, webTool, wikiTool, stockTool, fxTool, weatherTool, youtubeTool, arxivTool, ToolResult } from './tools';
+import { disasterTool, satelliteTool, mapTool, gdeltTool } from './earth';
 import { buildSystemPrompt, UserProfile } from './prompts';
 import { unsupportedFigures, cleanLinksAndCitations, splitSuggestions, looksCut, Evidence } from './verify';
 import { nowInIndia, dateTimeAnswer } from '../liveFacts';
@@ -51,7 +52,12 @@ const runTools = async (plan: RoutePlan, message: string, think?: (t: string) =>
     const jobs: Promise<ToolResult>[] = [];
     const say = (s: string) => think?.(`${s}\n`);
     for (const t of plan.tools) {
-        if (t === 'news') { say(`[NEWS] Google News: ${plan.news_topic || 'TOP'}`); jobs.push(newsTool(plan.news_topic || 'TOP')); }
+        if (t === 'news') {
+            const topic = plan.news_topic || 'TOP';
+            say(`[NEWS] Google News: ${topic}`);
+            // a search phrase Google News does not cover is asked to GDELT (world news, many languages)
+            jobs.push(newsTool(topic).then(r => (r.ok || /^[A-Z]+$/.test(topic)) ? r : gdeltTool(topic).then(g => g.ok ? { ...g, tool: 'news' } : r)));
+        }
         if (t === 'web') { say(`[SEARCH] Web: ${plan.search_query || message.slice(0, 80)}`); jobs.push(webTool(plan.search_query || message.slice(0, 120))); }
         if (t === 'wiki') { say(`[WIKI] Wikipedia: ${plan.search_query || plan.topic}`); jobs.push(wikiTool(plan.search_query || plan.topic, 'en', `${plan.topic} ${message}`)); }
         if (t === 'stock') {
@@ -62,6 +68,9 @@ const runTools = async (plan: RoutePlan, message: string, think?: (t: string) =>
         if (t === 'weather') { say(`[WEATHER] ${plan.place || '(no place)'}`); jobs.push(weatherTool(plan.place)); }
         if (t === 'youtube') { say(`[VIDEO] YouTube: ${plan.search_query || plan.topic}`); jobs.push(youtubeTool(plan.search_query || plan.topic)); }
         if (t === 'arxiv') { say(`[PAPERS] arXiv: ${plan.search_query || plan.topic}`); jobs.push(arxivTool(plan.search_query || plan.topic)); }
+        if (t === 'disaster') { say(`[EARTH] USGS / NASA EONET${plan.place ? `: ${plan.place}` : ''}`); jobs.push(disasterTool(message, plan.place)); }
+        if (t === 'satellite') { say(`[SATELLITE] NASA: ${plan.place || '(no place)'}`); jobs.push(satelliteTool(plan.place)); }
+        if (t === 'map') { say(`[MAP] OpenStreetMap: ${plan.search_query || plan.place}`); jobs.push(mapTool(plan.search_query || plan.place)); }
     }
     const settled = await Promise.allSettled(jobs);
     const out = settled.map((s, i) => s.status === 'fulfilled' ? s.value : { tool: plan.tools[i] || 'tool', ok: false, items: [], note: 'failed' } as ToolResult);

@@ -237,6 +237,7 @@ export const aiSettingsController = {
                 };
             });
             const mode = sources.find((s) => s.name === 'BRAVE_SEARCH_API_KEY' && s.connected) ? 'brave'
+                : sources.find((s) => s.name === 'TAVILY_API_KEY' && s.connected) ? 'tavily'
                 : sources.find((s) => s.name === 'SEARXNG_URL' && s.connected) ? 'searxng' : 'basic';
             res.json({ success: true, sources, webSearch: mode, canSaveKeys: canSealAiKeys() });
         } catch (err) { fail(res, err, 'read sources'); }

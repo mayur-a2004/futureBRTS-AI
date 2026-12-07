@@ -59,7 +59,7 @@ export const serverEnv = () => ({
   // the providers are never real in a test
   GROQ_API_KEY: '', OPENROUTER_API_KEY: '', NVIDIA_API_KEY: '', GOOGLE_API_KEY: '',
   GEMINI_API_KEY: '', OPENAI_API_KEY: '', ANTHROPIC_API_KEY: '', BLUESMINDS_API_KEY: '',
-  BRAVE_SEARCH_API_KEY: '', SEARXNG_URL: '',
+  BRAVE_SEARCH_API_KEY: '', TAVILY_API_KEY: '', SEARXNG_URL: '',
   // no curriculum watcher and no real DIKSHA in a test (a closed local port)
   CURRICULUM_WATCH_MINUTES: 'off', DIKSHA_BASE_URL: 'http://127.0.0.1:9',
   RAZORPAY_KEY: '', RAZORPAY_SECRET: '',
