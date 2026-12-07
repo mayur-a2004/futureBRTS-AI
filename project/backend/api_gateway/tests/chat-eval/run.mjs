@@ -268,4 +268,4 @@ if (gate) {
 if (recheck) recheckSaved();
 if (!reportOnly) await run();
 writeReport();
-process.exit(0);
+process.exit(process.exitCode || 0);
