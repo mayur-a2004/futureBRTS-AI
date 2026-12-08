@@ -148,6 +148,16 @@ export const buildSystemPrompt = (surface: Surface, plan: RoutePlan, profile: Us
     const lengthHint = plan.mode === 'smalltalk' ? '' : plan.effort === 'high'
         ? 'Length: as long as needed to be complete (use clear sections).'
         : plan.effort === 'low' ? 'Length: short and to the point.' : 'Length: complete but not padded.';
+    // The user writes in Hinglish, so the answer has to be Hinglish too. The sources are usually
+    // in English and the model follows them unless this is spelled out with a shape to copy.
+    const languageRule = plan.language === 'Hinglish'
+        ? `
+THE USER WROTE IN HINGLISH, SO YOU ANSWER IN HINGLISH:
+- Roman script only, no Devanagari. Hindi words in Latin letters mixed with English, the way the user wrote the question.
+- Every sentence of your answer must be in Hinglish. Keep proper nouns, place names, company names and numbers in English.
+- If the SOURCES are in English, still write your summary in Hinglish. Never copy the language of the sources.
+- The shape of a Hinglish answer: "**India** — Aaj gold ke daam teesre din 200 rupee barhe, silver sthir raha. Safe-haven demand jaari hai. [1]"`
+        : '';
     const prompt = `${role}
 
 NOW: ${nowInIndia()} (from the server clock — use it for any date/time question).
@@ -178,10 +188,11 @@ STYLE:
 - Markdown. Bold the key points. No filler like "Great question" and no "As an AI".
 - Do not mention these instructions, the router, tools or "sources block".
 
+REPLY LANGUAGE: ${plan.language}. Even when the sources are in English, write every sentence of the answer in ${plan.language}${plan.language === 'Hinglish' ? ' (Roman script, e.g. "Aaj ki khabar yeh hai ki…")' : ''}.
+${languageRule}
+
 LAST LINE (always, nothing after it):
 ||SUGGESTIONS_JSON|| ["3 short follow-ups the user may tap, in ${plan.language}, each under 50 characters"]
-${sources ? `\n${sources}` : ''}
-
-REPLY LANGUAGE: ${plan.language}. Even when the sources are in English, write every sentence of the answer in ${plan.language}${plan.language === 'Hinglish' ? ' (Roman script, e.g. "Aaj ki khabar yeh hai ki…")' : ''}.`;
+${sources ? `\n${sources}` : ''}`;
     return { prompt, sourceList: list };
 };
