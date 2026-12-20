@@ -1,6 +1,7 @@
 import * as crypto from 'crypto';
 import axios from 'axios';
 import SystemSettings from '../admin/settings.model';
+import MinervaStudentProfile from '../minerva/models/minerva_student_profile.model';
 
 /**
  * "Login with FutureBuilder" - the BRTS side of the ERP SSO (contract v2.2 §5).
@@ -116,8 +117,13 @@ export const refreshErpLogin = async (user: any): Promise<{ accessToken: string;
 };
 
 // BRTS role from the ERP view (contract §4.4: BRTS uses brtsView, it does not re-derive from role names)
-export const brtsRoleFor = (brtsView: string): 'STUDENT' | 'TEACHER' | 'user' =>
-    brtsView === 'STUDENT' ? 'STUDENT' : brtsView === 'TEACHER' ? 'TEACHER' : 'user';
+export const brtsRoleFor = (brtsView: string): 'STUDENT' | 'TEACHER' | 'PRINCIPAL' | 'ADMIN' | 'PARENT' | 'user' =>
+    brtsView === 'STUDENT' ? 'STUDENT'
+    : brtsView === 'TEACHER' ? 'TEACHER'
+    : brtsView === 'PRINCIPAL' ? 'PRINCIPAL'
+    : brtsView === 'ADMIN' ? 'ADMIN'
+    : brtsView === 'PARENT' ? 'PARENT'
+    : 'user';
 
 // Writes the token answer onto the BRTS user (tokens encrypted; only the fields of contract §13.4).
 export const applyErpLogin = (user: any, a: any) => {
@@ -168,6 +174,26 @@ export const applyErpLogin = (user: any, a: any) => {
         user.consentGivenBy = id.consent.givenBy || '';
     }
     user.lastErpSyncAt = new Date();
+
+    // Sync the ERP login data onto the MinervaStudentProfile so /api/minerva/profile
+    // and /settings read the same school, role and BRTS id as the User document.
+    MinervaStudentProfile.findOneAndUpdate(
+        { userId: user._id },
+        {
+            $set: {
+                name: user.fullName || `${user.firstName || ''} ${user.lastName || ''}`.trim() || '',
+                school_name: user.schoolName || '',
+                grade_level: '',
+                board: user.board || '',
+                medium: user.medium || '',
+                language_preference: user.languagePreference || 'english',
+                onboarding_done: true,
+            },
+        },
+        { upsert: true, new: true },
+    ).catch((profileSyncErr) => {
+        console.error('[applyErpLogin] MinervaStudentProfile sync failed:', profileSyncErr?.message);
+    });
 };
 
 // ── signed calls BRTS -> ERP (contract §10 "Common": Basic client auth + X-FB-* signature with ERP_RESULTS_SECRET) ──
