@@ -100,5 +100,16 @@ export const authApi = {
             },
             body: JSON.stringify(updateData)
         });
+    },
+
+    changePassword: async (token: string, currentPassword: string, newPassword: string) => {
+        return await safeFetch(`${BASE_URL}/change-password`, {
+            method: 'PUT',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ currentPassword, newPassword })
+        });
     }
 };

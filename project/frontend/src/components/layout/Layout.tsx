@@ -21,7 +21,7 @@ import { socketOrigin } from '@/utils/socketOrigin';
 export default function Layout() {
     const location = useLocation();
     const navigate = useNavigate();
-    const { logout, user } = useAuth();
+    const { logout, user, token, isAuthenticated } = useAuth();
     const { confirm } = useModal();
     const { t } = useI18n();
 

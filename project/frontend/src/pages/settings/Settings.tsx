@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { User, Shield, Wallet, Palette, LogOut, Download, Receipt, History, Zap, Sparkles, CreditCard, Smartphone, Globe, X, QrCode, Play, ChevronRight, CheckCircle2 } from "lucide-react"
+import { User, Shield, Wallet, Palette, LogOut, Download, Receipt, History, Zap, Sparkles, CreditCard, Smartphone, Globe, X, QrCode, Play, ChevronRight, CheckCircle2, Eye, EyeOff } from "lucide-react"
 import { Button } from "@/components/ui/Button"
 import { useTheme } from "@/context/ThemeContext"
 import { useAuth } from "@/context/AuthContext"
@@ -33,6 +33,32 @@ export default function Settings() {
     const [schoolBusy, setSchoolBusy] = useState(false);
     const [schoolMsg, setSchoolMsg] = useState("");
     const schoolLinked = Boolean(user?.permanentBrtsId);
+
+    // Change Password form state
+    const [cpBusy, setCpBusy] = useState(false);
+    const [cpMsg, setCpMsg] = useState("");
+    const [cpShowCurrent, setCpShowCurrent] = useState(false);
+    const [cpShowNew, setCpShowNew] = useState(false);
+    const cpValues = { currentPassword: '', newPassword: '' };
+
+    const handleChangePassword = async () => {
+        setCpBusy(true); setCpMsg("");
+        const token = localStorage.getItem('fbrts_token') || '';
+        if (!cpValues.currentPassword || !cpValues.newPassword) {
+            setCpMsg("Current password and new password are both required.");
+            setCpBusy(false);
+            return;
+        }
+        const res = await authApi.changePassword(token, cpValues.currentPassword, cpValues.newPassword);
+        setCpBusy(false);
+        if (res?.success) {
+            setCpMsg("Password changed successfully.");
+            cpValues.currentPassword = '';
+            cpValues.newPassword = '';
+        } else {
+            setCpMsg(res?.error || res?.message || "Could not change password.");
+        }
+    };
 
     useEffect(() => {
         authApi.schoolSsoStatus().then(setSchoolSso);
@@ -363,10 +389,23 @@ export default function Settings() {
                             </div>
                             <div className="grid md:grid-cols-2 gap-8 pt-10 border-t border-white/5 mx-4">
                                 <div className="space-y-4">
-                                    <h4 className="font-black italic uppercase text-[11px] tracking-widest text-gray-500">Master Secret</h4>
-                                    <Button variant="outline" onClick={() => navigate('/auth/forgot-password')} className="w-full border-white/10 hover:bg-white/5 rounded-2xl h-16 px-8 font-black uppercase text-xs justify-between group">
-                                        Change Password <ChevronRight size={16} className="text-gray-700 group-hover:text-white group-hover:translate-x-1 transition-all" />
-                                    </Button>
+                                    <h4 className="font-black italic uppercase text-[11px] tracking-widest text-gray-500">Change Password</h4>
+                                    <div className="space-y-2">
+                                        <label className="block text-[10px] font-black uppercase text-gray-400 tracking-wider mb-1">Current password</label>
+                                        <div className="relative">
+                                            <input type={cpShowCurrent ? 'text' : 'password'} value={cpValues.currentPassword} onChange={(e) => { cpValues.currentPassword = e.target.value; }} className="w-full bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500 pr-10" />
+                                            <button type="button" onClick={() => setCpShowCurrent(!cpShowCurrent)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white p-1">{cpShowCurrent ? <EyeOff size={14} /> : <Eye size={14} />}</button>
+                                        </div>
+                                        <label className="block text-[10px] font-black uppercase text-gray-400 tracking-wider mb-1 mt-3">New password</label>
+                                        <div className="relative">
+                                            <input type={cpShowNew ? 'text' : 'password'} value={cpValues.newPassword} onChange={(e) => { cpValues.newPassword = e.target.value; }} className="w-full bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500 pr-10" />
+                                            <button type="button" onClick={() => setCpShowNew(!cpShowNew)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white p-1">{cpShowNew ? <EyeOff size={14} /> : <Eye size={14} />}</button>
+                                        </div>
+                                        <button onClick={handleChangePassword} disabled={cpBusy} className="w-full border-white/10 hover:bg-white/5 rounded-2xl h-12 px-8 font-black uppercase text-xs justify-between group disabled:opacity-40">
+                                            {cpBusy ? 'Changing…' : 'Change Password'} <ChevronRight size={16} className="text-gray-700 group-hover:text-white group-hover:translate-x-1 transition-all" />
+                                        </button>
+                                        {cpMsg && <p className={cpMsg.startsWith('Password changed') ? 'text-xs font-bold text-emerald-400' : 'text-xs font-bold text-rose-400'}>{cpMsg}</p>}
+                                    </div>
                                 </div>
                                 <div className="space-y-4">
                                     <h4 className="font-black italic uppercase text-[11px] tracking-widest text-gray-500">This Device</h4>

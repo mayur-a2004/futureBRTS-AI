@@ -705,7 +705,7 @@ export default function Profile() {
                   </div>
                 ) : (
                   <p className="text-xl font-bold text-white">
-                    Section {formData.section} • Roll #{formData.rollNumber}
+                    {formData.section && formData.rollNumber ? `Section ${formData.section} • Roll #${formData.rollNumber}` : '—'}
                   </p>
                 )}
                 <span className="text-[10px] text-gray-500 block">Class roster seat index</span>
@@ -1092,7 +1092,7 @@ export default function Profile() {
                   ) : (
                     <div className="flex items-center gap-2 text-base font-bold text-white">
                       <Home size={18} className="text-purple-400" />
-                      {formData.optHostel ? "Hostel Resident" : "Day Scholar (Commuter)"}
+                      {formData.optHostel ? "Hostel Resident" : formData.optHostel === false ? "Not in hostel" : "—"}
                     </div>
                   )}
                   <span className="text-[10px] text-gray-500 block mt-1">Hostel block & mess allocation status</span>
