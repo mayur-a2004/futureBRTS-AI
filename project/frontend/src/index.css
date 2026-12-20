@@ -353,6 +353,116 @@
     color: #0f172a !important;
 }
 
+/* The dropdown that the virtual lab draws for itself.
+   rule: the list of a native <select> is painted by the operating system, so the list of a
+   student on one computer is unreadable on another. This list is drawn by the page, so it
+   keeps its own colours in every theme — dark surface, light words, high contrast.
+   The theme rules of the app are written for the pages of the app; the list of this
+   dropdown has to win against them, so the theme name is in the rule. */
+html.theme-light .lab-dropdown-panel,
+.lab-dropdown-panel {
+    background-color: #120c22 !important;
+    color: #f3f4f6 !important;
+    border-color: rgba(255, 255, 255, 0.22) !important;
+}
+html.theme-light .lab-dropdown-panel .lab-dropdown-option,
+.lab-dropdown-panel .lab-dropdown-option {
+    color: #e5e7eb !important;
+}
+html.theme-light .lab-dropdown-panel .lab-dropdown-option:hover,
+.lab-dropdown-panel .lab-dropdown-option:hover {
+    background-color: rgba(16, 185, 129, 0.22) !important;
+    color: #ffffff !important;
+}
+html.theme-light .lab-dropdown-panel .lab-dropdown-option[aria-selected="true"],
+.lab-dropdown-panel .lab-dropdown-option[aria-selected="true"] {
+    background-color: #059669 !important;
+    color: #ffffff !important;
+}
+html.theme-light .lab-dropdown-trigger,
+.lab-dropdown-trigger {
+    background-color: #120c22 !important;
+    color: #f3f4f6 !important;
+    border-color: rgba(255, 255, 255, 0.22) !important;
+}
+html.theme-light .lab-dropdown-trigger svg,
+.lab-dropdown-trigger svg {
+    color: #9ca3af !important;
+}
+
+/* The virtual lab page is a dark page in every theme.
+   rule: the light theme paints the words of the app for its own light surfaces; the panels
+   of this page are dark, so a light word on them cannot be read. The words of this page
+   are painted here, so the student reads the same thing on every computer. */
+html.theme-light .lab-dark-panel,
+.lab-dark-panel {
+    background-color: #07040f !important;
+    color: #e5e7eb !important;
+}
+html.theme-light .lab-dark-panel .text-gray-300,
+html.theme-light .lab-dark-panel .text-gray-400,
+html.theme-light .lab-dark-panel .text-gray-500,
+.lab-dark-panel .text-gray-300,
+.lab-dark-panel .text-gray-400,
+.lab-dark-panel .text-gray-500 {
+    color: #d1d5db !important;
+}
+html.theme-light .lab-dark-panel .text-amber-50\/90,
+html.theme-light .lab-dark-panel .text-amber-100\/70,
+html.theme-light .lab-dark-panel .text-red-50\/90,
+.lab-dark-panel .text-amber-50\/90,
+.lab-dark-panel .text-amber-100\/70,
+.lab-dark-panel .text-red-50\/90 {
+    color: #fde68a !important;
+}
+html.theme-light .lab-dark-panel .text-amber-300,
+html.theme-light .lab-dark-panel .text-red-300,
+.lab-dark-panel .text-amber-300,
+.lab-dark-panel .text-red-300 {
+    color: #fcd34d !important;
+}
+html.theme-light .lab-dark-panel .text-emerald-300,
+html.theme-light .lab-dark-panel .text-cyan-300,
+.lab-dark-panel .text-emerald-300,
+.lab-dark-panel .text-cyan-300 {
+    color: #6ee7b7 !important;
+}
+/* The panels of the tabs keep their own surfaces in every theme. */
+html.theme-light .lab-dark-panel .bg-white\/5,
+.lab-dark-panel .bg-white\/5 {
+    background-color: rgba(255, 255, 255, 0.05) !important;
+}
+html.theme-light .lab-dark-panel .bg-amber-500\/10,
+.lab-dark-panel .bg-amber-500\/10 {
+    background-color: rgba(245, 158, 11, 0.12) !important;
+}
+html.theme-light .lab-dark-panel .bg-red-500\/10,
+.lab-dark-panel .bg-red-500\/10 {
+    background-color: rgba(239, 68, 68, 0.12) !important;
+}
+html.theme-light .lab-dark-panel .bg-emerald-500\/10,
+.lab-dark-panel .bg-emerald-500\/10 {
+    background-color: rgba(16, 185, 129, 0.12) !important;
+}
+html.theme-light .lab-dark-panel .bg-indigo-500\/10,
+.lab-dark-panel .bg-indigo-500\/10 {
+    background-color: rgba(99, 102, 241, 0.12) !important;
+}
+html.theme-light .lab-dark-panel .border-white\/10,
+.lab-dark-panel .border-white\/10 {
+    border-color: rgba(255, 255, 255, 0.12) !important;
+}
+html.theme-light .lab-dark-panel .border-amber-500\/25,
+html.theme-light .lab-dark-panel .border-red-500\/25,
+html.theme-light .lab-dark-panel .border-emerald-500\/25,
+html.theme-light .lab-dark-panel .border-indigo-500\/25,
+.lab-dark-panel .border-amber-500\/25,
+.lab-dark-panel .border-red-500\/25,
+.lab-dark-panel .border-emerald-500\/25,
+.lab-dark-panel .border-indigo-500\/25 {
+    border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
 /* Override glassmorphic backgrounds for light theme */
 .theme-light .glass,
 .theme-light .glass-card,

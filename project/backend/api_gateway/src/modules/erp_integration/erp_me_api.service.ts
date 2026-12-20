@@ -158,6 +158,61 @@ export interface ERPTeacherSection {
     subjectName: string;
 }
 
+/** The exam ticket of the student: the papers they sit, the day, the room and the seat. */
+export interface ERPHallTicket {
+    hallTicketNo: string;
+    examType: string;
+    examCycleId: string;
+    academicYear: string;
+    standardGrade: string;
+    section: string;
+    studentId: string;
+    studentName: string;
+    rollNumber: number;
+    ticketKind: string;
+    status: string;
+    issuedDate: string;
+    subjects: Array<{
+        subjectName: string;
+        examDate: string;
+        startTime: string;
+        endTime: string;
+        roomNo: string;
+        seatNo: string;
+        maxMarks: number;
+        passMarks: number;
+        attendance: string;
+    }>;
+}
+
+/** The exam-day attendance of the student, paper by paper. */
+export interface ERPExamAttendance {
+    hallTicketNo: string;
+    examType: string;
+    academicYear: string;
+    studentId: string;
+    subjectName: string;
+    examDate: string;
+    startTime: string;
+    endTime: string;
+    roomNo: string;
+    seatNo: string;
+    attendance: string;
+}
+
+/** A fee receipt: it exists only for a fee that was really paid. */
+export interface ERPFeeReceipt {
+    studentId: string;
+    studentName: string;
+    receiptNo: string;
+    title: string;
+    amount: number;
+    installmentAmount: number;
+    paidDate: string;
+    mode: string;
+    status: string;
+}
+
 export interface ERPSectionStudent {
     permanentBrtsId: string;
     fullName: string;
@@ -330,6 +385,21 @@ class ERPMeApiClient {
     // 8.14 GET /me/classmates
     async getClassmates(): Promise<ERPApiResponse<ERPClassmate[]>> {
         return this.request({ method: 'GET', url: '/me/classmates' });
+    }
+
+    // 8.17 GET /me/hall-tickets — the exam tickets of the student
+    async getHallTickets(): Promise<ERPApiResponse<ERPHallTicket[]>> {
+        return this.request({ method: 'GET', url: '/me/hall-tickets' });
+    }
+
+    // 8.18 GET /me/exam-attendance — the exam-day attendance of the student
+    async getExamAttendance(): Promise<ERPApiResponse<ERPExamAttendance[]>> {
+        return this.request({ method: 'GET', url: '/me/exam-attendance' });
+    }
+
+    // 8.19 GET /me/fee-receipts — the receipts of the fees that were really paid
+    async getFeeReceipts(): Promise<ERPApiResponse<ERPFeeReceipt[]>> {
+        return this.request({ method: 'GET', url: '/me/fee-receipts' });
     }
 
     // 8.15 GET /integrations/brts/codes (client auth - server to server)

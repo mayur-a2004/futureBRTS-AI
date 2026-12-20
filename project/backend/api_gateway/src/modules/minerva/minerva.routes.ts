@@ -16,6 +16,8 @@ import { nepBlueprintPresetsService } from './services/nep_blueprint_presets.ser
 import { teacherBattleNotesService } from './services/teacher_battle_notes.service';
 import { examGeneratorClassTestLink } from './services/exam_generator_class_test_link.service';
 import schoolFilesProxyRouter from '../erp_integration/school_files_proxy.service';
+import VirtualLab from './models/virtual_lab.model';
+import { syncVirtualLabCatalogue, markBrokenLabs } from './services/virtual_lab_sync.service';
 
 const router = express.Router();
 
@@ -386,6 +388,146 @@ router.get('/lab/phet/embed/:simulationId', authMiddleware, async (req: any, res
         const { language = 'en' } = req.query;
         const url = virtualLabContent.getPhetEmbedUrl(simulationId, language as string);
         res.json({ success: true, embedUrl: url });
+    } catch (err: any) {
+        return sendError(res, err, 'minerva');
+    }
+});
+
+// ─── THE VIRTUAL LAB CATALOGUE ─────────────────────────────────────────
+//
+// The catalogue is built from the providers' own pages and kept in the database, so a
+// screen shows what the providers really have — not a list written by hand.
+//
+//   GET  /lab/catalog        the catalogue, with the filters the page offers
+//   GET  /lab/:labId         one experiment with every part it has
+//   GET  /lab/:labId/formulas        the mathematics behind it
+//   GET  /lab/:labId/real-lab        the real laboratory notes and the safety rules
+//   POST /lab/sync           (admin) read the providers again and keep what answers
+
+router.get('/lab/catalog', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { subject, grade, language, provider, q } = req.query;
+
+        // A filter of the catalogue: the subject, the class, the language, the provider
+        // and the words a student types. A student who does not filter sees everything.
+        //
+        // A row whose laboratory stopped answering is still in the list, marked broken. The
+        // student is told the truth about it rather than finding it missing.
+        const filter: any = { status: { $in: ['ACTIVE', 'PARTIAL', 'BROKEN'] } };
+        if (provider) filter['providers.provider'] = provider;
+
+        const labs = await VirtualLab.find(filter).lean().exec();
+
+        const wanted = String(q || '').trim().toLowerCase();
+        let results = labs.filter((lab: any) => {
+            // rule: the subject a student picks is the subject of the experiment. An
+            // experiment of the general science of a class is shown under every science
+            // the class has, because the book of the government holds all three.
+            if (subject) {
+                const subjects = lab.subjects || [];
+                const isScience = subjects.includes('science');
+                if (!subjects.includes(String(subject)) && !(isScience && ['physics', 'chemistry', 'biology'].includes(String(subject)))) return false;
+            }
+            // rule: the class a student picks is the class of the chapters of the official
+            // textbook (DIKSHA). The experiments shown are the ones that teach those
+            // chapters — the class is the textbook's own, not a guess.
+            //
+            // rule: an experiment the textbooks have no chapter for is not shown under a
+            // class at all. The class a provider gives its own experiment is its own
+            // grading, not the chapter of the textbook, and the student is to be given the
+            // labs of the chapters of that standard — no others.
+            if (grade) {
+                const wantedClass = `Class ${grade}`;
+                const refs = lab.syllabusRefs || [];
+                if (!refs.some((r: any) => r.class === wantedClass)) return false;
+            }
+            if (language && !(lab.languages || []).includes(String(language))) return false;
+            if (wanted) {
+                const hay = [lab.title, lab.description, ...(lab.keywords || [])].join(' ').toLowerCase();
+                if (!hay.includes(wanted)) return false;
+            }
+            return true;
+        });
+
+        res.json({ success: true, labs: results, total: results.length });
+    } catch (err: any) {
+        return sendError(res, err, 'minerva');
+    }
+});
+
+/**
+ * The classes the catalogue has chapters for, with the number of experiments in each.
+ * The dropdown of the page is built from this answer, so it never offers a class that
+ * has no chapter in the textbooks.
+ */
+router.get('/lab/classes', authMiddleware, async (req: any, res: any) => {
+    try {
+        const { classesOfCatalogue } = await import('./services/virtual_lab_syllabus.service');
+        const classes = await classesOfCatalogue();
+        res.json({ success: true, classes });
+    } catch (err: any) {
+        return sendError(res, err, 'minerva');
+    }
+});
+
+router.get('/lab/:labId', authMiddleware, async (req: any, res: any) => {
+    try {
+        let lab = await VirtualLab.findOne({ labId: req.params.labId }).lean().exec();
+        if (!lab) return res.status(404).json({ success: false, error: 'LAB_NOT_FOUND', message: 'No such experiment in the catalogue.' });
+
+        // The pages of the experiment are read the first time it is opened, and kept with
+        // it afterwards. The student is not made to wait for them the second time.
+        const { enrichVirtualLab, CONTENT_VERSION } = await import('./services/virtual_lab_seed.service');
+        if (lab.contentVersion !== CONTENT_VERSION || !lab.description) {
+            try {
+                await enrichVirtualLab(req.params.labId);
+                lab = await VirtualLab.findOne({ labId: req.params.labId }).lean().exec();
+            } catch (enrichErr: any) {
+                console.warn('[VirtualLab] could not read the pages of', req.params.labId, enrichErr?.message);
+            }
+        }
+
+        res.json({ success: true, lab });
+    } catch (err: any) {
+        return sendError(res, err, 'minerva');
+    }
+});
+
+router.get('/lab/:labId/formulas', authMiddleware, async (req: any, res: any) => {
+    try {
+        const lab = await VirtualLab.findOne({ labId: req.params.labId }).lean().exec();
+        if (!lab) return res.status(404).json({ success: false, error: 'LAB_NOT_FOUND', message: 'No such experiment in the catalogue.' });
+        res.json({ success: true, formulas: lab.formulas || [], mathChapterRefs: lab.mathChapterRefs || [] });
+    } catch (err: any) {
+        return sendError(res, err, 'minerva');
+    }
+});
+
+router.get('/lab/:labId/real-lab', authMiddleware, async (req: any, res: any) => {
+    try {
+        const lab = await VirtualLab.findOne({ labId: req.params.labId }).lean().exec();
+        if (!lab) return res.status(404).json({ success: false, error: 'LAB_NOT_FOUND', message: 'No such experiment in the catalogue.' });
+        res.json({
+            success: true,
+            realLabNotes: lab.realLabNotes || [],
+            safetyNotes: lab.safetyNotes || [],
+            materials: lab.materials || [],
+        });
+    } catch (err: any) {
+        return sendError(res, err, 'minerva');
+    }
+});
+
+router.post('/lab/sync', adminMiddleware, async (req: any, res: any) => {
+    try {
+        const report = await syncVirtualLabCatalogue();
+        const broken = await markBrokenLabs();
+        res.json({
+            success: true,
+            report,
+            broken,
+            message: `Catalogue: ${report.total} experiments saved, ${report.phet.skipped + report.amrita.skipped + report.nvl.skipped} skipped.`,
+        });
     } catch (err: any) {
         return sendError(res, err, 'minerva');
     }

@@ -124,8 +124,22 @@ export default function Builder() {
     // Socket Integration
 
     useEffect(() => {
+        // No token → no socket. The gateway rejects unauthenticated connections;
+        // without a token the client would endlessly retry polling and choke
+        // Chrome's socket pool (BRTS-SOCK-001).
+        const token = localStorage.getItem('fbrts_token');
+        if (!token) return;
+
         const socketUrl = socketOrigin();
-        const newSocket = io(socketUrl); // Direct connection to API Port
+        const newSocket = io(socketUrl, {
+            auth: { token },
+            transports: ['websocket', 'polling'],
+            reconnection: true,
+            reconnectionAttempts: 5,
+            reconnectionDelay: 1000,
+            reconnectionDelayMax: 5000,
+            timeout: 10000,
+        }); // Direct connection to API Port
 
         newSocket.on('connect', () => {
             console.log('Socket connected:', newSocket.id);
@@ -867,8 +881,22 @@ export default function Builder() {
 
     // Handle Socket Updates for Build Completion
     useEffect(() => {
+        // No token → no socket. The gateway rejects unauthenticated connections;
+        // without a token the client would endlessly retry polling and choke
+        // Chrome's socket pool (BRTS-SOCK-001).
+        const token = localStorage.getItem('fbrts_token');
+        if (!token) return;
+
         const socketUrl = socketOrigin();
-        const socket = io(socketUrl);
+        const socket = io(socketUrl, {
+            auth: { token },
+            transports: ['websocket', 'polling'],
+            reconnection: true,
+            reconnectionAttempts: 5,
+            reconnectionDelay: 1000,
+            reconnectionDelayMax: 5000,
+            timeout: 10000,
+        });
         socket.on('job_update', (data: any) => {
             if (data.status === 'completed' && data.result?.download_url) {
                 setBuildStatus('completed');

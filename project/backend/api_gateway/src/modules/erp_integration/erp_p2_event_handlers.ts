@@ -194,8 +194,8 @@ export async function handleHomeworkAICheckRequested(event: any): Promise<void> 
                 const markingResponse = await client.getMarkingKey(
                     assignmentId,
                     submissionId,
-                    process.env.ERP_CLIENT_ID || '',
-                    process.env.ERP_CLIENT_SECRET || ''
+                    process.env.ERP_SSO_CLIENT_ID || process.env.ERP_CLIENT_ID || '',
+                    process.env.ERP_SSO_CLIENT_SECRET || process.env.ERP_CLIENT_SECRET || ''
                 );
 
                 if (!markingResponse.success || !markingResponse.data) {

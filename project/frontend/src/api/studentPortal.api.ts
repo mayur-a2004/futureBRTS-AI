@@ -93,6 +93,55 @@ export interface PortalTimetableRow {
   room: string;
 }
 
+/** The exam ticket: the papers the student sits, the day, the room and the seat. */
+export interface PortalHallTicket {
+  hallTicketNo: string;
+  examType: string;
+  academicYear: string;
+  standardGrade: string;
+  section: string;
+  rollNumber: number;
+  ticketKind: string;
+  status: string;
+  issuedDate: string;
+  subjects: Array<{
+    subjectName: string;
+    examDate: string;
+    startTime: string;
+    endTime: string;
+    roomNo: string;
+    seatNo: string;
+    maxMarks: number;
+    passMarks: number;
+    attendance: string;
+  }>;
+}
+
+/** The exam-day attendance of the student, paper by paper. */
+export interface PortalExamAttendance {
+  hallTicketNo: string;
+  examType: string;
+  academicYear: string;
+  subjectName: string;
+  examDate: string;
+  startTime: string;
+  endTime: string;
+  roomNo: string;
+  seatNo: string;
+  attendance: string;
+}
+
+/** A fee receipt: it exists only for a fee that was really paid. */
+export interface PortalFeeReceipt {
+  receiptNo: string;
+  studentName: string;
+  title: string;
+  amount: number;
+  paidDate: string;
+  mode: string;
+  status: string;
+}
+
 export const studentPortalApi = {
   profile: () => get<any>('/profile'),
   attendance: () => get<PortalAttendance>('/attendance'),
@@ -100,6 +149,9 @@ export const studentPortalApi = {
   results: () => get<PortalResult[]>('/results'),
   fees: () => get<PortalFees[]>('/fees'),
   timetable: () => get<PortalTimetableRow[]>('/timetable'),
+  hallTickets: () => get<PortalHallTicket[]>('/hall-tickets'),
+  examAttendance: () => get<PortalExamAttendance[]>('/exam-attendance'),
+  feeReceipts: () => get<PortalFeeReceipt[]>('/fee-receipts'),
 };
 
 export default studentPortalApi;

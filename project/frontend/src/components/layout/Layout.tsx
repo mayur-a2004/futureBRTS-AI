@@ -56,18 +56,37 @@ export default function Layout() {
     const [activeInvite, setActiveInvite] = useState<{ roomCode: string; subject: string; topic?: string } | null>(null);
 
     useEffect(() => {
+        // Only open the live socket when the user is authenticated. The gateway
+        // rejects unauthenticated connections, and without a token the client
+        // would endlessly retry polling requests and choke Chrome's socket pool.
+        if (!isAuthenticated || !token) return;
+
         const socketUrl = socketOrigin();
-        const s = io(socketUrl);
-        s.on('student_tournament_invite', (data) => {
+        const s = io(socketUrl, {
+            auth: { token },
+            transports: ['websocket', 'polling'],
+            reconnection: true,
+            reconnectionAttempts: 5,
+            reconnectionDelay: 1000,
+            reconnectionDelayMax: 5000,
+            timeout: 10000,
+        });
+
+        s.on('connect_error', (err: any) => {
+            console.warn('[Socket] connect error:', err?.message);
+        });
+
+        s.on('student_tournament_invite', (data: any) => {
             setActiveInvite(data);
             setTimeout(() => {
                 setActiveInvite(prev => prev?.roomCode === data.roomCode ? null : prev);
             }, 20000);
         });
+
         return () => {
             s.disconnect();
         };
-    }, []);
+    }, [isAuthenticated, token]);
 
     const isFutureEd = location.pathname.toLowerCase().startsWith('/future-education');
     const isMinervaMain = location.pathname.toLowerCase() === '/future-education' || location.pathname.toLowerCase() === '/future-education/';

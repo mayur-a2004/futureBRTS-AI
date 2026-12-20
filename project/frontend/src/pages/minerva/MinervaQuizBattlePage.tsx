@@ -1076,10 +1076,23 @@ export default function MinervaQuizBattlePage() {
 
     // ─── Socket Setup ─────────────────────────────────────────────────────────
     useEffect(() => {
+        // No token → no socket. The gateway rejects unauthenticated connections;
+        // without a token the client would endlessly retry polling and choke
+        // Chrome's socket pool (BRTS-SOCK-001).
+        if (!token) return;
+
         fetchActiveRooms();
         fetchDailyChallengeStatus();
         const socketUrl = socketOrigin();
-        const s = io(socketUrl);
+        const s = io(socketUrl, {
+            auth: { token },
+            transports: ['websocket', 'polling'],
+            reconnection: true,
+            reconnectionAttempts: 5,
+            reconnectionDelay: 1000,
+            reconnectionDelayMax: 5000,
+            timeout: 10000,
+        });
 
         s.on('connect', () => {
             console.log('[Arena] Connected/Reconnected to Socket.IO. Socket ID:', s.id);

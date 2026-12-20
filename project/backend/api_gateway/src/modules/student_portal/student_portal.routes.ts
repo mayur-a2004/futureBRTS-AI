@@ -13,5 +13,9 @@ router.get('/homework', authMiddleware, StudentPortalController.homework);
 router.get('/results', authMiddleware, StudentPortalController.results);
 router.get('/fees', authMiddleware, StudentPortalController.fees);
 router.get('/timetable', authMiddleware, StudentPortalController.timetable);
+// The exam ticket, the exam attendance and the fee receipts (the ERP owns them).
+router.get('/hall-tickets', authMiddleware, StudentPortalController.hallTickets);
+router.get('/exam-attendance', authMiddleware, StudentPortalController.examAttendance);
+router.get('/fee-receipts', authMiddleware, StudentPortalController.feeReceipts);
 
 export default router;

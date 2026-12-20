@@ -237,4 +237,80 @@ export class StudentPortalController {
       res.json({ success: true, source: 'BRTS', timetable });
     } catch (err: any) { sendErr(res, err); }
   }
+
+  /** The exam hall tickets of the student (the ERP makes them from the exam schedule). */
+  static async hallTickets(req: Request, res: Response): Promise<void> {
+    try {
+      const u: any = (req as any).user;
+      if (!u || u.isGuest) { res.status(401).json({ success: false, error: 'Unauthorized' }); return; }
+      if (!isErpLinked(u)) { notConnected(res, 'Hall tickets'); return; }
+      const erp = await erpClientFor(u);
+      if (!erp) { noErpLogin(res); return; }
+      try {
+        const r: any = await erp.getHallTickets();
+        const rows: any[] = Array.isArray(r?.data) ? r.data : [];
+        res.json({
+          success: true,
+          source: 'ERP',
+          hallTickets: rows.map((t: any) => ({
+            hallTicketNo: t.hallTicketNo || '', examType: t.examType || '', academicYear: t.academicYear || '',
+            standardGrade: t.standardGrade || '', section: t.section || '', rollNumber: Number(t.rollNumber) || 0,
+            ticketKind: t.ticketKind || 'FINAL', status: t.status || '', issuedDate: t.issuedDate || '',
+            subjects: (t.subjects || []).map((s: any) => ({
+              subjectName: s.subjectName || '', examDate: s.examDate || '', startTime: s.startTime || '', endTime: s.endTime || '',
+              roomNo: s.roomNo || '', seatNo: s.seatNo || '', maxMarks: Number(s.maxMarks) || 0, passMarks: Number(s.passMarks) || 0,
+              attendance: s.attendance || 'PENDING',
+            })),
+          })),
+        });
+      } catch (e) { erpFailed(res, e); }
+    } catch (err: any) { sendErr(res, err); }
+  }
+
+  /** The exam-day attendance of the student, paper by paper. */
+  static async examAttendance(req: Request, res: Response): Promise<void> {
+    try {
+      const u: any = (req as any).user;
+      if (!u || u.isGuest) { res.status(401).json({ success: false, error: 'Unauthorized' }); return; }
+      if (!isErpLinked(u)) { notConnected(res, 'Exam attendance'); return; }
+      const erp = await erpClientFor(u);
+      if (!erp) { noErpLogin(res); return; }
+      try {
+        const r: any = await erp.getExamAttendance();
+        const rows: any[] = Array.isArray(r?.data) ? r.data : [];
+        res.json({
+          success: true,
+          source: 'ERP',
+          examAttendance: rows.map((a: any) => ({
+            hallTicketNo: a.hallTicketNo || '', examType: a.examType || '', academicYear: a.academicYear || '',
+            subjectName: a.subjectName || '', examDate: a.examDate || '', startTime: a.startTime || '', endTime: a.endTime || '',
+            roomNo: a.roomNo || '', seatNo: a.seatNo || '', attendance: a.attendance || 'PENDING',
+          })),
+        });
+      } catch (e) { erpFailed(res, e); }
+    } catch (err: any) { sendErr(res, err); }
+  }
+
+  /** The receipts of the fees that were really paid (the ERP keeps them). */
+  static async feeReceipts(req: Request, res: Response): Promise<void> {
+    try {
+      const u: any = (req as any).user;
+      if (!u || u.isGuest) { res.status(401).json({ success: false, error: 'Unauthorized' }); return; }
+      if (!isErpLinked(u)) { notConnected(res, 'Fee receipts'); return; }
+      const erp = await erpClientFor(u);
+      if (!erp) { noErpLogin(res); return; }
+      try {
+        const r: any = await erp.getFeeReceipts();
+        const rows: any[] = Array.isArray(r?.data) ? r.data : [];
+        res.json({
+          success: true,
+          source: 'ERP',
+          feeReceipts: rows.map((x: any) => ({
+            receiptNo: x.receiptNo || '', studentName: x.studentName || '', title: x.title || '',
+            amount: Number(x.amount) || 0, paidDate: x.paidDate || '', mode: x.mode || '', status: x.status || '',
+          })),
+        });
+      } catch (e) { erpFailed(res, e); }
+    } catch (err: any) { sendErr(res, err); }
+  }
 }

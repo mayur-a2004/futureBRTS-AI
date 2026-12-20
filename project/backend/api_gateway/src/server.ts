@@ -598,6 +598,23 @@ const startServer = async () => {
         // the curriculum master follows DIKSHA: textbooks changed by a board are read again within minutes
         require('./modules/minerva/services/curriculum_sync.service').startCurriculumWatcher();
 
+        // The virtual lab catalogue: the list of the experiments the public laboratories have.
+        // It is written down when the server starts so the screen has something to show; the
+        // pages of each experiment are read when a student opens that experiment.
+        try {
+            const { seedVirtualLabCatalogue, resetStaleLabContent } = await import('./modules/minerva/services/virtual_lab_seed.service');
+            // The rows that were read by an older reading of the providers' pages are
+            // emptied first, so they are read again the next time they are opened.
+            resetStaleLabContent()
+                .then((n) => { if (n) console.log(`[VirtualLab] ${n} rows marked for a fresh reading`); })
+                .catch((staleErr: any) => console.warn('⚠️ [VirtualLab] could not mark the old rows:', staleErr?.message));
+            seedVirtualLabCatalogue().catch((labErr: any) => {
+                console.warn('⚠️ [VirtualLab] the catalogue could not be written down:', labErr?.message);
+            });
+        } catch (labSeedErr: any) {
+            console.warn('⚠️ [VirtualLab] seed skipped:', labSeedErr?.message);
+        }
+
         // no AI key stays in the database as plain text (sealed, or removed when it was only a copy of the .env)
         try {
             const { migrateAiKeysAtStart } = await import('./shared/utils/dynamicConfig');

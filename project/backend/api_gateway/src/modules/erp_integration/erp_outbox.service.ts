@@ -104,8 +104,11 @@ class ERPOutboxService {
 
     constructor() {
         this.ERP_BASE_URL = process.env.ERP_BASE_URL || 'http://localhost:8080';
-        this.ERP_CLIENT_ID = process.env.ERP_CLIENT_ID || '';
-        this.ERP_CLIENT_SECRET = process.env.ERP_CLIENT_SECRET || '';
+        // The same two names as the SSO flow reads them (ERP_SSO_CLIENT_* first, ERP_CLIENT_* as
+        // the older alias). Reading only ERP_CLIENT_* here meant a server that was set up with the
+        // SSO names sent the results back to the ERP with an empty client id.
+        this.ERP_CLIENT_ID = process.env.ERP_SSO_CLIENT_ID || process.env.ERP_CLIENT_ID || '';
+        this.ERP_CLIENT_SECRET = process.env.ERP_SSO_CLIENT_SECRET || process.env.ERP_CLIENT_SECRET || '';
         this.ERP_RESULTS_SECRET = process.env.ERP_RESULTS_SECRET || '';
     }
 

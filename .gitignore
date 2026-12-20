@@ -55,9 +55,8 @@ Thumbs.db
 .env.local
 **/.env
 **/.env.local
-
-# Exceptions
-!project/backend/api_gateway/.env
+# The gateway's .env holds the JWT secret, the ERP shared secrets and the AI
+# keys. It stays out of git — there is no exception for it, on purpose.
 
 # Integration contracts (contains ERP overview with old passwords)
 integration/

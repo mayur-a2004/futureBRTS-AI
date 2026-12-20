@@ -27,5 +27,3 @@ docker-compose.override.yml
 .idea/
 node_modules
 node_modules
-
-!project/backend/api_gateway/.env
