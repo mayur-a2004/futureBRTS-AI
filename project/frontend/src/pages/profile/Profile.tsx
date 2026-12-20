@@ -45,6 +45,15 @@ export default function Profile() {
   const [isSaving, setIsSaving] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
+  // Role-aware profile: a principal/teacher/admin/staff logs in as school staff,
+  // not as a student. Students keep the full registration dossier.
+  const role = String(user?.role || 'STUDENT').toUpperCase();
+  const isStaff = role !== 'STUDENT';
+  const schoolName = user?.schoolName || user?.erpDetails?.schoolName || '';
+  const schoolCode = user?.schoolCode || user?.erpDetails?.schoolCode || '';
+  const provider = String(user?.provider || '');
+  const schoolLinked = Boolean(user?.permanentBrtsId || user?.erpDetails?.studentId);
+
   // Fallback data resolver between user top-level & erpDetails
   const erp = user?.erpDetails || {};
 
@@ -265,8 +274,12 @@ export default function Profile() {
                 <span className="text-[11px] font-black tracking-widest text-indigo-400 uppercase">
                   School ERP Academic Roster
                 </span>
-                <span data-testid="profile-erp-link" className={`inline-flex items-center gap-1 text-[10px] px-2.5 py-0.5 rounded-full border font-bold ${erp.studentId ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-white/5 text-gray-400 border-white/10'}`}>
-                  {erp.studentId ? 'LINKED TO YOUR SCHOOL' : 'NOT LINKED TO A SCHOOL'}
+                <span data-testid="profile-erp-link" className={`inline-flex items-center gap-1 text-[10px] px-2.5 py-0.5 rounded-full border font-bold ${erp.studentId || schoolLinked ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-white/5 text-gray-400 border-white/10'}`}>
+                  {isStaff
+                    ? `STAFF PROFILE • ${provider === 'erp_sso' ? `LINKED TO ${schoolName || 'SCHOOL'}` : 'SCHOOL SSO'}`
+                    : erp.studentId
+                    ? 'LINKED TO YOUR SCHOOL'
+                    : 'NOT LINKED TO A SCHOOL'}
                 </span>
               </div>
               <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
@@ -355,22 +368,47 @@ export default function Profile() {
                   {erp.lifecycleStatus || "—"}
                 </span>
               </div>
-              <p className="text-xs text-gray-400 font-medium">
-                Official Student ID: <span className="text-indigo-400 font-bold">{erp.studentId || "—"}</span> • Permanent BRTS ID: <span className="text-gray-300 font-mono">{erp.permanentBrtsId || "—"}</span>
-              </p>
+              {isStaff ? (
+                <p className="text-xs text-gray-400 font-medium">
+                  Role: <span className="text-indigo-400 font-bold">{role}</span> •{' '}
+                  {schoolLinked
+                    ? `Permanent BRTS ID: ${erp.permanentBrtsId || user?.permanentBrtsId || "—"}`
+                    : 'Permanent BRTS ID: —'}{' '}
+                  {schoolCode ? `• School Code: ${schoolCode}` : ''}
+                </p>
+              ) : (
+                <p className="text-xs text-gray-400 font-medium">
+                  Official Student ID: <span className="text-indigo-400 font-bold">{erp.studentId || "—"}</span> • Permanent BRTS ID: <span className="text-gray-300 font-mono">{erp.permanentBrtsId || "—"}</span>
+                </p>
+              )}
               <div className="flex flex-wrap items-center gap-2 text-xs text-gray-300 pt-1">
-                <span className="inline-flex items-center gap-1.5 bg-white/5 px-3 py-1 rounded-lg border border-white/5 font-semibold">
-                  <GraduationCap size={14} className="text-indigo-400" />
-                  {formData.standard} - {formData.section} (Roll #{formData.rollNumber})
-                </span>
-                <span className="inline-flex items-center gap-1.5 bg-white/5 px-3 py-1 rounded-lg border border-white/5 font-semibold">
-                  <Award size={14} className="text-purple-400" />
-                  GR: {erp.admissionNumber || formData.rollNumber}
-                </span>
-                <span className="inline-flex items-center gap-1.5 bg-white/5 px-3 py-1 rounded-lg border border-white/5 font-semibold">
-                  <BookOpen size={14} className="text-blue-400" />
-                  {formData.board} • {formData.stream}
-                </span>
+                {isStaff ? (
+                  <>
+                    <span className="inline-flex items-center gap-1.5 bg-white/5 px-3 py-1 rounded-lg border border-white/5 font-semibold">
+                      <Shield size={14} className="text-indigo-400" />
+                      {schoolName || 'School'}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 bg-white/5 px-3 py-1 rounded-lg border border-white/5 font-semibold">
+                      <Briefcase size={14} className="text-purple-400" />
+                      {role}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="inline-flex items-center gap-1.5 bg-white/5 px-3 py-1 rounded-lg border border-white/5 font-semibold">
+                      <GraduationCap size={14} className="text-indigo-400" />
+                      {formData.standard} - {formData.section} (Roll #{formData.rollNumber})
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 bg-white/5 px-3 py-1 rounded-lg border border-white/5 font-semibold">
+                      <Award size={14} className="text-purple-400" />
+                      GR: {erp.admissionNumber || formData.rollNumber}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 bg-white/5 px-3 py-1 rounded-lg border border-white/5 font-semibold">
+                      <BookOpen size={14} className="text-blue-400" />
+                      {formData.board} • {formData.stream}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           </div>

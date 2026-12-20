@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { Sparkles, ArrowRight, ShieldCheck, Zap, X } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
 
 declare global {
@@ -13,8 +13,12 @@ declare global {
 export const GoogleOneTapPrompt: React.FC = () => {
   const { isAuthenticated, login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [showFallbackBanner, setShowFallbackBanner] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
+
+  // Never show the promo popup on the login page itself (overlaps "Welcome Back").
+  const onLoginPage = location.pathname === '/auth/login';
 
   useEffect(() => {
     // If already logged in, do nothing
@@ -88,7 +92,7 @@ export const GoogleOneTapPrompt: React.FC = () => {
   return (
     <>
       {/* 🚀 Sleek High-Conversion Floating Banner (Top-Right Google OAuth Panel) */}
-      {showFallbackBanner && (
+      {showFallbackBanner && !onLoginPage && (
         <div className="fixed top-4 right-4 z-[9999] max-w-sm w-full p-4 rounded-2xl bg-gradient-to-r from-zinc-950 via-indigo-950/90 to-purple-950/90 border border-indigo-500/40 shadow-2xl backdrop-blur-md animate-in slide-in-from-top duration-300">
           <button
             onClick={() => setBannerDismissed(true)}

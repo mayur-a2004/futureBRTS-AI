@@ -17,6 +17,11 @@ export default function Settings() {
     const [activeTab, setActiveTab] = useState("profile")
     const invoiceRef = useRef<HTMLDivElement>(null);
 
+    // Role-aware settings: school staff (principal/teacher/admin/staff) see a staff
+    // profile instead of the student registration dossier.
+    const role = String(user?.role || 'STUDENT').toUpperCase();
+    const isStaff = role !== 'STUDENT';
+
     // Billing Logic State
     const [userData, setUserData] = useState<any>(null);
     const [history, setHistory] = useState<any[]>([]);
@@ -71,7 +76,7 @@ export default function Settings() {
     const [isDownloading, setIsDownloading] = useState(false);
 
     const tabs = [
-        { id: "profile", label: "Student Registration Profile", icon: <User size={16} /> },
+        { id: "profile", label: isStaff ? "Staff / School Profile" : "Student Registration Profile", icon: <User size={16} /> },
         { id: "billing", label: "Energy & Credits", icon: <Wallet size={16} /> },
         { id: "appearance", label: "Appearance", icon: <Palette size={16} /> },
         { id: "security", label: "Security", icon: <Shield size={16} /> },

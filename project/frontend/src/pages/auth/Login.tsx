@@ -171,7 +171,7 @@ export default function Login() {
                 <div className="space-y-1.5">
                     <div className="flex justify-between items-center ml-1">
                         <label className="text-[9px] font-black uppercase tracking-[0.25em] text-gray-400">{content.labels.password}</label>
-                        <Link to="#" className="text-[9px] font-black text-indigo-400 hover:text-indigo-300 transition-colors uppercase tracking-widest">Forgot?</Link>
+                        <Link to="/auth/forgot-password" className="text-[9px] font-black text-indigo-400 hover:text-indigo-300 transition-colors uppercase tracking-widest">Forgot?</Link>
                     </div>
                     <input
                         type="password"

@@ -26,9 +26,11 @@ export const EmergencyLockdownOverlay: React.FC = () => {
     };
 
     useEffect(() => {
+        // Check lockdown status once on mount. Re-polling every few seconds
+        // starved the main thread (50+ req/s) and froze the login/register pages.
+        // The person can always re-check via "Retry Connection"; admins bypass this overlay.
         checkStatus();
-        const interval = setInterval(checkStatus, 4000);
-        return () => clearInterval(interval);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     // 🛡️ Admin users bypass the lockdown overlay so they can access /admin/dashboard & turn it off!
@@ -76,7 +78,7 @@ export const EmergencyLockdownOverlay: React.FC = () => {
                             <Lock size={14} className="text-rose-400" /> Security Status: Isolated
                         </span>
                         <span className="flex items-center gap-1.5 text-[10px] font-bold text-gray-500 uppercase tracking-widest">
-                            <RefreshCw size={12} className={checking ? "animate-spin text-rose-400" : "text-gray-600"} /> Auto-Checking (4s)
+                            <RefreshCw size={12} className={checking ? "animate-spin text-rose-400" : "text-gray-600"} /> Checks on mount + retry
                         </span>
                     </div>
 

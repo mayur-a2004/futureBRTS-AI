@@ -49,7 +49,7 @@ const HeadManager: React.FC = () => {
             document.head.appendChild(script);
         }
 
-        if (pixelId) {
+        if (pixelId && /^\d+$/.test(String(pixelId))) {
             // Meta Pixel (Facebook Ads)
             const script = document.createElement('script');
             script.innerHTML = `
