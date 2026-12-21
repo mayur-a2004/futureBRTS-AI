@@ -64,7 +64,7 @@ export const SchoolBranding: React.FC<SchoolBrandingProps> = ({ schoolName, city
         ) : (
           <>
             <div className="mb-4">
-              <p className="text-[10px] font-black uppercase text-gray-500">{t('student.branding.schoolName') ?? 'School'}</p>
+              <p className="text-[10px] font-black uppercase text-gray-500">{t('student.idCard.school')}</p>
               <h3 className="text-lg font-black text-white">{branding?.name || schoolName || '—'}</h3>
               {city ? (
                 <p className="text-xs text-gray-400 mt-0.5">

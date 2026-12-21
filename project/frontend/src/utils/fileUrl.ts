@@ -10,7 +10,7 @@
 // Nothing is invented here: a missing link is an empty string, and a person
 // without a photo gets the neutral silhouette, never someone else's picture.
 
-export const API_BASE_URL = import.meta.env.VITE_API_URL || '';
+export const API_BASE_URL = (import.meta as { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL || '';
 
 export const fileSrc = (url?: string | null): string => {
   if (!url) return '';
