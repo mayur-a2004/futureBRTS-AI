@@ -24,6 +24,11 @@ export interface IUser extends Document {
     medium?: string;           // e.g. "english", "hindi", "gujarati"
     mobile_number?: string;
     rollNumber?: string;       // e.g. "14"
+    life_stage?: string;       // onboarding: school / college / competitive / working
+    field?: string;            // onboarding: field of study or work
+    class_level?: string;      // onboarding: class/year level
+    final_goal?: string;       // onboarding: user's final goal
+    target_outcome?: string;   // onboarding: target outcome
     enrollmentNo?: string;     // e.g. "12-ER-2026-1001"
     isSchoolStudent?: boolean;
     avatarUrl?: string;

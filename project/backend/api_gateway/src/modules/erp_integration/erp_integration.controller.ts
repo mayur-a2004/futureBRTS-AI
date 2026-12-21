@@ -176,9 +176,9 @@ export const erpIntegrationController: Record<string, (req: Request, res: Respon
 
             const secret = process.env.JWT_SECRET;
             if (!secret) return fail('server_not_configured');
-            const code = crypto.randomBytes(32).toString('hex');
-            ssoCodes.set(code, { userId: String(user._id), expiresAt: Date.now() + SSO_CODE_TTL_MS, used: false });
-            return res.redirect(`${front}/auth/login?code=${code}`);
+            const ssoCode = crypto.randomBytes(32).toString('hex');
+            ssoCodes.set(ssoCode, { userId: String(user._id), expiresAt: Date.now() + SSO_CODE_TTL_MS, used: false });
+            return res.redirect(`${front}/auth/login?code=${ssoCode}`);
         } catch (err: any) {
             console.error('[ERP SSO callback]', err.oauthError || err.message);
             const e = err.oauthError;

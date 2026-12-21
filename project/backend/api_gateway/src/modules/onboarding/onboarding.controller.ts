@@ -1,5 +1,6 @@
 import { sendError } from '../../shared/utils/sendError';
 import { Request, Response } from 'express';
+import User, { IUser } from '../auth/user.model';
 import { OnboardingService } from './onboarding.service';
 
 export class OnboardingController {
@@ -43,7 +44,7 @@ export class OnboardingController {
       if (stream) user.stream = String(stream);
       if (field) user.field = String(field);
       if (class_level) user.class_level = String(class_level);
-      if (role) user.role = String(role);
+      if (role) user.role = String(role) as IUser['role'];
       if (final_goal) user.final_goal = String(final_goal);
       if (target_outcome) user.target_outcome = String(target_outcome);
       await user.save();
