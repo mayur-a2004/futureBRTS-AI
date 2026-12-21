@@ -1,5 +1,5 @@
 import { Outlet, Link, useLocation, useNavigate } from "react-router-dom"
-import { LayoutDashboard, FileSpreadsheet, Zap, LogOut, Clock, Menu, MessageSquare, Map, CheckSquare, Edit2, Check, MoreHorizontal, Trash2, Share2, Pin, Archive, FolderInput, Sparkles, PanelLeftClose, PanelLeftOpen, Settings, User, ChevronRight, ShieldCheck, FileText, GraduationCap, Award, Swords, Sun, Moon, Monitor, Smartphone, Tablet, RotateCcw, Search } from "lucide-react"
+import { LayoutDashboard, FileSpreadsheet, Zap, LogOut, Clock, Menu, MessageSquare, Map, CheckSquare, Edit2, Check, MoreHorizontal, Trash2, Share2, Pin, Archive, FolderInput, Sparkles, PanelLeftClose, PanelLeftOpen, Settings, User, UserRound, ChevronRight, ShieldCheck, FileText, GraduationCap, Award, Swords, Sun, Moon, Monitor, Smartphone, Tablet, RotateCcw, Search, Receipt, Ticket, School } from "lucide-react"
 import { useAuth } from "@/context/AuthContext"
 import { useI18n } from "@/i18n"
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
@@ -473,6 +473,10 @@ export default function Layout() {
         { name: t('nav.eBuilder'), path: "/future-education/builder", icon: <Zap size={20} /> },
         { name: t('nav.practiceExams'), path: "/future-education/exams", icon: <FileText size={20} /> },
         { name: t('nav.academicResults'), path: "/future-education/results", icon: <Award size={20} /> },
+        { name: 'Student ID Card', path: "/student/id-card", icon: <UserRound size={20} /> },
+        { name: 'Fee Receipts', path: "/student/fee-receipts", icon: <Receipt size={20} /> },
+        { name: 'Hall Tickets', path: "/student/hall-tickets", icon: <Ticket size={20} /> },
+        { name: 'School Branding', path: "/student/school-branding", icon: <School size={20} /> },
         { name: t('nav.teacherParentHub'), path: "/future-education/teacher-dashboard", icon: <GraduationCap size={20} /> },
         { name: 'Check Exam Answers', path: "/future-education/exam-review", icon: <CheckSquare size={20} /> },
         { name: t('nav.exitStudentOs'), path: "/dashboard", icon: <LogOut size={20} /> },
@@ -901,6 +905,10 @@ export default function Layout() {
                                 case "E-Builder": return "Builder";
                                 case "Practice Exams": return "Exams";
                                 case "Exit Student OS": return "Exit";
+                                case "Student ID Card": return "ID Card";
+                                case "Fee Receipts": return "Receipts";
+                                case "Hall Tickets": return "Tickets";
+                                case "School Branding": return "Branding";
                                 default: return name;
                             }
                         };

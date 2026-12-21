@@ -291,6 +291,48 @@ export class StudentPortalController {
     } catch (err: any) { sendErr(res, err); }
   }
 
+  /** The school branding of the student's school (the ERP keeps it). */
+  static async schoolBranding(req: Request, res: Response): Promise<void> {
+    try {
+      const u: any = (req as any).user;
+      if (!u || u.isGuest) { res.status(401).json({ success: false, error: 'Unauthorized' }); return; }
+      if (isErpLinked(u)) {
+        const erp = await erpClientFor(u);
+        if (!erp) { noErpLogin(res); return; }
+        try {
+          const r: any = await erp.getSchoolBranding();
+          const b: any = r?.data || {};
+          res.json({
+            success: true,
+            source: 'ERP',
+            branding: {
+              schoolId: String(b.schoolId || ''),
+              name: String(b.name || ''),
+              address: String(b.address || ''),
+              phone: String(b.phone || ''),
+              email: String(b.email || ''),
+              website: String(b.website || ''),
+              principalName: String(b.principalName || ''),
+              logoUrl: String(b.logoUrl || ''),
+              principalSignatureUrl: String(b.principalSignatureUrl || ''),
+              schoolStampUrl: String(b.schoolStampUrl || ''),
+            },
+          });
+        } catch (e) { erpFailed(res, e); }
+        return;
+      }
+      // Not linked to an ERP school: no branding known. Empty (never invented).
+      res.json({
+        success: true,
+        source: 'BRTS',
+        branding: {
+          schoolId: '', name: '', address: '', phone: '', email: '', website: '',
+          principalName: '', logoUrl: '', principalSignatureUrl: '', schoolStampUrl: '',
+        },
+      });
+    } catch (err: any) { sendErr(res, err); }
+  }
+
   /** The receipts of the fees that were really paid (the ERP keeps them). */
   static async feeReceipts(req: Request, res: Response): Promise<void> {
     try {

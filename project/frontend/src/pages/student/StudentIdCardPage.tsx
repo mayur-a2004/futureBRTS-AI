@@ -4,7 +4,7 @@
 // silhouette if no photo. Empty state shows "—" or "No data".
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, Loader2, UserRound } from 'lucide-react';
+import { Loader2, UserRound } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { studentPortalApi } from '@/api/studentPortal.api';
 import { fileSrc } from '@/utils/fileUrl';
@@ -25,7 +25,6 @@ const field = (label: string, value: string | number | null | undefined) => (
 export const StudentIdCardPage: React.FC = () => {
   const { user } = useAuth() as any;
   const { t } = useI18n();
-  const [branding, setBranding] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -34,16 +33,15 @@ export const StudentIdCardPage: React.FC = () => {
     setLoading(true);
     setError('');
     const b = await studentPortalApi.schoolBranding();
-    if (b.success) setBranding(b.data || null);
-    else setError(b.message || 'The school branding could not be loaded.');
+    if (!b.success) {
+      setError(b.message || 'The school branding could not be loaded.');
+    }
     setLoading(false);
   }, [t]);
 
   useEffect(() => { void load(); }, [load]);
 
   const erp: any = user?.erpDetails || {};
-  const name =
-    `${(user.firstName || '')} ${(user.lastName || '')}`.trim() || user.name || erp.fullName || '—';
   const schoolName = erp.schoolName || user.schoolName || '—';
   const brtsId = erp.permanentBrtsId || user.permanentBrtsId || '—';
   const standard = erp.className || user.standard || '—';
@@ -55,14 +53,6 @@ export const StudentIdCardPage: React.FC = () => {
 
   return (
     <section className="min-h-screen bg-gray-950 text-gray-100 px-4 py-6 sm:px-6">
-      {/* The card prints on its own page */}
-      <style>{`
-        @media print {
-          body { background: white !important; }
-          .no-print { display: none !important; }
-        }
-      `}</style>
-
       <div className="max-w-md mx-auto space-y-4">
         <div className="flex items-center justify-between gap-3 mb-2">
           <h1 className="text-lg font-black text-white flex items-center gap-2">
@@ -102,25 +92,25 @@ export const StudentIdCardPage: React.FC = () => {
               </div>
             </div>
           </div>
-          <div className="mt-4 flex justify-end gap-2 no-print">
+          <div className="mt-4 flex justify-end gap-2 print:hidden">
             <button
               onClick={() => void load()}
               disabled={loading}
-              className="rounded-lg border border-indigo-600 px-3 py-1.5 text-xs font-bold text-indigo-300 hover:bg-indigo-600/10 transition-all disabled:opacity-50"
+              className="rounded-lg border border-indigo-600 px-3 py-1.5 text-xs font-bold text-indigo-300 hover:bg-indigo-600/10 transition-all disabled:opacity-50 print:hidden"
             >
-              {loading ? (
-                <Loader2 className="mr-1 w-3 h-3 animate-spin inline-block" /> {t('student.idCard.loading')}
-              ) : error ? (
-                <span>{error}</span>
-              ) : (
-                <span>Refresh</span>
+              {loading && (
+                <span className="flex items-center gap-1">
+                  <Loader2 className="w-3 h-3 animate-spin" /> {t('student.idCard.loading')}
+                </span>
               )}
+              {!loading && error && <span>{error}</span>}
+              {!loading && !error && <span>Refresh</span>}
             </button>
           </div>
         </div>
 
         {/* School branding: logo, principal's signature, school stamp (ERP /school/branding via BRTS gateway) */}
-        <section className="mt-8 no-print">
+        <section className="mt-8 print:hidden">
           <h2 className="text-xs font-black uppercase tracking-widest text-gray-400 mb-3">
             School branding
           </h2>
@@ -131,11 +121,8 @@ export const StudentIdCardPage: React.FC = () => {
         </section>
       </div>
 
-      {loading ? (
-        <p className="text-center mt-6 text-xs text-gray-500">{t('common.loading')}</p>
-      ) : error ? (
-        <p className="text-center mt-6 text-xs text-red-400">{error}</p>
-      ) : null}
+      {loading && <p className="text-center mt-6 text-xs text-gray-500">{t('common.loading')}</p>}
+      {!loading && error && <p className="text-center mt-6 text-xs text-red-400">{error}</p>}
     </section>
   );
 };

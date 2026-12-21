@@ -402,6 +402,11 @@ class ERPMeApiClient {
         return this.request({ method: 'GET', url: '/me/fee-receipts' });
     }
 
+    // 8.20 GET /school/branding — the logo, the principal's signature and the school stamp of the school
+    async getSchoolBranding(): Promise<ERPApiResponse<any>> {
+        return this.request({ method: 'GET', url: '/school/branding' });
+    }
+
     // 8.15 GET /integrations/brts/codes (client auth - server to server)
     async getCodes(clientId: string, clientSecret: string): Promise<ERPApiResponse<ERPCodes>> {
         const auth = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');

@@ -70,6 +70,10 @@ const TeacherDashboardPage = lazy(() => import('./pages/minerva/TeacherDashboard
 const TeacherExamReviewPage = lazy(() => import('./pages/minerva/TeacherExamReviewPage'));
 const StudentWorkspacePage = lazy(() => import('./pages/student/StudentWorkspacePage'));
 const StudentPortalPage = lazy(() => import('./pages/student/StudentPortalPage'));
+const StudentIdCardPage = lazy(() => import('./pages/student/StudentIdCardPage'));
+const FeeReceiptsPage = lazy(() => import('./pages/student/FeeReceiptsPage'));
+const HallTicketsPage = lazy(() => import('./pages/student/HallTicketsPage'));
+const SchoolBrandingPage = lazy(() => import('./pages/student/SchoolBrandingPage'));
 
 
 // Admin Pages
@@ -467,6 +471,10 @@ function App() {
                                                             <Route path="teacher/workspace" element={<TeacherOnly><TeacherWorkspacePage /></TeacherOnly>} />
                                                             <Route path="student/workspace" element={<StudentWorkspacePage />} />
                                                             <Route path="student/portal" element={<StudentPortalPage />} />
+                                                            <Route path="student/id-card" element={<StudentIdCardPage />} />
+                                                            <Route path="student/fee-receipts" element={<FeeReceiptsPage />} />
+                                                            <Route path="student/hall-tickets" element={<HallTicketsPage />} />
+                                                            <Route path="student/school-branding" element={<SchoolBrandingPage />} />
                                                             <Route path="future-education/student-portal" element={<StudentPortalPage />} />
                                                             <Route path="future-education/teacher-workspace" element={<TeacherOnly><TeacherWorkspacePage /></TeacherOnly>} />
                                                             <Route path="future-education/student-workspace" element={<StudentWorkspacePage />} />

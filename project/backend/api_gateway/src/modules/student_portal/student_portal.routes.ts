@@ -17,5 +17,7 @@ router.get('/timetable', authMiddleware, StudentPortalController.timetable);
 router.get('/hall-tickets', authMiddleware, StudentPortalController.hallTickets);
 router.get('/exam-attendance', authMiddleware, StudentPortalController.examAttendance);
 router.get('/fee-receipts', authMiddleware, StudentPortalController.feeReceipts);
+// The school branding of the student's school: logo, principal's signature, school stamp (the ERP owns it).
+router.get('/school-branding', authMiddleware, StudentPortalController.schoolBranding);
 
 export default router;
