@@ -142,6 +142,20 @@ export interface PortalFeeReceipt {
   status: string;
 }
 
+/** The school branding of the student's school: logo, principal's signature, school stamp. */
+export interface PortalBranding {
+  schoolId: string;
+  name: string;
+  address: string;
+  phone: string;
+  email: string;
+  website: string;
+  principalName: string;
+  logoUrl: string;
+  principalSignatureUrl: string;
+  schoolStampUrl: string;
+}
+
 export const studentPortalApi = {
   profile: () => get<any>('/profile'),
   attendance: () => get<PortalAttendance>('/attendance'),
@@ -152,6 +166,7 @@ export const studentPortalApi = {
   hallTickets: () => get<PortalHallTicket[]>('/hall-tickets'),
   examAttendance: () => get<PortalExamAttendance[]>('/exam-attendance'),
   feeReceipts: () => get<PortalFeeReceipt[]>('/fee-receipts'),
+  schoolBranding: () => get<PortalBranding>('/school-branding'),
 };
 
 export default studentPortalApi;

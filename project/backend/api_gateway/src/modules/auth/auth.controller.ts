@@ -30,6 +30,52 @@ const publicUser = (user: any) => {
     return { ...rest, schoolAccountLinked: Boolean(rest.permanentBrtsId) };
 };
 
+// ── SSO ONE-TIME CODE EXCHANGE (SEC-001) ─────────────────────────────────────────
+// Exchanges a one-time code (from ERP OAuth callback) for token + user,
+// avoiding leaking JWT/user JSON in URL query string.
+const ssoCodes: Map<string, { userId: string; expiresAt: number; used: boolean }> = new Map();
+const SSO_CODE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [code, entry] of ssoCodes) {
+    if (now > entry.expiresAt) ssoCodes.delete(code);
+  }
+}, 60000);
+
+export const ssoExchange = async (req: Request, res: Response) => {
+  try {
+    const code = String(req.body?.code || '').trim();
+    if (!code) return res.status(400).json({ success: false, error: 'VALIDATION_FAILED', message: 'Code is required', fields: ['code'] });
+
+    const entry = ssoCodes.get(code);
+    if (!entry) return res.status(400).json({ success: false, error: 'INVALID_CODE', message: 'Invalid or expired one-time code.' });
+    if (entry.used) return res.status(400).json({ success: false, error: 'CODE_ALREADY_USED', message: 'This code has already been used.' });
+    if (Date.now() > entry.expiresAt) {
+      ssoCodes.delete(code);
+      return res.status(400).json({ success: false, error: 'CODE_EXPIRED', message: 'This code has expired.' });
+    }
+
+    entry.used = true;
+
+    const user = await User.findById(entry.userId).select('-passwordHash -resetPasswordToken -resetPasswordExpiry');
+    if (!user) return res.status(404).json({ success: false, error: 'USER_NOT_FOUND', message: 'User not found.' });
+
+    const token = generateToken(user);
+
+    res.json({
+      success: true,
+      data: {
+        token,
+        user: { ...publicUser(user) },
+      },
+    });
+  } catch (error: any) {
+    console.error('[Auth Controller: SSO Exchange]', error);
+    return sendError(res, error, 'auth');
+  }
+};
+
 // Build erpDetails from the user's own ERP-linked record (populated by applyErpLogin during SSO).
 const buildErpDetails = (user: any): any => {
     if (!user || !user.permanentBrtsId) return null;
@@ -1063,5 +1109,6 @@ export const authController = {
             console.error("Update Student Profile Error:", err);
             sendError(res, err, 'auth');
         }
-    }
+    },
+    ssoExchange: ssoExchange,
 };

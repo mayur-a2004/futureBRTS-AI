@@ -10,6 +10,10 @@ import { getDynamicConfig } from '../../shared/utils/dynamicConfig';
 import { handleP2Event } from './erp_p2_event_handlers';
 import { ssoConfig, missingSsoConfig, buildAuthorizeUrl, takeState, exchangeCode, applyErpLogin, reportLinkToErp, accountRefFor, postSignedToErp, revokeAtErp, fetchEntitlement } from './erp_sso.service';
 
+const ssoCodes: Map<string, { userId: string; expiresAt: number; used: boolean }> = new Map();
+const SSO_CODE_TTL_MS = 5 * 60 * 1000;
+setInterval(() => { const now = Date.now(); for (const [code, entry] of ssoCodes) { if (now > entry.expiresAt) ssoCodes.delete(code); } }, 60000);
+
 // ERP AI Proxy - dynamic imports to avoid circular dependencies
 async function getMinervaController() {
     const mod = await import('../minerva/minerva.controller');
@@ -172,9 +176,9 @@ export const erpIntegrationController: Record<string, (req: Request, res: Respon
 
             const secret = process.env.JWT_SECRET;
             if (!secret) return fail('server_not_configured');
-            const token = jwt.sign({ id: user._id, email: user.email, sessionVersion: user.sessionVersion || 0 }, secret, { expiresIn: '7d' });
-            const userObj = { _id: user._id, email: user.email, firstName: user.firstName, lastName: user.lastName, onboardingCompleted: true, provider: 'erp_sso', permanentBrtsId: id.permanentBrtsId };
-            return res.redirect(`${front}/auth/login?token=${token}&user=${encodeURIComponent(JSON.stringify(userObj))}`);
+            const code = crypto.randomBytes(32).toString('hex');
+            ssoCodes.set(code, { userId: String(user._id), expiresAt: Date.now() + SSO_CODE_TTL_MS, used: false });
+            return res.redirect(`${front}/auth/login?code=${code}`);
         } catch (err: any) {
             console.error('[ERP SSO callback]', err.oauthError || err.message);
             const e = err.oauthError;

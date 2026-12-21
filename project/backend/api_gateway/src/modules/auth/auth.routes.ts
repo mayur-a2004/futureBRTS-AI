@@ -24,6 +24,7 @@ router.get('/me', authMiddleware, authCtrl.getMe);
 router.put('/update-profile', authMiddleware, authCtrl.updateProfile);
 router.put('/student-profile', authMiddleware, authCtrl.updateStudentProfile);
 router.put('/change-password', authMiddleware, authCtrl.changePassword);
+router.post('/sso-exchange', authCtrl.ssoExchange);
 router.delete('/delete-account', authMiddleware, authCtrl.deleteAccount);
 router.post('/update-onboarding', authMiddleware, authCtrl.updateOnboardingStatus);
 router.get('/ui-content', authCtrl.getUIContent);

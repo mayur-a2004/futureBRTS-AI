@@ -1509,7 +1509,7 @@ const MinervaHome: React.FC = () => {
                                                 p: ({ children }) => {
                                                     const childrenArray = React.Children.toArray(children);
                                                     return (
-                                                        <p className="mb-6 first:!mt-0 leading-relaxed font-medium text-[#f3f4f6]">
+                                                        <div className="mb-6 first:!mt-0 leading-relaxed font-medium text-[#f3f4f6]">
                                                             {childrenArray.map((child) => {
                                                                 if (typeof child === 'string') {
                                                                     const parts = child.split(/(\[\[Citation:.*?\]\])/g);
@@ -1532,7 +1532,7 @@ const MinervaHome: React.FC = () => {
                                                                 }
                                                                 return child;
                                                             })}
-                                                        </p>
+                                                        </div>
                                                     );
                                                 },
                                                 pre: ({ children }) => {

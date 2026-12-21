@@ -397,7 +397,7 @@ export default function Profile() {
                   <>
                     <span className="inline-flex items-center gap-1.5 bg-white/5 px-3 py-1 rounded-lg border border-white/5 font-semibold">
                       <GraduationCap size={14} className="text-indigo-400" />
-                      {formData.standard} - {formData.section} (Roll #{formData.rollNumber})
+                      {formData.standard} - {formData.section} ({formData.rollNumber ? `Roll #${formData.rollNumber}` : '—'})
                     </span>
                     <span className="inline-flex items-center gap-1.5 bg-white/5 px-3 py-1 rounded-lg border border-white/5 font-semibold">
                       <Award size={14} className="text-purple-400" />
@@ -439,7 +439,7 @@ export default function Profile() {
                 {formData.house.split(" ")[0] || "—"}
               </span>
               <span className="text-[10px] text-gray-400 font-bold mt-1 inline-block">
-                Blood: {formData.bloodGroup}
+                Blood: {formData.bloodGroup || '—'}
               </span>
             </div>
           </div>
