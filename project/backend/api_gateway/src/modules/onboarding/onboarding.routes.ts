@@ -11,6 +11,7 @@ router.get('/schools', OnboardingController.getSchoolsByCity);
 // Protected routes requiring user auth
 router.use(authMiddleware);
 router.get('/status', OnboardingController.getStatus);
+router.post('/step', OnboardingController.saveStep);
 router.post('/register-school', OnboardingController.registerCustomSchool);
 router.post('/complete', OnboardingController.completeRegistration);
 

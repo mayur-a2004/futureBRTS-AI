@@ -101,10 +101,10 @@ export const StudentWorkspacePage: React.FC = () => {
   const fetchTeacherRoadmaps = async () => {
     try {
       const tk = localStorage.getItem('fbrts_token') || '';
-      const res = await fetch('/api/v1/teacher-workspace/roadmaps/published', { headers: tk ? { Authorization: `Bearer ${tk}` } : {} });
+      const res = await fetch('/api/v1/student-portal/results', { headers: tk ? { Authorization: `Bearer ${tk}` } : {} });
       const d = await res.json().catch(() => ({}));
       if (!res.ok || !d.success) throw new Error();
-      setTeacherRoadmaps(Array.isArray(d.roadmaps) ? d.roadmaps : []);
+      setTeacherRoadmaps(Array.isArray(d.results) ? d.results : []);
       setTeacherRoadmapNote(d.message || '');
     } catch {
       setTeacherRoadmaps([]);
@@ -123,9 +123,10 @@ export const StudentWorkspacePage: React.FC = () => {
 
   const fetchGradedSubmissions = async () => {
     try {
-      const res = await axios.get(`/api/v1/teacher-workspace/student-homework-grades?studentId=${studentId}&studentName=${encodeURIComponent(studentName)}`);
-      if (res.data && res.data.submissions) {
-        setGradedSubmissions(res.data.submissions);
+      const tk = localStorage.getItem('fbrts_token') || localStorage.getItem('token') || '';
+      const res = await axios.get(`/api/v1/student-portal/homework`, { headers: tk ? { Authorization: `Bearer ${tk}` } : {} });
+      if (res.data && Array.isArray(res.data.submitted)) {
+        setGradedSubmissions(res.data.submitted);
       }
     } catch (err) {
       console.warn('Could not fetch graded submissions:', err);
@@ -138,9 +139,10 @@ export const StudentWorkspacePage: React.FC = () => {
         setAssignments([]);
         return;
       }
-      let res = await axios.get(`/api/v1/teacher-workspace/assignments?tenantOrgId=${encodeURIComponent(tenantOrgId)}&classId=${encodeURIComponent(classId)}`);
-      if (res.data && Array.isArray(res.data.assignments)) {
-        setAssignments(res.data.assignments);
+      const tk = localStorage.getItem('fbrts_token') || localStorage.getItem('token') || '';
+      const res = await axios.get(`/api/v1/student-portal/homework`, { headers: tk ? { Authorization: `Bearer ${tk}` } : {} });
+      if (res.data && Array.isArray(res.data.pending)) {
+        setAssignments(res.data.pending);
       } else {
         setAssignments([]);
       }
@@ -156,9 +158,10 @@ export const StudentWorkspacePage: React.FC = () => {
         setTimetableList([]);
         return;
       }
-      let res = await axios.get(`/api/v1/teacher-workspace/timetable?tenantOrgId=${encodeURIComponent(tenantOrgId)}&classId=${encodeURIComponent(classId)}`);
-      if (res.data && Array.isArray(res.data.schedule)) {
-        setTimetableList(res.data.schedule);
+      const tk = localStorage.getItem('fbrts_token') || localStorage.getItem('token') || '';
+      const res = await axios.get(`/api/v1/student-portal/timetable`, { headers: tk ? { Authorization: `Bearer ${tk}` } : {} });
+      if (res.data && Array.isArray(res.data.timetable)) {
+        setTimetableList(res.data.timetable);
       } else {
         setTimetableList([]);
       }

@@ -25,6 +25,34 @@ export class OnboardingController {
     }
   }
 
+  // POST /api/v1/onboarding/save-step — saves partial onboarding summary (no school required for direct users)
+  static async saveStep(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = (req as any).user?.id || (req as any).user?._id;
+      if (!userId) {
+        res.status(401).json({ success: false, error: 'User must be authenticated' });
+        return;
+      }
+      const { life_stage, stream, field, class_level, role, final_goal, target_outcome } = req.body || {};
+      const user = await User.findById(userId);
+      if (!user) {
+        res.status(404).json({ success: false, error: 'User not found' });
+        return;
+      }
+      if (life_stage) user.life_stage = String(life_stage);
+      if (stream) user.stream = String(stream);
+      if (field) user.field = String(field);
+      if (class_level) user.class_level = String(class_level);
+      if (role) user.role = String(role);
+      if (final_goal) user.final_goal = String(final_goal);
+      if (target_outcome) user.target_outcome = String(target_outcome);
+      await user.save();
+      res.json({ success: true, message: 'Onboarding step saved.' });
+    } catch (err: any) {
+      sendError(res, err, 'onboarding');
+    }
+  }
+
   // POST /api/v1/onboarding/register-school
   static async registerCustomSchool(req: Request, res: Response): Promise<void> {
     try {
@@ -63,10 +91,13 @@ export class OnboardingController {
 
       const effectiveTenantOrgId = tenantOrgId || (schoolName ? schoolName.toLowerCase().replace(/[^a-z0-9]/g, '_') : '');
 
-      if (!city || !schoolName) {
-        res.status(400).json({ success: false, error: 'City and School Name are required' });
-        return;
-      }
+// Direct (non-school) users may complete onboarding without a school name —
+// city/schoolName are optional for them. School-linked users still provide them.
+const isSchoolStudent = req.body.isSchoolStudent !== false;
+if (isSchoolStudent && (!city || !schoolName)) {
+  res.status(400).json({ success: false, error: 'City and School Name are required' });
+  return;
+}
 
       const result = await OnboardingService.completeStudentRegistration({
         userId,

@@ -30,6 +30,33 @@ const publicUser = (user: any) => {
     return { ...rest, schoolAccountLinked: Boolean(rest.permanentBrtsId) };
 };
 
+// Build erpDetails from the user's own ERP-linked record (populated by applyErpLogin during SSO).
+const buildErpDetails = (user: any): any => {
+    if (!user || !user.permanentBrtsId) return null;
+    const tokens = user.erpTokens || {};
+    const role = String(user.role || 'STUDENT').toUpperCase();
+    const isTeacher = role === 'TEACHER' || role === 'PRINCIPAL' || role === 'ADMIN';
+    return {
+        schoolId: user.tenantOrgId || '',
+        schoolName: user.schoolName || '',
+        schoolCode: user.udiseCode || '',
+        role: isTeacher ? 'teacher' : 'student',
+        brtsView: tokens.brtsView || (isTeacher ? 'TEACHER' : 'STUDENT'),
+        permanentBrtsId: user.permanentBrtsId || '',
+        className: user.standard || '',
+        sectionName: user.section || '',
+        rollNumber: user.rollNumber || '',
+        grNumber: user.enrollmentNo || '',
+        subjects: isTeacher && user.teacherDetails?.assignedSubjects ? user.teacherDetails.assignedSubjects : [],
+        parents: user.parentDetails ? [{
+            name: '', phone: user.parentDetails.parentPhone || '', email: user.parentDetails.parentEmail || ''
+        }] : [],
+        address: { city: user.city || '', state: '', pincode: '' },
+        transport: {}, documents: [],
+        lastErpSyncAt: user.lastErpSyncAt || null,
+    };
+};
+
 // The password rule of the product: 10 or more characters with letters and digits.
 const passwordProblem = (password: unknown): string => {
     const p = typeof password === 'string' ? password : '';
@@ -112,8 +139,8 @@ export const authController = {
                 return res.status(403).json({ success: false, error: 'Account is blocked or inactive. Contact Admin.' });
             }
 
-            // Fetch live ERP details if available (via API, not direct DB)
-            const erpDetails = await erpStudentSyncService.getErpAcademicDetailsByEmail(user.email);
+            // Build ERP details from the user's own ERP-linked record (SSO-linked data on the user doc).
+            const erpDetails = buildErpDetails(user);
 
             res.json({
                 success: true,
@@ -314,7 +341,7 @@ export const authController = {
             }
 
             // Attach rich live ERP details if student is enrolled in school ERP
-            const erpDetails = await erpStudentSyncService.getErpAcademicDetailsByEmail(user.email);
+            const erpDetails = buildErpDetails(user);
 
             res.json({
                 success: true,
