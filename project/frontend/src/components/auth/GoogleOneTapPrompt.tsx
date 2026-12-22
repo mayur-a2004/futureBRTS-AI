@@ -31,12 +31,23 @@ export const GoogleOneTapPrompt: React.FC = () => {
     const initializeOneTap = () => {
       if (window.google?.accounts?.id) {
         const clientId = (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || '1067096585135-n1gu0ppe67vtoh8lgug7mbmn7s9pjjh8.apps.googleusercontent.com';
-        
+
+        // Auto-detect if we're on localhost for Google GSI 403 fix
+        const isLocalhost = window.location.hostname === 'localhost' ||
+                            window.location.hostname === '127.0.0.1' ||
+                            window.location.hostname === '::1' ||
+                            window.location.hostname.startsWith('localhost.');
+
         window.google.accounts.id.initialize({
           client_id: clientId,
           callback: handleOneTapCallback,
           auto_select: false,
-          cancel_on_tap_outside: false
+          cancel_on_tap_outside: false,
+          // Fix for Google GSI 403 on localhost - properly configure the prompt
+          ...(isLocalhost && {
+            // Allow localhost for development - add nonce for local dev
+            nonce: 'local-dev-nonce-' + Date.now().toString(36),
+          })
         });
 
         // Prompt Google One-Tap UI

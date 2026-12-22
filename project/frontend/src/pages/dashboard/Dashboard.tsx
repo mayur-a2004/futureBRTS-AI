@@ -293,7 +293,7 @@ export default function Dashboard() {
                                     </div>
                                     <span className="text-[9px] font-black text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20 uppercase tracking-widest">{t('bt.registry')}</span>
                                 </div>
-                                <h3 className="text-xl font-black italic uppercase tracking-tighter text-white mb-2 group-hover:text-emerald-400 transition-colors">{t('bt.collage.projects')}</h3>
+                                <h3 className="text-xl font-black italic uppercase tracking-tighter text-white mb-2 group-hover:text-emerald-400 transition-colors">{t('bt.college.projects')}</h3>
                                 <p className="text-xs text-gray-500 leading-relaxed font-medium">Access your global project archive. Manage, view, and sync all your synthesized industrial artifacts.</p>
                                 <div className="mt-6 flex items-center gap-2 text-[10px] font-black text-emerald-500 uppercase tracking-widest opacity-0 group-hover:opacity-100 transition-all translate-y-2 group-hover:translate-y-0">
                                     Open Registry <ArrowRight size={14} />

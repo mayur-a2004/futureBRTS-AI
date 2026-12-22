@@ -468,6 +468,7 @@ function App() {
                                                             <Route path="future-education/school-leaderboard" element={<SchoolLeaderboardPage />} />
                                                             <Route path="future-education/virtual-lab" element={<MinervaVirtualLabSuitePage />} />
                                                             <Route path="virtual-lab" element={<MinervaVirtualLabSuitePage />} />
+                                                            <Route path="teacher" element={<Navigate to="/teacher/workspace" replace />} />
                                                             <Route path="teacher/workspace" element={<TeacherOnly><TeacherWorkspacePage /></TeacherOnly>} />
                                                             <Route path="student/workspace" element={<StudentWorkspacePage />} />
                                                             <Route path="student/portal" element={<StudentPortalPage />} />

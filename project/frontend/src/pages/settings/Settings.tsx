@@ -102,7 +102,7 @@ export default function Settings() {
     const [isDownloading, setIsDownloading] = useState(false);
 
     const tabs = [
-        { id: "profile", label: isStaff ? "Staff / School Profile" : "Student Registration Profile", icon: <User size={16} /> },
+        { id: "profile", label: isStaff ? "Staff Profile" : "Student Registration Profile", icon: <User size={16} /> },
         { id: "billing", label: "Energy & Credits", icon: <Wallet size={16} /> },
         { id: "appearance", label: "Appearance", icon: <Palette size={16} /> },
         { id: "security", label: "Security", icon: <Shield size={16} /> },
