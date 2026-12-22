@@ -93,8 +93,8 @@ export class OnboardingController {
       const effectiveTenantOrgId = tenantOrgId || (schoolName ? schoolName.toLowerCase().replace(/[^a-z0-9]/g, '_') : '');
 
 // Direct (non-school) users may complete onboarding without a school name —
-// city/schoolName are optional for them. School-linked users still provide them.
-const isSchoolStudent = req.body.isSchoolStudent !== false;
+// city/schoolName are optional for them. Only explicit school-linked users require them.
+const isSchoolStudent = req.body.isSchoolStudent === true;
 if (isSchoolStudent && (!city || !schoolName)) {
   res.status(400).json({ success: false, error: 'City and School Name are required' });
   return;

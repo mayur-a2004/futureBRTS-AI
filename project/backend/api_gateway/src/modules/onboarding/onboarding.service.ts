@@ -143,13 +143,16 @@ export class OnboardingService {
     user.onboarding_status = 'DONE';
 
     // 🏫 Auto-save / Upsert School in UDISE Master Database for Community Discovery
-    await upsertSchoolToUdiseDatabase({
+    // Direct (non-school) users have no schoolName — skip UDISE upsert for them.
+    if (params.schoolName) {
+      await upsertSchoolToUdiseDatabase({
         schoolName: params.schoolName,
         city: params.city,
         board: params.board,
         udiseCode: params.udiseCode,
         isTeacher: false
-    }).catch(e => console.error('[OnboardingService] Udise auto-save error:', e));
+      }).catch(e => console.error('[OnboardingService] Udise auto-save error:', e));
+    }
 
     if (params.standard && !isNaN(Number(params.standard))) {
       user.grade = Number(params.standard);
