@@ -1,4 +1,4 @@
-// 👉 Frontend API wrapper for Auth
+﻿// 👉 Frontend API wrapper for Auth
 // 👉 Local aur social auth redirects yaha se trigger hote hain
 
 const BASE_URL = '/api/auth';
@@ -74,6 +74,15 @@ export const authApi = {
     // Journey A: the browser goes to the server, which redirects to the ERP login
     schoolLogin: () => {
         window.location.href = '/api/integrations/erp/auth/start';
+    },
+
+    // Journey C: ERP SSO callback returns ?code=<hex>; exchange it for a token + user
+    ssoExchange: async (code: string) => {
+        return await safeFetch(`${BASE_URL}/sso-exchange`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code })
+        });
     },
 
     // Journey B: a logged-in BRTS account connects its school account

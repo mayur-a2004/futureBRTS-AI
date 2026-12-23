@@ -81,6 +81,39 @@ export default function Login() {
             }
         }
 
+        const codeVal = params.get("code");
+        if (codeVal && !tokenVal) {
+            try {
+                const res = await authApi.ssoExchange(codeVal);
+                if (res.success && res.token) {
+                    login(res.user, res.token);
+                    if (res.user.onboardingCompleted) {
+                        const checkRedirect = async () => {
+                            try {
+                                const profileRes = await minervaApi.getProfile(res.token);
+                                if (profileRes.success && profileRes.profile && profileRes.profile.education_type === 'school') {
+                                    navigate("/future-education");
+                                } else {
+                                    navigate("/builder");
+                                }
+                            } catch (err) {
+                                navigate("/builder");
+                            }
+                        };
+                        checkRedirect();
+                    } else {
+                        navigate("/onboarding");
+                    }
+                    return;
+                } else {
+                    setError(res.error || 'School login code exchange failed.');
+                }
+            } catch (err) {
+                console.error("Failed to exchange school login code", err);
+                setError('School login code exchange failed.');
+            }
+        }
+
         const loadUI = async () => {
             try {
                 // 👉 Path: GET /api/auth/ui-content
