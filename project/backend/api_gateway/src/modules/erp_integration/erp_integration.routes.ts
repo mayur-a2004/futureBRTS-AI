@@ -21,6 +21,12 @@ router.post('/events', erpIntegrationController.receiveEvents);
 // Entitlement check (internal - used by auth middleware on login)
 router.get('/entitlement/:permanentBrtsId', authMiddleware, erpIntegrationController.checkEntitlement);
 
+// Student proxy routes
+router.get('/student/id-card', authMiddleware, erpIntegrationController.getStudentIdCard);
+router.get('/student/fee-receipts', authMiddleware, erpIntegrationController.getFeeReceipts);
+router.get('/student/hall-tickets', authMiddleware, erpIntegrationController.getHallTickets);
+router.get('/student/school-branding', authMiddleware, erpIntegrationController.getSchoolBranding);
+
 // Results API (BRTS -> ERP)
 router.post('/results', authMiddleware, erpIntegrationController.sendResults);
 

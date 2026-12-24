@@ -298,3 +298,4 @@ UserSchema.pre('save', function (this: IUser, next) {
 });
 
 export default mongoose.model<IUser>('User', UserSchema);
+

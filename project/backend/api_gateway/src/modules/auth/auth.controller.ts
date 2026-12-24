@@ -63,11 +63,20 @@ export const ssoExchange = async (req: Request, res: Response) => {
 
     const token = generateToken(user);
 
+    const erpDetails = buildErpDetails(user);
+    const role = String(user.role || 'STUDENT').toUpperCase();
+    const enabledFeatures = user.enabledFeatures || [];
+
     res.json({
       success: true,
-      data: {
-        token,
-        user: { ...publicUser(user) },
+      token,
+      user: {
+        erpDetails,
+        role,
+        schoolName: erpDetails.schoolName,
+        schoolCode: erpDetails.schoolCode,
+        permanentBrtsId: erpDetails.permanentBrtsId,
+        enabledFeatures,
       },
     });
   } catch (error: any) {
