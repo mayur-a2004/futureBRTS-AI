@@ -109,6 +109,8 @@ export interface IUser extends Document {
         isp?: string;
     };
     deviceInfo?: string;
+    // Per-school feature toggles synced from ERP via school.features_updated webhook
+    enabledFeatures?: Record<string, boolean>;
     // ERP Integration fields
     permanentBrtsId?: string;
     erpTokens?: {
@@ -280,6 +282,7 @@ const UserSchema: Schema = new Schema({
     dataHiddenBy: { type: String },
     dataHiddenAt: { type: Date },
     erasureRequestedAt: { type: Date },
+    enabledFeatures: { type: Schema.Types.Mixed, default: {} },
     createdAt: { type: Date, default: Date.now }
 });
 
@@ -298,4 +301,5 @@ UserSchema.pre('save', function (this: IUser, next) {
 });
 
 export default mongoose.model<IUser>('User', UserSchema);
+
 

@@ -74,6 +74,8 @@ const StudentIdCardPage = lazy(() => import('./pages/student/StudentIdCardPage')
 const FeeReceiptsPage = lazy(() => import('./pages/student/FeeReceiptsPage'));
 const HallTicketsPage = lazy(() => import('./pages/student/HallTicketsPage'));
 const SchoolBrandingPage = lazy(() => import('./pages/student/SchoolBrandingPage'));
+const LiveClassesPage = lazy(() => import('./pages/minerva/LiveClassesPage').then((m) => ({ default: m.LiveClassesPage })));
+const VideosPage = lazy(() => import('./pages/minerva/VideosPage').then((m) => ({ default: m.VideosPage })));
 
 
 // Admin Pages
@@ -476,6 +478,8 @@ function App() {
                                                             <Route path="student/fee-receipts" element={<FeeReceiptsPage />} />
                                                             <Route path="student/hall-tickets" element={<HallTicketsPage />} />
                                                             <Route path="student/school-branding" element={<SchoolBrandingPage />} />
+                                                            <Route path="future-education/live-classes" element={<LiveClassesPage />} />
+                                                            <Route path="future-education/videos" element={<VideosPage />} />
                                                             <Route path="future-education/student-portal" element={<StudentPortalPage />} />
                                                             <Route path="future-education/teacher-workspace" element={<TeacherOnly><TeacherWorkspacePage /></TeacherOnly>} />
                                                             <Route path="future-education/student-workspace" element={<StudentWorkspacePage />} />

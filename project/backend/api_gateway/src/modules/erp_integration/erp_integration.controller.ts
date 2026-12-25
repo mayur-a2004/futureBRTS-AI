@@ -8,7 +8,7 @@ import User from '../auth/user.model';
 import SystemSettings from '../admin/settings.model';
 import { getDynamicConfig } from '../../shared/utils/dynamicConfig';
 import { handleP2Event } from './erp_p2_event_handlers';
-import { ssoConfig, missingSsoConfig, buildAuthorizeUrl, takeState, exchangeCode, applyErpLogin, reportLinkToErp, accountRefFor, postSignedToErp, revokeAtErp, fetchEntitlement } from './erp_sso.service';
+import { ssoConfig, missingSsoConfig, buildAuthorizeUrl, takeState, exchangeCode, applyErpLogin, reportLinkToErp, accountRefFor, postSignedToErp, revokeAtErp, fetchEntitlement, decryptErpToken, refreshErpLogin } from './erp_sso.service';
 
 const ssoCodes: Map<string, { userId: string; expiresAt: number; used: boolean }> = new Map();
 const SSO_CODE_TTL_MS = 5 * 60 * 1000;
@@ -302,8 +302,129 @@ export const erpIntegrationController: Record<string, (req: Request, res: Respon
             console.error('[ERP unlink]', err.message);
             return res.status(500).json({ success: false, error: 'UNLINK_FAILED' });
         }
+    },
+
+    // ---------------------------------------------------------
+    // Student & School Proxy Routes (call ERP /me/* with user's token)
+    // ---------------------------------------------------------
+    getStudentIdCard: async (req: Request, res: Response) => {
+        try {
+            const out = await callErpMe(req, 'GET', '/me/profile');
+            if (!out.ok) return res.status(out.status).json(out.body);
+            return res.json({ success: true, data: out.body?.data ?? out.body });
+        } catch (err: any) {
+            return sendError(res, err);
+        }
+    },
+
+    getFeeReceipts: async (req: Request, res: Response) => {
+        try {
+            const out = await callErpMe(req, 'GET', '/me/fee-receipts');
+            if (!out.ok) return res.status(out.status).json(out.body);
+            return res.json({ success: true, data: out.body?.data ?? out.body });
+        } catch (err: any) {
+            return sendError(res, err);
+        }
+    },
+
+    getHallTickets: async (req: Request, res: Response) => {
+        try {
+            const out = await callErpMe(req, 'GET', '/me/hall-tickets');
+            if (!out.ok) return res.status(out.status).json(out.body);
+            return res.json({ success: true, data: out.body?.data ?? out.body });
+        } catch (err: any) {
+            return sendError(res, err);
+        }
+    },
+
+    getSchoolBranding: async (req: Request, res: Response) => {
+        try {
+            const out = await callErpMe(req, 'GET', '/me/profile');
+            if (!out.ok) return res.status(out.status).json(out.body);
+            const d: any = out.body?.data ?? out.body ?? {};
+            return res.json({
+                success: true,
+                data: {
+                    schoolId: d.schoolId || d.activeSchoolId || '',
+                    schoolName: d.schoolName || '',
+                    schoolCode: d.schoolCode || '',
+                    logoUrl: d.logoUrl || d.branding?.logoUrl || '',
+                    stampUrl: d.stampUrl || d.branding?.schoolStampUrl || '',
+                    principalSignatureUrl: d.principalSignatureUrl || d.branding?.principalSignatureUrl || '',
+                    address: d.address || d.branding?.address || '',
+                },
+            });
+        } catch (err: any) {
+            return sendError(res, err);
+        }
+    },
+
+    getLiveClasses: async (req: Request, res: Response) => {
+        try {
+            const u: any = await User.findById((req as any).user?._id).lean();
+            const qs = new URLSearchParams();
+            if (u?.erpTokens?.erpClassId) qs.set('classId', String(u.erpTokens.erpClassId));
+            if (u?.erpTokens?.erpSectionId) qs.set('sectionId', String(u.erpTokens.erpSectionId));
+            const out = await callErpMe(req, 'GET', '/me/live-classes' + (qs.toString() ? '?' + qs.toString() : ''));
+            if (!out.ok) return res.status(out.status).json(out.body);
+            return res.json({ success: true, data: out.body?.data ?? [] });
+        } catch (err: any) {
+            return sendError(res, err);
+        }
+    },
+
+    joinLiveClass: async (req: Request, res: Response) => {
+        try {
+            const id = encodeURIComponent(String(req.params.liveClassId || ''));
+            const out = await callErpMe(req, 'POST', '/me/live-classes/' + id + '/join', req.body || {});
+            if (!out.ok) return res.status(out.status).json(out.body);
+            return res.json(out.body);
+        } catch (err: any) {
+            return sendError(res, err);
+        }
+    },
+
+    getVideos: async (req: Request, res: Response) => {
+        try {
+            const u: any = await User.findById((req as any).user?._id).lean();
+            const qs = new URLSearchParams();
+            if (u?.erpTokens?.erpClassId) qs.set('classId', String(u.erpTokens.erpClassId));
+            if (u?.erpTokens?.erpSectionId) qs.set('sectionId', String(u.erpTokens.erpSectionId));
+            const out = await callErpMe(req, 'GET', '/me/videos' + (qs.toString() ? '?' + qs.toString() : ''));
+            if (!out.ok) return res.status(out.status).json(out.body);
+            return res.json({ success: true, data: out.body?.data ?? [] });
+        } catch (err: any) {
+            return sendError(res, err);
+        }
     }
 };
+
+async function callErpMe(req: Request, method: 'GET' | 'POST', apiPath: string, payload?: any): Promise<{ ok: boolean; status: number; body: any }> {
+    const user: any = await User.findById((req as any).user?._id);
+    if (!user || !user.erpTokens?.accessTokenEnc) {
+        return { ok: false, status: 409, body: { success: false, error: 'NOT_LINKED', message: 'Connect your school account first.' } };
+    }
+    let token = decryptErpToken(user.erpTokens.accessTokenEnc);
+    const c = ssoConfig();
+    if (!c.erpBase) return { ok: false, status: 501, body: { success: false, error: 'NOT_CONFIGURED' } };
+    const exec = async (tok: string) => axios({
+        method,
+        url: c.erpBase + apiPath,
+        data: method === 'POST' ? payload : undefined,
+        headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
+        timeout: 15000,
+        validateStatus: () => true,
+    });
+    let r = await exec(token);
+    if (r.status === 401) {
+        const refreshed = await refreshErpLogin(user);
+        if (refreshed?.accessToken) {
+            token = refreshed.accessToken;
+            r = await exec(token);
+        }
+    }
+    return { ok: r.status >= 200 && r.status < 300, status: r.status, body: r.data };
+}
 
 // ---------------------------------------------------------
 // Helpers
@@ -360,6 +481,43 @@ async function processErpEvent(event: any): Promise<void> {
         case 'homework.ai_check_requested':
             await handleP2Event(event);
             break;
+        case 'school.features_updated': {
+            const targetSchool = String(schoolId || data?.schoolId || '').trim();
+            const key = String(data?.key || '').trim();
+            const enabled = Boolean(data?.enabled);
+            if (key) {
+                const storeKey = targetSchool && targetSchool !== 'ALL' ? 'SCHOOL_FEATURES_' + targetSchool : 'GLOBAL_FEATURES';
+                const existing: any = await SystemSettings.findOne({ key: storeKey });
+                const map: Record<string, boolean> = existing?.value ? JSON.parse(existing.value) : {};
+                map[key] = enabled;
+                await SystemSettings.findOneAndUpdate(
+                    { key: storeKey },
+                    { $set: { value: JSON.stringify(map), description: 'Synced feature toggles from ERP' } },
+                    { upsert: true }
+                );
+                const userFilter = targetSchool && targetSchool !== 'ALL' ? { tenantOrgId: targetSchool } : {};
+                await User.updateMany(userFilter, { $set: { ['enabledFeatures.' + key]: enabled } });
+            }
+            break;
+        }
+        case 'live_class.scheduled': {
+            const targetSchool = String(schoolId || data?.schoolId || 'ALL');
+            await SystemSettings.findOneAndUpdate(
+                { key: 'LAST_LIVE_CLASS_' + targetSchool },
+                { $set: { value: JSON.stringify({ ...data, updatedAt: new Date().toISOString() }), description: 'Latest live class event' } },
+                { upsert: true }
+            );
+            break;
+        }
+        case 'video_library.updated': {
+            const targetSchool = String(schoolId || data?.schoolId || 'ALL');
+            await SystemSettings.findOneAndUpdate(
+                { key: 'LAST_VIDEO_SYNC_' + targetSchool },
+                { $set: { value: JSON.stringify({ ...data, updatedAt: new Date().toISOString() }), description: 'Latest video library sync' } },
+                { upsert: true }
+            );
+            break;
+        }
     }
 }
 

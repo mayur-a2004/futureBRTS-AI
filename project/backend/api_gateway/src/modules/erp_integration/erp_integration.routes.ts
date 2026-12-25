@@ -26,6 +26,9 @@ router.get('/student/id-card', authMiddleware, erpIntegrationController.getStude
 router.get('/student/fee-receipts', authMiddleware, erpIntegrationController.getFeeReceipts);
 router.get('/student/hall-tickets', authMiddleware, erpIntegrationController.getHallTickets);
 router.get('/student/school-branding', authMiddleware, erpIntegrationController.getSchoolBranding);
+router.get('/live-classes', authMiddleware, erpIntegrationController.getLiveClasses);
+router.post('/live-classes/:liveClassId/join', authMiddleware, erpIntegrationController.joinLiveClass);
+router.get('/videos', authMiddleware, erpIntegrationController.getVideos);
 
 // Results API (BRTS -> ERP)
 router.post('/results', authMiddleware, erpIntegrationController.sendResults);

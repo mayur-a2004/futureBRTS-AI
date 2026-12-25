@@ -22,6 +22,7 @@ interface AuthContextType {
     isAuthenticated: boolean;
     onboardingCompleted: boolean;
     initialIntent: string;
+    enabledFeatures: string[];
     login: (user: any, token: string) => void;
     logout: () => void;
     setIntent: (text: string) => void;
@@ -51,6 +52,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const [initialIntent, setInitialIntent] = useState(localStorage.getItem('fbrts_intent') || '');
     // ⚡ Instant 0ms load: if user is stored or no token → loading = false immediately!
     const [loading, setLoading] = useState(_hasStoredToken && !_storedUser);
+    const [enabledFeatures, setEnabledFeatures] = useState<string[]>([]);
 
     useEffect(() => {
         const initAuth = async () => {
@@ -58,12 +60,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             if (tokenVal) {
                 try {
                     const res = await authApi.getMe(tokenVal);
-                    if (res.success) {
-                        setUser(res.user);
+                    if (res.success && res.user) {
+                        const userData = res.user;
+                        setUser(userData);
+                        const feats = userData?.enabledFeatures || userData?.customPermissions?.enabledFeatures || [];
+                        setEnabledFeatures(Array.isArray(feats) ? feats : Object.keys(feats).filter((k) => Boolean(feats[k])));
                         setIsAuthenticated(true);
-                        setOnboardingCompleted(res.user.onboardingCompleted);
+                        setOnboardingCompleted(userData.onboardingCompleted);
                         setToken(tokenVal);
-                        localStorage.setItem('fbrts_user', JSON.stringify(res.user));
+                        localStorage.setItem('fbrts_user', JSON.stringify(userData));
                     } else {
                         localStorage.removeItem('fbrts_token');
                         localStorage.removeItem('fbrts_user');
@@ -82,6 +87,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     const login = (userData: any, tokenVal: string) => {
         setUser(userData);
+        setEnabledFeatures(userData?.enabledFeatures || userData?.customPermissions?.enabledFeatures || []);
         setIsAuthenticated(true);
         setOnboardingCompleted(userData.onboardingCompleted);
         localStorage.setItem('fbrts_token', tokenVal);
@@ -119,6 +125,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             isAuthenticated,
             onboardingCompleted,
             initialIntent,
+            enabledFeatures,
             login,
             logout,
             setIntent,
