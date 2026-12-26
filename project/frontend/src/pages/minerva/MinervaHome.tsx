@@ -150,7 +150,7 @@ const MinervaHome: React.FC = () => {
     const { user, token } = useAuth() as any;
     const { t } = useI18n();
     const navigate = useNavigate();
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
     const activeSessionId = searchParams.get('sessionId') || '';
     const [activeStudySessionId, setActiveStudySessionId] = useState<string>('');
     
@@ -1170,7 +1170,7 @@ const MinervaHome: React.FC = () => {
                         .replace(/\\t/g, '\t')   // literal \t → tab
                         .replace(/\\"/g, '"');   // literal \" → quote
 
-                const sanitizedContent = sanitizeReply(res.reply);
+                const sanitizedContent = sanitizeReply(String(res.reply ?? ''));
                 const minervaMsg: ChatMessage = {
                     role: 'minerva',
                     content: sanitizedContent?.trim() 
@@ -1224,18 +1224,21 @@ const MinervaHome: React.FC = () => {
     };
 
     // ── PARSE URL PARAMETERS (DOUBT SHORTCUTS) ────
+    const handledAskDoubtRef = useRef<string | null>(null);
     useEffect(() => {
         const askDoubt = searchParams.get('askDoubt');
         const studySessionId = searchParams.get('studySessionId');
-        if (askDoubt && token) {
+        if (askDoubt && token && handledAskDoubtRef.current !== askDoubt) {
+            handledAskDoubtRef.current = askDoubt;
             if (studySessionId) {
                 setActiveStudySessionId(studySessionId);
             }
-            sendMessage(askDoubt);
-            // Clear parameter so it doesn't resend on reload/navigation
-            window.history.replaceState({}, document.title, window.location.pathname);
+            // Clear query param via React Router first so re-renders never re-trigger sendMessage
+            setSearchParams({}, { replace: true });
+            void sendMessage(askDoubt);
         }
-    }, [searchParams, token, sendMessage]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [searchParams, token]);
 
     const getTopicSuggestions = () => {
         if (messages.length <= 1) return [];

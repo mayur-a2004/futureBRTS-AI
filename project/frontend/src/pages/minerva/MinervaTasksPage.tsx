@@ -169,7 +169,7 @@ const MinervaTasksPage: React.FC = () => {
                 fetchTeacherAssignments();
             }
         } catch (err: any) {
-            alert(`Error submitting homework: ${err.message}`);
+            alert(`Error submitting homework: ${err?.response?.data?.message || err?.message || 'Unknown error'}`);
         } finally {
             setIsSubmittingHw(false);
         }

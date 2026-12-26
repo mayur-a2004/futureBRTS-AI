@@ -1,3 +1,6 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import * as crypto from 'crypto';
 import { sendError } from '../../shared/utils/sendError';
 import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
@@ -148,10 +151,58 @@ export class TeacherPortalController {
         if (!erp) { noErpLogin(res); return; }
         const { assignmentId, imageUrl, answerText, fileUrls } = req.body || {};
         if (!assignmentId) { res.status(400).json({ success: false, error: 'VALIDATION_FAILED', message: 'assignmentId is required' }); return; }
-        const files = Array.isArray(fileUrls) ? fileUrls : imageUrl ? [imageUrl] : [];
+        const rawFiles: string[] = (Array.isArray(fileUrls) ? fileUrls : imageUrl ? [imageUrl] : [])
+          .map((u: any) => String(u || '').trim())
+          .filter(Boolean)
+          .slice(0, 5);
+        const safeSchool = String(erpUser.erpTokens?.schoolId || erpUser.tenantOrgId || 'school').replace(/[^a-zA-Z0-9_-]/g, '_');
+        const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
+        const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:7001').split(',')[0].trim();
+        const publicBase = String(process.env.PUBLIC_API_URL || `${proto}://${host}`).replace(/\/+$/, '');
+        const MIME_EXT: Record<string, string> = {
+          'image/png': 'png',
+          'image/jpeg': 'jpg',
+          'image/jpg': 'jpg',
+          'image/webp': 'webp',
+          'image/gif': 'gif',
+          'application/pdf': 'pdf',
+        };
+        const files: string[] = [];
         try {
-          const r: any = await erp.submitHomeworkAnswer(String(assignmentId), { ...(answerText ? { answerText: String(answerText) } : {}), ...(files.length ? { fileUrls: files } : {}) });
-          res.json({ success: true, source: 'ERP', submission: r?.data });
+          for (const entry of rawFiles) {
+            if (/^https?:\/\/\S{4,2000}$/i.test(entry)) {
+              files.push(entry);
+            } else if (/^data:([a-zA-Z0-9.+/-]+);base64,([\s\S]+)$/i.test(entry)) {
+              const m = entry.match(/^data:([a-zA-Z0-9.+/-]+);base64,([\s\S]+)$/i);
+              const mime = String(m?.[1] || '').toLowerCase();
+              const ext = MIME_EXT[mime];
+              if (!ext) {
+                res.status(400).json({ success: false, error: 'VALIDATION_FAILED', message: 'Only PNG, JPG, WEBP, GIF, or PDF homework files are supported.' });
+                return;
+              }
+              const buf = Buffer.from(m![2].replace(/\s+/g, ''), 'base64');
+              if (buf.length === 0 || buf.length > 10 * 1024 * 1024) {
+                res.status(400).json({ success: false, error: 'VALIDATION_FAILED', message: 'Homework file must be between 1 byte and 10 MB.' });
+                return;
+              }
+              const dir = path.join(__dirname, '../../../../uploads/homework', safeSchool);
+              fs.mkdirSync(dir, { recursive: true });
+              const fname = `hw-${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
+              fs.writeFileSync(path.join(dir, fname), buf);
+              files.push(`${publicBase}/uploads/homework/${safeSchool}/${fname}`);
+            } else if (entry.startsWith('/uploads/')) {
+              files.push(`${publicBase}${entry}`);
+            }
+          }
+          const payload: any = {};
+          if (answerText && String(answerText).trim()) payload.answerText = String(answerText).trim();
+          if (files.length) payload.fileUrls = files;
+          if (!payload.answerText && !payload.fileUrls) {
+            res.status(400).json({ success: false, error: 'VALIDATION_FAILED', message: 'Please attach a notebook photo/PDF or type your answer.' });
+            return;
+          }
+          const r: any = await erp.submitHomeworkAnswer(String(assignmentId), payload);
+          res.json({ success: true, source: 'ERP', submission: r?.data, fileUrls: files });
         } catch (e) { erpFailed(res, e); }
         return;
       }
