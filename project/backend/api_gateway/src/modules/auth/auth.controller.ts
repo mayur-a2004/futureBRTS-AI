@@ -1,3 +1,4 @@
+import { ssoCodes } from './sso_code_store';
 import { sendError } from '../../shared/utils/sendError';
 // 👉 Auth controller user registration, login aur social auth redirect handle karta hai
 // 👉 Isme logic JWT token generate karne ka bhi hai
@@ -33,15 +34,7 @@ const publicUser = (user: any) => {
 // ── SSO ONE-TIME CODE EXCHANGE (SEC-001) ─────────────────────────────────────────
 // Exchanges a one-time code (from ERP OAuth callback) for token + user,
 // avoiding leaking JWT/user JSON in URL query string.
-const ssoCodes: Map<string, { userId: string; expiresAt: number; used: boolean }> = new Map();
-const SSO_CODE_TTL_MS = 5 * 60 * 1000; // 5 minutes
-
-setInterval(() => {
-  const now = Date.now();
-  for (const [code, entry] of ssoCodes) {
-    if (now > entry.expiresAt) ssoCodes.delete(code);
-  }
-}, 60000);
+// ssoCodes moved to ./sso_code_store (shared with erp_integration.controller)
 
 export const ssoExchange = async (req: Request, res: Response) => {
   try {

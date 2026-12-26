@@ -167,6 +167,8 @@ export const studentPortalApi = {
   examAttendance: () => get<PortalExamAttendance[]>('/exam-attendance'),
   feeReceipts: () => get<PortalFeeReceipt[]>('/fee-receipts'),
   schoolBranding: () => get<PortalBranding>('/school-branding'),
+  schoolRoadmap: () => get<any>('/school-roadmap'),
+  materials: () => get<any[]>('/materials'),
 };
 
 export default studentPortalApi;

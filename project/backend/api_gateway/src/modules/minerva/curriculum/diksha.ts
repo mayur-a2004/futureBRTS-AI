@@ -49,12 +49,29 @@ export const dikshaGrade = (cls: string): string => {
     return m ? `Class ${m[1]}` : '';
 };
 
-/** "Gujarati (ગુજરાતી)" → "gujarati"; Hinglish books are English books. */
+/** "Gujarati (ગુજરાતી)" → "gujarati"; Hinglish books are English books; short codes like "eng" → "english". */
+const MEDIUM_ALIASES: Record<string, string> = {
+    en: 'english', eng: 'english',
+    hi: 'hindi', hin: 'hindi',
+    gu: 'gujarati', guj: 'gujarati',
+    mr: 'marathi', mar: 'marathi',
+    ta: 'tamil', tam: 'tamil',
+    te: 'telugu', tel: 'telugu',
+    kn: 'kannada', kan: 'kannada',
+    ml: 'malayalam', mal: 'malayalam',
+    bn: 'bengali', ben: 'bengali',
+    pa: 'punjabi', pan: 'punjabi',
+    or: 'odia', ori: 'odia',
+    ur: 'urdu', urd: 'urdu',
+    sa: 'sanskrit', san: 'sanskrit',
+    as: 'assamese', asm: 'assamese',
+};
 export const dikshaMedium = (medium: string): string => {
     const m = words(medium).toLowerCase();
     if (!m) return '';
     if (m.startsWith('hinglish')) return 'english';
-    return m.split(' ')[0];
+    const first = m.split(' ')[0];
+    return MEDIUM_ALIASES[first] || first;
 };
 
 /** "Science (વિજ્ઞાન)" → "science". */

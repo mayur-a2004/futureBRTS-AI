@@ -7,6 +7,8 @@ import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip } from 'rec
 import { AnimatePresence } from 'framer-motion';
 import { AIMemoryCompanionWidget } from '@/components/education/AIMemoryCompanionWidget';
 import { useI18n } from '@/i18n';
+import axios from 'axios';
+import { studentClassOf } from '../../utils/myClass';
 
 const MinervaDashboardPage: React.FC = () => {
   const { t } = useI18n();
@@ -42,7 +44,7 @@ const MinervaDashboardPage: React.FC = () => {
         return () => {
             window.removeEventListener('future-education-refresh-stats', handleRefreshStats);
         };
-    }, [token, activeRange]);
+    }, [token, activeRange, user?.tenantOrgId, user?.schoolName, user?.classId, user?.standard, user?.section, user?.externalId, user?.id, user?._id]);
 
     const loadDashboardData = async (range?: string) => {
         const targetRange = range || activeRange;
@@ -54,6 +56,45 @@ const MinervaDashboardPage: React.FC = () => {
                     setProfile(profileRes.profile);
                 }
                 
+                // Also check synced teacher/school homework so pending count matches /future-education/tasks
+                let pendingTeacherCount = 0;
+                try {
+                    const rawSchoolName = user?.schoolName || user?.teacherDetails?.schoolName || '';
+                    const tenantOrgId =
+                        user?.tenantOrgId ||
+                        (rawSchoolName ? rawSchoolName.toLowerCase().trim().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '') : '');
+                    const rawStd = user?.standard ? user.standard.toString().replace(/^class_/i, '') : '';
+                    const sec = user?.section || '';
+                    const currentClass =
+                        user?.classId ||
+                        (rawStd ? `CLASS-${rawStd.toUpperCase()}${sec.toUpperCase()}` : '') ||
+                        studentClassOf(user).key;
+                    const studentId = user?.externalId || user?.id || user?._id || '';
+
+                    if (tenantOrgId && currentClass) {
+                        const [assignRes, subRes] = await Promise.all([
+                            axios.get(`/api/v1/teacher-workspace/assignments?tenantOrgId=${encodeURIComponent(tenantOrgId)}&classId=${encodeURIComponent(currentClass)}`).catch(() => null),
+                            studentId
+                                ? axios.get(`/api/v1/teacher-workspace/student-homework-grades?studentId=${encodeURIComponent(studentId)}`).catch(() => null)
+                                : Promise.resolve(null)
+                        ]);
+                        const assignments: any[] = Array.isArray(assignRes?.data?.assignments) ? assignRes.data.assignments : [];
+                        const rawSubs: any[] = subRes?.data?.submissions || (Array.isArray(subRes?.data) ? subRes.data : []);
+                        const submittedIds = new Set<string>();
+                        rawSubs.forEach((s: any) => {
+                            const aid = s?.assignmentId || s?.assignment?._id || s?.assignment?.id;
+                            if (aid) submittedIds.add(String(aid));
+                        });
+                        pendingTeacherCount = assignments.filter((hw: any) => {
+                            const id1 = hw?._id != null ? String(hw._id) : '';
+                            const id2 = hw?.id != null ? String(hw.id) : '';
+                            return !(id1 && submittedIds.has(id1)) && !(id2 && submittedIds.has(id2));
+                        }).length;
+                    }
+                } catch (hwErr) {
+                    console.warn("Could not fetch teacher assignments count:", hwErr);
+                }
+
                 const statsData = await minervaApi.getStats(token, targetRange);
                 if (statsData.success) {
                     setStats((prev: any) => ({
@@ -64,7 +105,12 @@ const MinervaDashboardPage: React.FC = () => {
                         streak: statsData.stats.study_streak ?? 0,
                         weeklyMinutes: statsData.stats.weeklyMinutes || [0, 0, 0, 0, 0, 0, 0],
                         chartData: statsData.stats.chartData || [],
-                        pending_homework: statsData.stats.pending_homework || 0
+                        pending_homework: (statsData.stats.pending_homework || 0) + pendingTeacherCount
+                    }));
+                } else if (pendingTeacherCount > 0) {
+                    setStats((prev: any) => ({
+                        ...prev,
+                        pending_homework: pendingTeacherCount
                     }));
                 }
 
@@ -282,7 +328,7 @@ const MinervaDashboardPage: React.FC = () => {
                                 <h3 className="text-xs font-black uppercase tracking-[0.3em] text-indigo-400 italic flex items-center gap-2">
                                     <Trophy size={14} className="text-yellow-400" /> Dynamic Student Leaderboard
                                 </h3>
-                                <span className="text-[9px] bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider">Top 10 Global</span>
+                                <span className="text-[9px] bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider">Top 10 School</span>
                             </div>
                             <div className="space-y-3">
                                 {leaderboard.length > 0 ? (

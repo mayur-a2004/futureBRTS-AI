@@ -10,9 +10,7 @@ import { getDynamicConfig } from '../../shared/utils/dynamicConfig';
 import { handleP2Event } from './erp_p2_event_handlers';
 import { ssoConfig, missingSsoConfig, buildAuthorizeUrl, takeState, exchangeCode, applyErpLogin, reportLinkToErp, accountRefFor, postSignedToErp, revokeAtErp, fetchEntitlement, decryptErpToken, refreshErpLogin } from './erp_sso.service';
 
-const ssoCodes: Map<string, { userId: string; expiresAt: number; used: boolean }> = new Map();
-const SSO_CODE_TTL_MS = 5 * 60 * 1000;
-setInterval(() => { const now = Date.now(); for (const [code, entry] of ssoCodes) { if (now > entry.expiresAt) ssoCodes.delete(code); } }, 60000);
+import { ssoCodes, SSO_CODE_TTL_MS } from '../auth/sso_code_store';
 
 // ERP AI Proxy - dynamic imports to avoid circular dependencies
 async function getMinervaController() {
@@ -339,19 +337,34 @@ export const erpIntegrationController: Record<string, (req: Request, res: Respon
 
     getSchoolBranding: async (req: Request, res: Response) => {
         try {
-            const out = await callErpMe(req, 'GET', '/me/profile');
-            if (!out.ok) return res.status(out.status).json(out.body);
-            const d: any = out.body?.data ?? out.body ?? {};
+            const [brandOut, profOut] = await Promise.all([
+                callErpMe(req, 'GET', '/school/branding'),
+                callErpMe(req, 'GET', '/me/profile'),
+            ]);
+            if (!brandOut.ok && !profOut.ok) {
+                return res.status(brandOut.status || profOut.status).json(brandOut.body || profOut.body);
+            }
+            const b: any = brandOut.ok ? (brandOut.body?.data ?? brandOut.body ?? {}) : {};
+            const d: any = profOut.ok ? (profOut.body?.data ?? profOut.body ?? {}) : {};
+            const logoUrl = b.logoUrl || d.logoUrl || d.branding?.logoUrl || '';
+            const schoolStampUrl = b.schoolStampUrl || b.stampUrl || d.schoolStampUrl || d.stampUrl || d.branding?.schoolStampUrl || '';
+            const principalSignatureUrl = b.principalSignatureUrl || d.principalSignatureUrl || d.branding?.principalSignatureUrl || '';
             return res.json({
                 success: true,
                 data: {
-                    schoolId: d.schoolId || d.activeSchoolId || '',
-                    schoolName: d.schoolName || '',
-                    schoolCode: d.schoolCode || '',
-                    logoUrl: d.logoUrl || d.branding?.logoUrl || '',
-                    stampUrl: d.stampUrl || d.branding?.schoolStampUrl || '',
-                    principalSignatureUrl: d.principalSignatureUrl || d.branding?.principalSignatureUrl || '',
-                    address: d.address || d.branding?.address || '',
+                    schoolId: b.schoolId || d.schoolId || d.activeSchoolId || '',
+                    name: b.name || b.schoolName || d.schoolName || '',
+                    schoolName: b.name || b.schoolName || d.schoolName || '',
+                    schoolCode: b.schoolCode || d.schoolCode || '',
+                    logoUrl,
+                    stampUrl: schoolStampUrl,
+                    schoolStampUrl,
+                    principalSignatureUrl,
+                    address: b.address || d.address || d.branding?.address || '',
+                    phone: b.phone || d.phone || '',
+                    email: b.email || d.email || '',
+                    website: b.website || d.website || '',
+                    principalName: b.principalName || d.principalName || '',
                 },
             });
         } catch (err: any) {

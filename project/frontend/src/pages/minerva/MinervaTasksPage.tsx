@@ -515,10 +515,24 @@ const MinervaTasksPage: React.FC = () => {
         );
     };
 
-    const getHomeworkDashboard = (allTasks: any[]) => {
+    const isTeacherHwSubmitted = (hw: any): boolean => {
+        if (!hw) return false;
+        const idKey = hw._id || hw.id;
+        return Boolean(
+            (idKey && studentSubmissionsMap[idKey]) ||
+            (hw._id && studentSubmissionsMap[hw._id]) ||
+            (hw.id && studentSubmissionsMap[hw.id]) ||
+            hw.submitted === true
+        );
+    };
+
+    const getHomeworkDashboard = (allTasks: any[], schoolAssignments: any[] = teacherAssignments) => {
         const homeworkOnly = allTasks.filter(t => t.is_homework);
-        const totalHw = homeworkOnly.length;
-        const completedHw = homeworkOnly.filter(t => t.submitted).length;
+        const schoolTotalHw = schoolAssignments.length;
+        const schoolCompletedHw = schoolAssignments.filter(isTeacherHwSubmitted).length;
+
+        const totalHw = homeworkOnly.length + schoolTotalHw;
+        const completedHw = homeworkOnly.filter(t => t.submitted).length + schoolCompletedHw;
         const pendingHw = homeworkOnly.filter(t => !t.submitted);
         
         const selfStudyOnly = allTasks.filter(t => !t.is_homework);
@@ -529,11 +543,15 @@ const MinervaTasksPage: React.FC = () => {
         const priorityHw = pendingHw.length > 0 ? pendingHw[pendingHw.length - 1] : null;
         const latestHw = homeworkOnly.length > 0 ? homeworkOnly[0] : null;
 
-        const totalCompletionRate = allTasks.length > 0 ? Math.round((allTasks.filter(t => t.submitted).length / allTasks.length) * 100) : 0;
+        const combinedTotal = allTasks.length + schoolTotalHw;
+        const combinedCompleted = allTasks.filter(t => t.submitted).length + schoolCompletedHw;
+        const totalCompletionRate = combinedTotal > 0 ? Math.round((combinedCompleted / combinedTotal) * 100) : 0;
 
         return {
             totalHw,
             completedHw,
+            schoolTotalHw,
+            schoolCompletedHw,
             totalSelf,
             completedSelf,
             priorityHw,
@@ -631,7 +649,7 @@ const MinervaTasksPage: React.FC = () => {
 
                 {/* 📊 Tasks & Homework Dashboard */}
                 {(() => {
-                    const db = getHomeworkDashboard(tasks);
+                    const db = getHomeworkDashboard(tasks, teacherAssignments);
                     const circ = 2 * Math.PI * 26;
                     const strokeOffset = circ - (db.totalCompletionRate / 100) * circ;
                     return (

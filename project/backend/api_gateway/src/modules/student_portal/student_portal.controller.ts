@@ -52,14 +52,11 @@ export class StudentPortalController {
         if (!erp) { noErpLogin(res); return; }
         try {
           const r: any = await erp.getProfile();
-          res.json({ success: true, source: 'ERP', profile: r?.data || null });
+          res.json({ success: true, source: 'ERP', data: r?.data || null, profile: r?.data || null });
         } catch (e) { erpFailed(res, e); }
         return;
       }
-      res.json({
-        success: true,
-        source: 'BRTS',
-        profile: {
+      const profileObj = {
           name: nameOf(req),
           email: u.email || '',
           classId: classIdOf(u),
@@ -70,8 +67,8 @@ export class StudentPortalController {
           rollNumber: u.rollNumber || '',
           enrollmentNo: u.enrollmentNo || '',
           schoolName: u.schoolName || '',
-        },
-      });
+        };
+      res.json({ success: true, source: 'BRTS', data: profileObj, profile: profileObj });
     } catch (err: any) { sendErr(res, err); }
   }
 
@@ -88,26 +85,23 @@ export class StudentPortalController {
         try {
           const r: any = await erp.getAttendance(from.toISOString().slice(0, 10), to.toISOString().slice(0, 10));
           const mine: any = (Array.isArray(r?.data) ? r.data : [])[0] || null;
-          res.json({
-            success: true,
-            source: 'ERP',
-            attendance: {
-              records: (mine?.days || []).map((d: any) => ({ date: d.date, status: d.present ? 'PRESENT' : 'ABSENT' })),
-              workingDays: Number(mine?.workingDays) || 0,
-              presentDays: Number(mine?.daysPresent) || 0,
-              absentDays: Math.max(0, (Number(mine?.workingDays) || 0) - (Number(mine?.daysPresent) || 0)),
-              lateDays: 0,
-              leaveDays: 0,
-              rate: mine?.overallPercentage ?? null,
-            },
-          });
+          const attendance = {
+            records: (mine?.days || []).map((d: any) => ({ date: d.date, status: d.present ? 'PRESENT' : 'ABSENT' })),
+            workingDays: Number(mine?.workingDays) || 0,
+            presentDays: Number(mine?.daysPresent) || 0,
+            absentDays: Math.max(0, (Number(mine?.workingDays) || 0) - (Number(mine?.daysPresent) || 0)),
+            lateDays: 0,
+            leaveDays: 0,
+            rate: mine?.overallPercentage ?? null,
+          };
+          res.json({ success: true, source: 'ERP', data: attendance, attendance });
         } catch (e) { erpFailed(res, e); }
         return;
       }
       const orgId = orgOf(req);
       if (!orgId) { noSchool(res); return; }
       const attendance = await attendanceOf(orgId, classIdOf(u), userIdOf(req));
-      res.json({ success: true, source: 'BRTS', attendance });
+      res.json({ success: true, source: 'BRTS', data: attendance, attendance });
     } catch (err: any) { sendErr(res, err); }
   }
 
@@ -133,7 +127,7 @@ export class StudentPortalController {
             score: s.teacherScore ?? null, maxScore: Number(h.maxMarks) || 0,
             feedback: s.feedback || '', teacherRemarks: '',
           })));
-          res.json({ success: true, source: 'ERP', pending, submitted });
+          res.json({ success: true, source: 'ERP', data: { pending, submitted }, pending, submitted });
         } catch (e) { erpFailed(res, e); }
         return;
       }
@@ -142,7 +136,7 @@ export class StudentPortalController {
       const studentId = userIdOf(req);
       const pending = await pendingHomework(orgId, classIdOf(u), studentId);
       const submitted = await handedHomework(studentId);
-      res.json({ success: true, source: 'BRTS', pending, submitted });
+      res.json({ success: true, source: 'BRTS', data: { pending, submitted }, pending, submitted });
     } catch (err: any) { sendErr(res, err); }
   }
 
@@ -157,27 +151,24 @@ export class StudentPortalController {
         try {
           const r: any = await erp.getResults();
           const rows: any[] = Array.isArray(r?.data) ? r.data : [];
-          res.json({
-            success: true,
-            source: 'ERP',
-            results: rows.map((m: any) => {
-              const score = Number(m.marksObtained ?? m.score ?? m.marks ?? 0);
-              const max = Number(m.totalMarks ?? m.maxMarks ?? 0);
-              return {
-                id: m.recordId || m.id || '', kind: 'EXAM', title: m.examTerm || m.examName || '',
-                subject: m.subjectName || '', score, maxScore: max,
-                percentage: max ? Math.round((score / max) * 1000) / 10 : null,
-                publishedAt: m.publishedAt || m.createdAt || null, teacherRemarks: m.remarks || '',
-              };
-            }),
+          const mappedResults = rows.map((m: any) => {
+            const score = Number(m.marksObtained ?? m.score ?? m.marks ?? 0);
+            const max = Number(m.totalMarks ?? m.maxMarks ?? 0);
+            return {
+              id: m.recordId || m.id || '', kind: 'EXAM', title: m.examTerm || m.examName || '',
+              subject: m.subjectName || '', score, maxScore: max,
+              percentage: max ? Math.round((score / max) * 1000) / 10 : null,
+              publishedAt: m.publishedAt || m.createdAt || null, teacherRemarks: m.remarks || '',
+            };
           });
+          res.json({ success: true, source: 'ERP', data: mappedResults, results: mappedResults });
         } catch (e) { erpFailed(res, e); }
         return;
       }
       const orgId = orgOf(req);
       if (!orgId) { noSchool(res); return; }
       const results = await resultsOf(orgId, userIdOf(req));
-      res.json({ success: true, source: 'BRTS', results });
+      res.json({ success: true, source: 'BRTS', data: results, results });
     } catch (err: any) { sendErr(res, err); }
   }
 
@@ -192,18 +183,15 @@ export class StudentPortalController {
       try {
         const r: any = await erp.getFees();
         const rows: any[] = Array.isArray(r?.data) ? r.data : (r?.data ? [r.data] : []);
-        res.json({
-          success: true,
-          source: 'ERP',
-          fees: rows.map((f: any) => ({
-            studentId: f.studentId || '',
-            total: Number(f.total) || 0, paid: Number(f.paid) || 0, due: Number(f.due) || 0,
-            installments: (f.installments || []).map((i: any) => ({
-              num: i.num, title: i.title || '', amount: Number(i.amount) || 0,
-              dueDate: i.dueDate || null, status: i.status || '', paidAmount: Number(i.paidAmount) || 0,
-            })),
+        const mappedFees = rows.map((f: any) => ({
+          studentId: f.studentId || '',
+          total: Number(f.total) || 0, paid: Number(f.paid) || 0, due: Number(f.due) || 0,
+          installments: (f.installments || []).map((i: any) => ({
+            num: i.num, title: i.title || '', amount: Number(i.amount) || 0,
+            dueDate: i.dueDate || null, status: i.status || '', paidAmount: Number(i.paidAmount) || 0,
           })),
-        });
+        }));
+        res.json({ success: true, source: 'ERP', data: mappedFees, fees: mappedFees });
       } catch (e) { erpFailed(res, e); }
     } catch (err: any) { sendErr(res, err); }
   }
@@ -219,22 +207,40 @@ export class StudentPortalController {
         try {
           const r: any = await erp.getTimetable();
           const rows: any[] = Array.isArray(r?.data) ? r.data : [];
-          res.json({
-            success: true,
-            source: 'ERP',
-            timetable: rows.map((t: any) => ({
-              id: t.slotId || t.id || '', day: t.dayOfWeek || t.day || '', period: Number(t.periodNumber ?? t.period ?? 0),
-              startTime: t.timeSlot || [t.startTime, t.endTime].filter(Boolean).join(' - '), endTime: t.endTime || '',
-              subject: t.subjectName || t.subject || '', teacherName: t.teacherName || '', room: t.roomNumber || t.room || '',
-            })),
+          const mappedTimetable = rows.map((t: any) => {
+            const pickPeriod = [t.periodNumber, t.period].find(
+              (v) => v !== undefined && v !== null && String(v).trim() !== '' && Number.isFinite(Number(v))
+            );
+            let startTime = String(t.startTime || t.start || '').trim();
+            let endTime = String(t.endTime || t.end || '').trim();
+            const timeSlot = String(
+              t.timeSlot || (startTime && endTime ? `${startTime} - ${endTime}` : [startTime, endTime].filter(Boolean).join(''))
+            ).trim();
+            if ((!startTime || !endTime) && timeSlot.includes('-')) {
+              const parts = timeSlot.split('-').map((p: string) => p.trim());
+              if (!startTime && parts[0]) startTime = parts[0];
+              if (!endTime && parts[1]) endTime = parts[1];
+            }
+            return {
+              id: t.slotId || t.id || '',
+              day: String(t.dayOfWeek || t.day || '').toUpperCase(),
+              period: pickPeriod !== undefined ? Number(pickPeriod) : 1,
+              timeSlot,
+              startTime: startTime || timeSlot,
+              endTime,
+              subject: t.subjectName || t.subject || '',
+              teacherName: String(t.teacherName || t.facultyName || t.teacher?.name || ''),
+              room: String(t.roomNumber || t.room || t.roomNo || ''),
+            };
           });
+          res.json({ success: true, source: 'ERP', data: mappedTimetable, timetable: mappedTimetable });
         } catch (e) { erpFailed(res, e); }
         return;
       }
       const orgId = orgOf(req);
       if (!orgId) { noSchool(res); return; }
       const timetable = await timetableOf(orgId, classIdOf(u));
-      res.json({ success: true, source: 'BRTS', timetable });
+      res.json({ success: true, source: 'BRTS', data: timetable, timetable });
     } catch (err: any) { sendErr(res, err); }
   }
 
@@ -249,20 +255,17 @@ export class StudentPortalController {
       try {
         const r: any = await erp.getHallTickets();
         const rows: any[] = Array.isArray(r?.data) ? r.data : [];
-        res.json({
-          success: true,
-          source: 'ERP',
-          hallTickets: rows.map((t: any) => ({
-            hallTicketNo: t.hallTicketNo || '', examType: t.examType || '', academicYear: t.academicYear || '',
-            standardGrade: t.standardGrade || '', section: t.section || '', rollNumber: Number(t.rollNumber) || 0,
-            ticketKind: t.ticketKind || 'FINAL', status: t.status || '', issuedDate: t.issuedDate || '',
-            subjects: (t.subjects || []).map((s: any) => ({
-              subjectName: s.subjectName || '', examDate: s.examDate || '', startTime: s.startTime || '', endTime: s.endTime || '',
-              roomNo: s.roomNo || '', seatNo: s.seatNo || '', maxMarks: Number(s.maxMarks) || 0, passMarks: Number(s.passMarks) || 0,
-              attendance: s.attendance || 'PENDING',
-            })),
+        const mappedHallTickets = rows.map((t: any) => ({
+          hallTicketNo: t.hallTicketNo || '', examType: t.examType || '', academicYear: t.academicYear || '',
+          standardGrade: t.standardGrade || '', section: t.section || '', rollNumber: Number(t.rollNumber) || 0,
+          ticketKind: t.ticketKind || 'FINAL', status: t.status || '', issuedDate: t.issuedDate || '',
+          subjects: (t.subjects || []).map((s: any) => ({
+            subjectName: s.subjectName || '', examDate: s.examDate || '', startTime: s.startTime || '', endTime: s.endTime || '',
+            roomNo: s.roomNo || '', seatNo: s.seatNo || '', maxMarks: Number(s.maxMarks) || 0, passMarks: Number(s.passMarks) || 0,
+            attendance: s.attendance || 'PENDING',
           })),
-        });
+        }));
+        res.json({ success: true, source: 'ERP', data: mappedHallTickets, hallTickets: mappedHallTickets });
       } catch (e) { erpFailed(res, e); }
     } catch (err: any) { sendErr(res, err); }
   }
@@ -278,15 +281,12 @@ export class StudentPortalController {
       try {
         const r: any = await erp.getExamAttendance();
         const rows: any[] = Array.isArray(r?.data) ? r.data : [];
-        res.json({
-          success: true,
-          source: 'ERP',
-          examAttendance: rows.map((a: any) => ({
-            hallTicketNo: a.hallTicketNo || '', examType: a.examType || '', academicYear: a.academicYear || '',
-            subjectName: a.subjectName || '', examDate: a.examDate || '', startTime: a.startTime || '', endTime: a.endTime || '',
-            roomNo: a.roomNo || '', seatNo: a.seatNo || '', attendance: a.attendance || 'PENDING',
-          })),
-        });
+        const mappedExamAttendance = rows.map((a: any) => ({
+          hallTicketNo: a.hallTicketNo || '', examType: a.examType || '', academicYear: a.academicYear || '',
+          subjectName: a.subjectName || '', examDate: a.examDate || '', startTime: a.startTime || '', endTime: a.endTime || '',
+          roomNo: a.roomNo || '', seatNo: a.seatNo || '', attendance: a.attendance || 'PENDING',
+        }));
+        res.json({ success: true, source: 'ERP', data: mappedExamAttendance, examAttendance: mappedExamAttendance });
       } catch (e) { erpFailed(res, e); }
     } catch (err: any) { sendErr(res, err); }
   }
@@ -302,10 +302,7 @@ export class StudentPortalController {
         try {
           const r: any = await erp.getSchoolBranding();
           const b: any = r?.data || {};
-          res.json({
-            success: true,
-            source: 'ERP',
-            branding: {
+          const brandingObj = {
               schoolId: String(b.schoolId || ''),
               name: String(b.name || ''),
               address: String(b.address || ''),
@@ -316,20 +313,17 @@ export class StudentPortalController {
               logoUrl: String(b.logoUrl || ''),
               principalSignatureUrl: String(b.principalSignatureUrl || ''),
               schoolStampUrl: String(b.schoolStampUrl || ''),
-            },
-          });
+            };
+          res.json({ success: true, source: 'ERP', data: brandingObj, branding: brandingObj });
         } catch (e) { erpFailed(res, e); }
         return;
       }
       // Not linked to an ERP school: no branding known. Empty (never invented).
-      res.json({
-        success: true,
-        source: 'BRTS',
-        branding: {
-          schoolId: '', name: '', address: '', phone: '', email: '', website: '',
-          principalName: '', logoUrl: '', principalSignatureUrl: '', schoolStampUrl: '',
-        },
-      });
+      const brandingObj = {
+        schoolId: '', name: '', address: '', phone: '', email: '', website: '',
+        principalName: '', logoUrl: '', principalSignatureUrl: '', schoolStampUrl: '',
+      };
+      res.json({ success: true, source: 'BRTS', data: brandingObj, branding: brandingObj });
     } catch (err: any) { sendErr(res, err); }
   }
 
@@ -344,14 +338,46 @@ export class StudentPortalController {
       try {
         const r: any = await erp.getFeeReceipts();
         const rows: any[] = Array.isArray(r?.data) ? r.data : [];
-        res.json({
-          success: true,
-          source: 'ERP',
-          feeReceipts: rows.map((x: any) => ({
-            receiptNo: x.receiptNo || '', studentName: x.studentName || '', title: x.title || '',
-            amount: Number(x.amount) || 0, paidDate: x.paidDate || '', mode: x.mode || '', status: x.status || '',
-          })),
-        });
+        const mappedReceipts = rows.map((x: any) => ({
+          receiptNo: x.receiptNo || '', studentName: x.studentName || '', title: x.title || '',
+          amount: Number(x.amount) || 0, paidDate: x.paidDate || '', mode: x.mode || '', status: x.status || '',
+        }));
+        res.json({ success: true, source: 'ERP', data: mappedReceipts, feeReceipts: mappedReceipts });
+      } catch (e) { erpFailed(res, e); }
+    } catch (err: any) { sendErr(res, err); }
+  }
+
+  /** The school syllabus roadmap milestones for the student's class (the ERP owns it). */
+  static async schoolRoadmap(req: Request, res: Response): Promise<void> {
+    try {
+      const u: any = (req as any).user;
+      if (!u || u.isGuest) { res.status(401).json({ success: false, error: 'Unauthorized' }); return; }
+      if (!isErpLinked(u)) { notConnected(res, 'School roadmap'); return; }
+      const erp = await erpClientFor(u);
+      if (!erp) { noErpLogin(res); return; }
+      try {
+        const subjectId = typeof req.query.subjectId === 'string' && req.query.subjectId ? req.query.subjectId : undefined;
+        const r: any = await erp.getSchoolRoadmap(subjectId);
+        const rows: any[] = Array.isArray(r?.data) ? r.data : [];
+        res.json({ success: true, source: 'ERP', data: rows });
+      } catch (e) { erpFailed(res, e); }
+    } catch (err: any) { sendErr(res, err); }
+  }
+
+  /** The AI-visible learning materials for the student's class (the ERP owns them). */
+  static async materials(req: Request, res: Response): Promise<void> {
+    try {
+      const u: any = (req as any).user;
+      if (!u || u.isGuest) { res.status(401).json({ success: false, error: 'Unauthorized' }); return; }
+      if (!isErpLinked(u)) { notConnected(res, 'Study materials'); return; }
+      const erp = await erpClientFor(u);
+      if (!erp) { noErpLogin(res); return; }
+      try {
+        const subjectId = typeof req.query.subjectId === 'string' && req.query.subjectId ? req.query.subjectId : undefined;
+        const chapter = typeof req.query.chapter === 'string' && req.query.chapter ? req.query.chapter : undefined;
+        const r: any = await erp.getMaterials(subjectId, chapter);
+        const rows: any[] = Array.isArray(r?.data) ? r.data : [];
+        res.json({ success: true, source: 'ERP', data: rows });
       } catch (e) { erpFailed(res, e); }
     } catch (err: any) { sendErr(res, err); }
   }

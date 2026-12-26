@@ -305,12 +305,16 @@ export class TeacherPortalController {
         try {
           const r: any = await erp.getAttendance(from.toISOString().slice(0, 10), to.toISOString().slice(0, 10));
           const mine: any = (Array.isArray(r?.data) ? r.data : [])[0] || null;
-          const todayStr = to.toISOString().slice(0, 10);
-          const today = mine?.days?.find((d: any) => d.date === todayStr);
+          const localToday = `${to.getFullYear()}-${String(to.getMonth() + 1).padStart(2, '0')}-${String(to.getDate()).padStart(2, '0')}`;
+          const utcToday = to.toISOString().slice(0, 10);
+          const dayStatus = (d: any) => String(d?.status || (Number(d?.present) > 0 ? 'PRESENT' : 'ABSENT')).toUpperCase();
+          const today = mine?.days?.find((d: any) => d.date === localToday || d.date === utcToday);
+          const daysList = Array.isArray(mine?.days) ? mine.days : [];
+          const lateCount = daysList.filter((d: any) => dayStatus(d) === 'LATE').length;
           const summary = mine ? {
-            totalWorkingDays: mine.workingDays, presentCount: mine.daysPresent, absentCount: mine.workingDays - mine.daysPresent, lateCount: 0, leaveCount: 0,
-            attendanceRate: mine.overallPercentage, todayStatus: today ? (today.present ? 'PRESENT' : 'ABSENT') : 'NOT_MARKED', markedByTeacherName: '',
-            records: (mine.days || []).map((d: any) => ({ date: d.date, status: d.present ? 'PRESENT' : 'ABSENT' })),
+            totalWorkingDays: mine.workingDays, presentCount: mine.daysPresent, absentCount: Math.max(0, mine.workingDays - mine.daysPresent), lateCount, leaveCount: 0,
+            attendanceRate: mine.overallPercentage, todayStatus: today ? dayStatus(today) : 'NOT_MARKED', markedByTeacherName: '',
+            records: daysList.map((d: any) => ({ date: d.date, status: dayStatus(d), periods: d.periods ?? 0, present: d.present ?? 0 })),
           } : null;
           res.json({ success: true, source: 'ERP', summary, ...(summary || {}) });
         } catch (e) { erpFailed(res, e); }
@@ -449,7 +453,34 @@ export class TeacherPortalController {
 
   static async getCalendarEvents(req: Request, res: Response): Promise<void> {
     try {
-      const user = (req as any).user;
+      const user: any = (req as any).user;
+      if (isErpLinked(user)) {
+        const erp = await erpClientFor(user);
+        if (!erp) { noErpLogin(res); return; }
+        try {
+          const from = typeof req.query.from === 'string' && req.query.from ? req.query.from : undefined;
+          const to = typeof req.query.to === 'string' && req.query.to ? req.query.to : undefined;
+          const type = typeof req.query.type === 'string' && req.query.type ? req.query.type : undefined;
+          const r: any = await erp.getCalendar(from, to, type);
+          const rows: any[] = Array.isArray(r?.data) ? r.data : [];
+          const events = rows.map((ev: any) => ({
+            _id: ev.id || ev._id || '',
+            id: ev.id || ev._id || '',
+            source: 'ERP',
+            title: ev.title || 'School Event',
+            description: ev.description || '',
+            eventType: String(ev.type || 'event').toUpperCase(),
+            type: ev.type || 'event',
+            date: ev.start || null,
+            start: ev.start || null,
+            end: ev.end || ev.start || null,
+            allDay: ev.allDay ?? true,
+            metadata: ev.metadata || {},
+          }));
+          res.json({ success: true, source: 'ERP', events, count: events.length });
+        } catch (e) { erpFailed(res, e); }
+        return;
+      }
       const userClassId = user?.standard ? `CLASS-${user.standard.toString().replace(/^class_/i, '').toUpperCase()}${user.section || 'A'}` : null;
 
       const orgId = orgOf(req);
@@ -734,6 +765,25 @@ export class TeacherPortalController {
         const erp = await erpClientFor(erpUser);
         if (!erp) { noErpLogin(res); return; }
         try {
+          const role = String(erpUser.role || '').toUpperCase();
+          if (role === 'STUDENT') {
+            const r: any = await erp.getClassmates();
+            const rows: any[] = Array.isArray(r?.data) ? r.data : [];
+            const students = rows.map((st: any) => ({
+              _id: st.permanentBrtsId || '',
+              permanentBrtsId: st.permanentBrtsId || '',
+              name: st.fullName || st.displayName || '',
+              role: 'STUDENT',
+              classId: erpUser.sectionId || erpUser.standard || '',
+              grade: erpUser.standard || '',
+              rollNumber: st.rollNumber ?? '',
+              isSchoolStudent: true,
+              status: 'ACTIVE',
+              source: 'ERP',
+            }));
+            res.json({ success: true, source: 'ERP', students, count: students.length });
+            return;
+          }
           const secs: any = await erp.getTeacherSections();
           const wanted = String(req.query.classId || '');
           const list = (secs?.data || []).filter((s: any) => !wanted || s.sectionId === wanted);

@@ -1,12 +1,15 @@
 import { Button } from "@/components/ui/Button"
 import { Link, useNavigate } from "react-router-dom"
-import { Github, ArrowRight, School } from "lucide-react"
+import { Github, ArrowRight, School, Eye, EyeOff } from "lucide-react"
 import { useAuth } from "@/context/AuthContext"
 import { useState, useEffect } from "react"
 import { authApi } from "../../api/auth.api"
 import { minervaApi } from "../../api/minerva.api"
 import { toast } from "react-toastify";
 
+
+// Prevent React StrictMode double-effect from consuming a one-time SSO code twice.
+const exchangedSsoCodes = new Set<string>();
 
 const DEFAULT_UI = {
     heading: "Welcome Back",
@@ -34,12 +37,31 @@ const SCHOOL_LOGIN_ERRORS: Record<string, string> = {
 const schoolLoginError = (code: string) =>
     SCHOOL_LOGIN_ERRORS[code] || (code.startsWith("erp_") ? "The school login did not work. Please try again." : "Login did not work. Please try again.");
 
+const isErpSchoolLinkedWithAssignment = (u: any): boolean => {
+    if (!u) return false;
+    const isLinked = Boolean(u.permanentBrtsId || u.erpDetails?.schoolId || u.authProvider === 'erp_sso');
+    const hasAssignment = Boolean(
+        u.schoolId ||
+        u.schoolName ||
+        u.erpDetails?.schoolId ||
+        u.erpDetails?.schoolName ||
+        u.classId ||
+        u.className ||
+        u.grade ||
+        u.erpDetails?.classId ||
+        u.erpDetails?.className ||
+        u.erpDetails?.grade
+    );
+    return isLinked && hasAssignment;
+};
+
 export default function Login() {
     const navigate = useNavigate();
     const { login } = useAuth();
     const [ui, setUi] = useState<any>(null);
     const [email, setEmail] = useState("");
-    const [password, setPassword] = useState("");
+    const [password, setPassword] = useState("")
+    const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const [schoolSso, setSchoolSso] = useState<boolean | null>(null);
@@ -58,7 +80,9 @@ export default function Login() {
             try {
                 const userData = JSON.parse(decodeURIComponent(userJson));
                 login(userData, tokenVal);
-                if (userData.onboardingCompleted) {
+                if (isErpSchoolLinkedWithAssignment(userData)) {
+                    navigate("/future-education/dashboard");
+                } else if (userData.onboardingCompleted) {
                     const checkRedirect = async () => {
                         try {
                             const profileRes = await minervaApi.getProfile(tokenVal);
@@ -83,12 +107,21 @@ export default function Login() {
 
         const codeVal = params.get("code");
         if (codeVal && !tokenVal) {
+            if (exchangedSsoCodes.has(codeVal)) return;
+            exchangedSsoCodes.add(codeVal);
+            // Remove the one-time code from the address bar immediately.
+            try {
+                window.history.replaceState({}, document.title, window.location.pathname);
+            } catch {}
             const runExchange = async () => {
                 try {
                     const res = await authApi.ssoExchange(codeVal);
                     if (res.success && res.token) {
+                        // login() clears any stale localStorage/axios auth headers before storing new session
                         login(res.user, res.token);
-                        if (res.user.onboardingCompleted) {
+                        if (isErpSchoolLinkedWithAssignment(res.user)) {
+                            navigate("/future-education/dashboard");
+                        } else if (res.user?.onboardingCompleted) {
                             try {
                                 const profileRes = await minervaApi.getProfile(res.token);
                                 if (profileRes.success && profileRes.profile && profileRes.profile.education_type === 'school') {
@@ -142,7 +175,9 @@ export default function Login() {
         if (res.success) {
             login(res.user, res.token);
 
-            if (res.user.onboardingCompleted) {
+            if (isErpSchoolLinkedWithAssignment(res.user)) {
+                navigate("/future-education/dashboard");
+            } else if (res.user.onboardingCompleted) {
                 try {
                     const profileRes = await minervaApi.getProfile(res.token);
                     if (profileRes.success && profileRes.profile && profileRes.profile.education_type === 'school') {
@@ -207,14 +242,25 @@ export default function Login() {
                         <label className="text-[9px] font-black uppercase tracking-[0.25em] text-gray-400">{content.labels.password}</label>
                         <Link to="/auth/forgot-password" className="text-[9px] font-black text-indigo-400 hover:text-indigo-300 transition-colors uppercase tracking-widest">Forgot?</Link>
                     </div>
-                    <input
-                        type="password"
-                        required
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder={content.placeholders.password}
-                        className="w-full px-4 py-3 md:px-5 md:py-3.5 bg-white/[0.02] border border-white/10 rounded-xl text-white focus:outline-none focus:border-indigo-500/50 transition-all placeholder:text-gray-800 font-medium text-xs md:text-sm"
-                    />
+                    <div className="relative">
+                        <input
+                            type={showPassword ? "text" : "password"}
+                            required
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            placeholder={content.placeholders.password}
+                            className="w-full px-4 py-3 pr-12 md:px-5 md:py-3.5 md:pr-12 bg-white/[0.02] border border-white/10 rounded-xl text-white focus:outline-none focus:border-indigo-500/50 transition-all placeholder:text-gray-800 font-medium text-xs md:text-sm"
+                        />
+                        <button
+                            type="button"
+                            onClick={() => setShowPassword((prev) => !prev)}
+                            aria-label={showPassword ? "Hide password" : "Show password"}
+                            title={showPassword ? "Hide password" : "Show password"}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/5 transition-colors"
+                        >
+                            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                    </div>
                 </div>
 
                 {error && <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-500 text-[10px] font-bold text-center animate-pulse">{error}</div>}

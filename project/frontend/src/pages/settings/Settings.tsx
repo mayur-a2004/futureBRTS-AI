@@ -410,7 +410,7 @@ export default function Settings() {
                                 </div>
                                 <div className="space-y-4">
                                     <h4 className="font-black italic uppercase text-[11px] tracking-widest text-gray-500">This Device</h4>
-                                    <Button onClick={logout} className="w-full bg-white/5 border border-white/5 hover:bg-red-500/10 hover:border-red-500/30 text-red-400 rounded-2xl h-16 px-8 font-black uppercase text-xs flex items-center gap-3">
+                                    <Button onClick={() => { logout(); navigate('/'); }} className="w-full bg-white/5 border border-white/5 hover:bg-red-500/10 hover:border-red-500/30 text-red-400 rounded-2xl h-16 px-8 font-black uppercase text-xs flex items-center gap-3">
                                         <LogOut size={16} /> Log Out on This Device
                                     </Button>
                                 </div>

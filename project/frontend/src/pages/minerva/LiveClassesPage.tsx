@@ -37,7 +37,7 @@ export const LiveClassesPage: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('/api/future-education/live-classes', {
+      const res = await fetch('/api/integrations/erp/live-classes', {
         headers: { Authorization: `Bearer ${token}` }
       });
       const body = await res.json();
@@ -55,14 +55,29 @@ export const LiveClassesPage: React.FC = () => {
 
   useEffect(() => { void load(); }, [load]);
 
-  const filtered = classes.filter(c => {
-    if (activeTab === 'today') return c.status === 'LIVE';
-    if (activeTab === 'upcoming') return c.status === 'SCHEDULED';
-    return c.status === 'COMPLETED';
+  const startOf = (c: any) => c.startAt || c.startTime || '';
+  const isToday = (d: string) => {
+    const dt = new Date(d);
+    if (isNaN(dt.getTime())) return false;
+    const now = new Date();
+    return dt.getFullYear() === now.getFullYear() && dt.getMonth() === now.getMonth() && dt.getDate() === now.getDate();
+  };
+
+  const filtered = classes.filter((c: any) => {
+    const s = startOf(c);
+    if (activeTab === 'today') return c.status === 'LIVE' || (c.status === 'SCHEDULED' && isToday(s));
+    if (activeTab === 'upcoming') return c.status === 'SCHEDULED' && !isToday(s);
+    return c.status === 'COMPLETED' || c.status === 'ENDED';
   });
 
-  const formatTime = (d: string) => new Date(d).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const formatDate = (d: string) => new Date(d).toLocaleDateString([], { day: '2-digit', month: 'short' });
+  const formatTime = (d: string) => {
+    const dt = new Date(d);
+    return isNaN(dt.getTime()) ? '—' : dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  };
+  const formatDate = (d: string) => {
+    const dt = new Date(d);
+    return isNaN(dt.getTime()) ? '—' : dt.toLocaleDateString([], { day: '2-digit', month: 'short' });
+  };
 
   return (
     <div className="min-h-screen bg-[#05030a] text-white p-4 sm:p-8 font-inter relative overflow-x-hidden pb-28">
@@ -132,7 +147,7 @@ export const LiveClassesPage: React.FC = () => {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filtered.map((c) => (
-              <div key={c.id} className="group relative rounded-[2rem] bg-white/[0.03] border border-white/5 hover:border-indigo-500/30 transition-all overflow-hidden flex flex-col">
+              <div key={(c as any).liveClassId || c.id} className="group relative rounded-[2rem] bg-white/[0.03] border border-white/5 hover:border-indigo-500/30 transition-all overflow-hidden flex flex-col">
                 {activeTab === 'today' && (
                   <div className="absolute top-4 right-4 z-20">
                     <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-600 text-[10px] font-black uppercase tracking-widest animate-pulse shadow-lg">
@@ -160,11 +175,11 @@ export const LiveClassesPage: React.FC = () => {
                   <div className="pt-4 border-t border-white/5 grid grid-cols-2 gap-4">
                     <div className="space-y-1">
                       <p className="text-[9px] font-black uppercase tracking-widest text-gray-500">Date</p>
-                      <p className="text-xs font-bold text-white">{formatDate(c.startTime)}</p>
+                      <p className="text-xs font-bold text-white">{formatDate(startOf(c))}</p>
                     </div>
                     <div className="space-y-1">
                       <p className="text-[9px] font-black uppercase tracking-widest text-gray-500">Timing</p>
-                      <p className="text-xs font-bold text-white font-mono">{formatTime(c.startTime)}</p>
+                      <p className="text-xs font-bold text-white font-mono">{formatTime(startOf(c))}</p>
                     </div>
                   </div>
                 </div>

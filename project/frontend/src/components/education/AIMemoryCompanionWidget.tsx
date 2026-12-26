@@ -3,10 +3,14 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Sparkles, Brain, Clock, ShieldAlert, ArrowRight, CheckCircle, Swords, BookOpen, ChevronRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { useAuth } from '@/context/AuthContext';
+import { studentClassOf } from '@/utils/myClass';
 
 export const AIMemoryCompanionWidget: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuth() as any;
   const [digest, setDigest] = useState<any>(null);
+  const [pendingTeacherHw, setPendingTeacherHw] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -19,13 +23,73 @@ export const AIMemoryCompanionWidget: React.FC = () => {
         }
 
         // same site as the page: the login token never goes to another server
-        const res = await axios.get('/api/minerva/student-digest', {
+        const digestPromise = axios.get('/api/minerva/student-digest', {
           headers: { Authorization: `Bearer ${token}` }
+        }).catch((err) => {
+          console.error("Failed to load student digest", err);
+          return null;
         });
 
-        if (res.data?.success && res.data?.digest) {
+        // Also fetch synced teacher/school assignments (matching MinervaTasksPage.tsx)
+        const rawSchoolName = user?.schoolName || user?.teacherDetails?.schoolName || '';
+        const tenantOrgId =
+          user?.tenantOrgId ||
+          (rawSchoolName ? rawSchoolName.toLowerCase().trim().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '') : '');
+        const rawStd = user?.standard ? user.standard.toString().replace(/^class_/i, '') : '';
+        const sec = user?.section || '';
+        const currentClass =
+          user?.classId ||
+          (rawStd ? `CLASS-${rawStd.toUpperCase()}${sec.toUpperCase()}` : '') ||
+          studentClassOf(user).key;
+        const studentId = user?.externalId || user?.id || user?._id || '';
+
+        const assignmentsPromise = tenantOrgId && currentClass
+          ? axios.get(
+              `/api/v1/teacher-workspace/assignments?tenantOrgId=${encodeURIComponent(tenantOrgId)}&classId=${encodeURIComponent(currentClass)}`,
+              { headers: { Authorization: `Bearer ${token}` } }
+            ).catch((err) => {
+              console.warn('Could not fetch teacher assignments for companion widget:', err);
+              return null;
+            })
+          : Promise.resolve(null);
+
+        const submissionsPromise = studentId
+          ? axios.get(
+              `/api/v1/teacher-workspace/student-homework-grades?studentId=${encodeURIComponent(studentId)}`,
+              { headers: { Authorization: `Bearer ${token}` } }
+            ).catch(() => null)
+          : Promise.resolve(null);
+
+        const [res, assignRes, subRes] = await Promise.all([digestPromise, assignmentsPromise, submissionsPromise]);
+
+        if (res?.data?.success && res?.data?.digest) {
           setDigest(res.data.digest);
         }
+
+        const fetchedAssignments: any[] = Array.isArray(assignRes?.data?.assignments)
+          ? assignRes.data.assignments
+          : [];
+        const rawSubs: any[] = subRes?.data?.submissions || (Array.isArray(subRes?.data) ? subRes.data : []);
+        const submittedIds = new Set<string>();
+        rawSubs.forEach((s: any) => {
+          const aid = s?.assignmentId || s?.assignment?._id || s?.assignment?.id;
+          if (aid) submittedIds.add(String(aid));
+        });
+
+        const pendingList = fetchedAssignments
+          .filter((hw: any) => {
+            const id1 = hw?._id != null ? String(hw._id) : '';
+            const id2 = hw?.id != null ? String(hw.id) : '';
+            return !(id1 && submittedIds.has(id1)) && !(id2 && submittedIds.has(id2));
+          })
+          .map((hw: any) => ({
+            id: hw._id || hw.id,
+            title: hw.title,
+            subject: hw.subject || 'GENERAL',
+            dueDate: hw.dueDate || null,
+            source: 'teacher'
+          }));
+        setPendingTeacherHw(pendingList);
       } catch (err) {
         console.error("Failed to load student digest", err);
       } finally {
@@ -34,7 +98,7 @@ export const AIMemoryCompanionWidget: React.FC = () => {
     };
 
     fetchDigest();
-  }, []);
+  }, [user?.tenantOrgId, user?.schoolName, user?.classId, user?.standard, user?.section, user?.externalId, user?.id, user?._id]);
 
   if (loading) {
     return (
@@ -45,7 +109,18 @@ export const AIMemoryCompanionWidget: React.FC = () => {
     );
   }
 
-  const pendingHomework = digest?.pendingHomework || [];
+  const digestHomework: any[] = Array.isArray(digest?.pendingHomework) ? digest.pendingHomework : [];
+  const seenHwKeys = new Set<string>();
+  const pendingHomework = [...pendingTeacherHw, ...digestHomework].filter((hw: any) => {
+    const idKey = hw?.id || hw?._id ? `id:${hw.id || hw._id}` : '';
+    const titleKey = `t:${String(hw?.title || '').trim().toLowerCase()}|${String(hw?.subject || '').trim().toLowerCase()}`;
+    if ((idKey && seenHwKeys.has(idKey)) || (titleKey !== 't:|' && seenHwKeys.has(titleKey))) {
+      return false;
+    }
+    if (idKey) seenHwKeys.add(idKey);
+    if (titleKey !== 't:|') seenHwKeys.add(titleKey);
+    return true;
+  });
   const dueReviews = digest?.dueReviews || [];
   const activeRoadmap = digest?.activeRoadmap;
   const upcomingExams = digest?.upcomingExams || [];
@@ -124,7 +199,7 @@ export const AIMemoryCompanionWidget: React.FC = () => {
                     <span className="text-[10px] text-gray-400">{hw.subject} • Priority Focus</span>
                   </div>
                   <button
-                    onClick={() => navigate('/student/workspace')}
+                    onClick={() => navigate(hw.source === 'teacher' ? '/future-education/tasks?tab=homework' : '/student/workspace')}
                     className="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white font-bold text-[11px] rounded-lg transition-all cursor-pointer"
                   >
                     Submit

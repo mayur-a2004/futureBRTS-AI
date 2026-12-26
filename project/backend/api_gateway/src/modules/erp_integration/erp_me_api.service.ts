@@ -367,9 +367,17 @@ class ERPMeApiClient {
         return this.request({ method: 'GET', url: '/me/notices' });
     }
 
-    // 8.12 GET /me/calendar (P3)
-    async getCalendar(): Promise<ERPApiResponse<any[]>> {
-        return this.request({ method: 'GET', url: '/me/calendar' });
+    // 8.12 GET /me/calendar (P3) — ERP requires ISO from/to dates
+    async getCalendar(from?: string, to?: string, type?: string): Promise<ERPApiResponse<any[]>> {
+        const now = new Date();
+        const defaultFrom = new Date(now.getTime() - 90 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+        const defaultTo = new Date(now.getTime() + 180 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+        const params: any = {
+            from: from || defaultFrom,
+            to: to || defaultTo,
+        };
+        if (type) params.type = type;
+        return this.request({ method: 'GET', url: '/me/calendar', params });
     }
 
     // 8.13 Teacher: GET /me/sections
@@ -404,7 +412,7 @@ class ERPMeApiClient {
 
     // 8.20 GET /school/branding — the logo, the principal's signature and the school stamp of the school
     async getSchoolBranding(): Promise<ERPApiResponse<any>> {
-        return this.request({ method: 'GET', url: '/school/branding' });
+        return this.request({ method: 'GET', url: '/me/branding' });
     }
 
     // 8.15 GET /integrations/brts/codes (client auth - server to server)

@@ -52,12 +52,36 @@ export const subToBrts = (h: any, s: any) => ({
 });
 
 // ERP timetable row (class_timetables) -> the workspace's period shape
-export const slotToBrts = (s: any) => ({
-  _id: s.slotId || s.id || '', source: 'ERP',
-  classId: s.sectionId || s.className || '', dayOfWeek: String(s.dayOfWeek || s.day || '').toUpperCase(),
-  periodNumber: Number(s.periodNumber ?? s.period ?? 0), timeSlot: s.timeSlot || [s.startTime, s.endTime].filter(Boolean).join(' - '),
-  subject: s.subjectName || s.subject || '', teacherName: s.teacherName || '', teacherId: s.teacherId || '', roomNumber: s.roomNumber || s.room || '',
-});
+export const slotToBrts = (s: any) => {
+  const pickPeriod = [s.periodNumber, s.period].find(
+    (v) => v !== undefined && v !== null && String(v).trim() !== '' && Number.isFinite(Number(v))
+  );
+  const periodNumber = pickPeriod !== undefined ? Number(pickPeriod) : 1;
+  let startTime = String(s.startTime || s.start || '').trim();
+  let endTime = String(s.endTime || s.end || '').trim();
+  const timeSlot = String(
+    s.timeSlot || (startTime && endTime ? `${startTime} - ${endTime}` : [startTime, endTime].filter(Boolean).join(''))
+  ).trim();
+  if ((!startTime || !endTime) && timeSlot.includes('-')) {
+    const parts = timeSlot.split('-').map((p: string) => p.trim());
+    if (!startTime && parts[0]) startTime = parts[0];
+    if (!endTime && parts[1]) endTime = parts[1];
+  }
+  return {
+    _id: s.slotId || s.id || '',
+    source: 'ERP',
+    classId: s.sectionId || s.className || '',
+    dayOfWeek: String(s.dayOfWeek || s.day || '').toUpperCase(),
+    periodNumber,
+    timeSlot,
+    startTime,
+    endTime,
+    subject: s.subjectName || s.subject || '',
+    teacherName: String(s.teacherName || s.facultyName || s.teacher?.name || ''),
+    teacherId: String(s.teacherId || s.facultyId || s.teacher?.id || ''),
+    roomNumber: String(s.roomNumber || s.room || s.roomNo || ''),
+  };
+};
 
 // ERP exam schedule row -> the workspace's exam shape
 export const examToBrts = (e: any) => ({

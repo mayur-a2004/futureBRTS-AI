@@ -2950,13 +2950,31 @@ The first topic **"${roadmapData.nodes[0]?.title}"** is already unlocked. Let's 
     // ──────────────────────────────────────────
     getLeaderboard: async (req: Request | any, res: Response) => {
         try {
-            const users = await User.find({ status: 'active' })
-                .sort({ level: -1, xp: -1 })
+            const viewer: any = req.user || {};
+            const schoolId = String(viewer.erpTokens?.schoolId || viewer.tenantOrgId || viewer.erpSchoolId || '').trim();
+            const schoolName = String(viewer.schoolName || viewer.erpDetails?.schoolName || '').trim();
+            const filter: any = { status: 'active' };
+            if (schoolId) {
+                filter.$or = [
+                    { 'erpTokens.schoolId': schoolId },
+                    { tenantOrgId: schoolId },
+                    { erpSchoolId: schoolId },
+                ];
+            } else if (schoolName) {
+                filter.schoolName = schoolName;
+            } else {
+                // Direct/non-school learners only see other non-school learners (never leak school students)
+                filter['erpTokens.schoolId'] = { $in: [null, ''] };
+                filter.tenantOrgId = { $in: [null, ''] };
+                filter.permanentBrtsId = { $in: [null, ''] };
+            }
+            const users = await User.find(filter)
+                .sort({ xp: -1, level: -1 })
                 .limit(10)
                 .select('firstName lastName level xp badges')
                 .lean();
 
-            return res.json({ success: true, leaderboard: users });
+            return res.json({ success: true, leaderboard: users, scope: schoolId || schoolName ? 'SCHOOL' : 'GLOBAL_DIRECT' });
         } catch (err: any) {
             console.error('[getLeaderboard Error]', err);
             return sendError(res, err, 'minerva');

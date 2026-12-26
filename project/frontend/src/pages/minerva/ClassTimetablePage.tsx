@@ -31,14 +31,21 @@ export const ClassTimetablePage: React.FC = () => {
     const rawSchool = user?.schoolName || user?.school_name || user?.school || '';
     const tenantOrgId = user?.tenantOrgId || (rawSchool ? cleanOrg(rawSchool) : '');
     const studentId = user?.id || user?._id || '';
+    const displayStudentId = user?.erpDetails?.studentId || user?.permanentBrtsId || studentId;
 
     const daysList = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'All'] as const;
 
     const [attendanceRange, setAttendanceRange] = useState<'all' | 'today' | 'yesterday' | 'last7days' | 'yearly'>('all');
 
     useEffect(() => {
+        if (!selectedClass && initialClass) {
+            setSelectedClass(initialClass);
+        }
+    }, [initialClass, selectedClass]);
+
+    useEffect(() => {
         fetchTimetableAndAttendance();
-    }, [selectedClass, attendanceRange]);
+    }, [selectedClass, attendanceRange, tenantOrgId, token]);
 
     const fetchTimetableAndAttendance = async () => {
         // No school or class on the account â†’ nothing to load (no class is assumed).
@@ -46,20 +53,36 @@ export const ClassTimetablePage: React.FC = () => {
         setLoading(true);
         try {
             const schoolQuery = rawSchool ? `&schoolName=${encodeURIComponent(rawSchool)}` : '';
-            const [ttRes, attRes, calRes, examRes, rosterRes] = await Promise.all([
+            const isStaff = ['TEACHER', 'PRINCIPAL', 'ADMIN', 'STAFF', 'SCHOOL_ADMIN'].includes(String((user as any)?.role || '').toUpperCase()) || Boolean((user as any)?.isTeacher);
+            const isSchoolLinked = Boolean(user?.permanentBrtsId || user?.erpDetails?.studentId);
+            const authHeaders = token ? { Authorization: `Bearer ${token}` } : undefined;
+            const [ttOut, attOut, calOut, examOut, rosterOut] = await Promise.allSettled([
                 axios.get(`/api/v1/teacher-workspace/timetable?tenantOrgId=${tenantOrgId}&classId=${selectedClass}${schoolQuery}`),
                 axios.get(`/api/v1/teacher-workspace/student-attendance-summary?tenantOrgId=${tenantOrgId}&studentId=${studentId}&classId=${selectedClass}&range=${attendanceRange}${schoolQuery}`),
                 axios.get(`/api/v1/teacher-workspace/calendar/events?tenantOrgId=${tenantOrgId}&classId=${selectedClass}${schoolQuery}`),
                 axios.get(`/api/v1/teacher-workspace/exam-schedules?tenantOrgId=${tenantOrgId}&classId=${selectedClass}${schoolQuery}`),
-                axios.get(`/api/v1/teacher-workspace/class-roster?tenantOrgId=${tenantOrgId}&classId=${selectedClass}${schoolQuery}`)
+                (isStaff || isSchoolLinked)
+                    ? axios.get(`/api/v1/teacher-workspace/class-roster?tenantOrgId=${tenantOrgId}&classId=${selectedClass}${schoolQuery}`, { headers: authHeaders })
+                    : Promise.resolve({ data: { students: [] } })
             ]);
 
-            if (ttRes.data && ttRes.data.schedule) setTimetableList(ttRes.data.schedule);
-            if (attRes.data && attRes.data.summary) setAttendanceData(attRes.data.summary);
-            else if (attRes.data) setAttendanceData(attRes.data);
-            if (calRes.data && calRes.data.events) setCalendarEvents(calRes.data.events);
-            if (examRes.data && examRes.data.schedules) setExamSchedules(examRes.data.schedules);
-            if (rosterRes.data && rosterRes.data.students) setClassmates(rosterRes.data.students);
+            if (ttOut.status === 'fulfilled' && ttOut.value.data?.schedule) {
+                setTimetableList(ttOut.value.data.schedule);
+            }
+            if (attOut.status === 'fulfilled') {
+                const d = attOut.value.data;
+                if (d?.summary) setAttendanceData(d.summary);
+                else if (d) setAttendanceData(d);
+            }
+            if (calOut.status === 'fulfilled' && calOut.value.data?.events) {
+                setCalendarEvents(calOut.value.data.events);
+            }
+            if (examOut.status === 'fulfilled' && examOut.value.data?.schedules) {
+                setExamSchedules(examOut.value.data.schedules);
+            }
+            if (rosterOut.status === 'fulfilled' && rosterOut.value.data?.students) {
+                setClassmates(rosterOut.value.data.students);
+            }
         } catch (err) {
             console.error('Error fetching timetable/attendance:', err);
         } finally {
@@ -182,7 +205,7 @@ export const ClassTimetablePage: React.FC = () => {
                             <div>
                                 <span className="text-[10px] font-black uppercase text-indigo-400 tracking-wider block">Current Ongoing Class Period</span>
                                 <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                                    {timetableList[0].subject} • Period {timetableList[0].periodNumber} ({timetableList[0].startTime} - {timetableList[0].endTime})
+                                    {timetableList[0].subject} • Period {timetableList[0].periodNumber} ({timetableList[0].timeSlot || `${timetableList[0].startTime || ''} - ${timetableList[0].endTime || ''}`})
                                 </h4>
                                 <p className="text-[11px] text-gray-300">
                                     Faculty: <span className="font-bold text-white">{timetableList[0].teacherName}</span> • Room/Lab: <span className="font-bold text-emerald-400">{timetableList[0].roomNumber}</span>
@@ -193,7 +216,7 @@ export const ClassTimetablePage: React.FC = () => {
                         {timetableList.length > 1 && (
                             <div className="px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 text-left md:text-right shrink-0">
                                 <span className="text-[9px] font-black uppercase text-purple-400 tracking-wider block">Up Next Arriving Period</span>
-                                <span className="text-xs font-bold text-white block">{timetableList[1].subject} ({timetableList[1].startTime})</span>
+                                <span className="text-xs font-bold text-white block">{timetableList[1].subject} ({timetableList[1].timeSlot || timetableList[1].startTime || '—'})</span>
                                 <span className="text-[10px] text-gray-400">{timetableList[1].teacherName} • {timetableList[1].roomNumber}</span>
                             </div>
                         )}
@@ -330,7 +353,7 @@ export const ClassTimetablePage: React.FC = () => {
                                                         </span>
                                                     </div>
                                                     <div className="text-xs text-gray-400 flex items-center gap-3 mt-1 font-mono">
-                                                        <span className="flex items-center gap-1"><Clock size={12} className="text-indigo-400" /> {item.startTime} - {item.endTime}</span>
+                                                        <span className="flex items-center gap-1"><Clock size={12} className="text-indigo-400" /> {item.timeSlot || (item.startTime || item.endTime ? `${item.startTime || ''} - ${item.endTime || ''}` : 'Time TBD')}</span>
                                                         <span className="flex items-center gap-1"><User size={12} className="text-purple-400" /> {item.teacherName}</span>
                                                     </div>
                                                 </div>
@@ -338,7 +361,7 @@ export const ClassTimetablePage: React.FC = () => {
 
                                             <div className="flex items-center gap-3 self-end md:self-auto">
                                                 <div className="px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs text-gray-300 font-mono flex items-center gap-1.5">
-                                                    <MapPin size={13} className="text-emerald-400" /> {item.roomNumber || 'Room 101'}
+                                                    <MapPin size={13} className="text-emerald-400" /> {item.roomNumber || 'Room TBD'}
                                                 </div>
                                                 <span className="px-3 py-1.5 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-bold flex items-center gap-1">
                                                     <CheckCircle2 size={13} /> Present
@@ -362,7 +385,7 @@ export const ClassTimetablePage: React.FC = () => {
                                         <UserCheck size={20} className="text-emerald-400" /> Official Attendance Record & Subject Attendance
                                     </h3>
                                     <p className="text-xs text-gray-400 mt-0.5">
-                                        Student ID: <span className="font-mono text-indigo-300">{studentId}</span> • Registered Class: <span className="font-bold text-white">{formatClassLabel(selectedClass)}</span>
+                                        Student ID: <span className="font-mono text-indigo-300">{displayStudentId}</span> • Registered Class: <span className="font-bold text-white">{formatClassLabel(selectedClass)}</span>
                                      </p>
                                  </div>
                                  <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-mono text-xs font-bold">

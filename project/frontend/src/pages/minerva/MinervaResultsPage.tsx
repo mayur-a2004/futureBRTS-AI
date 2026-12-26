@@ -59,7 +59,8 @@ const MinervaResultsPage: React.FC = () => {
         : 0;
     
     // Estimate GPA/Grade based on average accuracy
-    const avgGrade = avgAccuracy >= 90 ? 'A+' : avgAccuracy >= 75 ? 'A' : avgAccuracy >= 60 ? 'B' :
+    const avgGrade = totalExams === 0 ? '—' :
+                     avgAccuracy >= 90 ? 'A+' : avgAccuracy >= 75 ? 'A' : avgAccuracy >= 60 ? 'B' :
                      avgAccuracy >= 50 ? 'C' : avgAccuracy >= 35 ? 'D' : 'F';
 
     if (loading) return (
@@ -128,9 +129,9 @@ const MinervaResultsPage: React.FC = () => {
                     <div className="bg-[#0b0915] border border-white/5 rounded-2xl p-4 flex flex-col justify-between shadow-xl">
                         <span className="text-[9px] font-black text-gray-500 uppercase tracking-wider mb-2">Average Accuracy</span>
                         <div>
-                            <span className="text-3xl font-black text-white">{avgAccuracy}%</span>
+                            <span className="text-3xl font-black text-white">{totalExams === 0 ? '—' : `${avgAccuracy}%`}</span>
                             <div className="h-1.5 bg-white/10 rounded-full mt-2 overflow-hidden">
-                                <div className="h-full bg-emerald-500" style={{ width: `${avgAccuracy}%` }} />
+                                <div className="h-full bg-emerald-500" style={{ width: `${totalExams === 0 ? 0 : avgAccuracy}%` }} />
                             </div>
                         </div>
                     </div>
@@ -138,8 +139,10 @@ const MinervaResultsPage: React.FC = () => {
                     <div className="bg-[#0b0915] border border-white/5 rounded-2xl p-4 flex flex-col justify-between shadow-xl">
                         <span className="text-[9px] font-black text-gray-500 uppercase tracking-wider mb-2">Average Grade</span>
                         <div>
-                            <span className={`text-3xl font-black ${avgGrade === 'F' ? 'text-red-400' : 'text-purple-400'}`}>{avgGrade}</span>
-                            <span className="text-[10px] text-purple-400 font-bold block mt-1">Passing standard achieved</span>
+                            <span className={`text-3xl font-black ${totalExams === 0 ? 'text-gray-400' : avgGrade === 'F' ? 'text-red-400' : 'text-purple-400'}`}>{avgGrade}</span>
+                            <span className={`text-[10px] font-bold block mt-1 ${totalExams === 0 ? 'text-gray-500' : avgGrade === 'F' ? 'text-red-400' : 'text-purple-400'}`}>
+                                {totalExams === 0 ? 'No Exams Yet' : avgGrade === 'F' ? 'Below passing standard' : 'Passing standard achieved'}
+                            </span>
                         </div>
                     </div>
 
@@ -147,10 +150,10 @@ const MinervaResultsPage: React.FC = () => {
                         <span className="text-[9px] font-black text-gray-500 uppercase tracking-wider mb-2">Study Standing</span>
                         <div>
                             <span className="text-lg font-black text-white flex items-center gap-1">
-                                <TrendingUp className="w-4 h-4 text-emerald-400" />
-                                {avgAccuracy >= 75 ? 'Top 10%' : avgAccuracy >= 50 ? 'Median Pass' : 'Improvement Req.'}
+                                <TrendingUp className={`w-4 h-4 ${totalExams === 0 ? 'text-gray-500' : 'text-emerald-400'}`} />
+                                {totalExams === 0 ? 'No Exams Yet' : avgAccuracy >= 75 ? 'Top 10%' : avgAccuracy >= 50 ? 'Median Pass' : 'Improvement Req.'}
                             </span>
-                            <span className="text-[10px] text-gray-500 block mt-1">VS peer boards group</span>
+                            <span className="text-[10px] text-gray-500 block mt-1">{totalExams === 0 ? 'Complete an exam to rank' : 'VS peer boards group'}</span>
                         </div>
                     </div>
                 </div>

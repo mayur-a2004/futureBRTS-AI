@@ -74,6 +74,7 @@ const StudentIdCardPage = lazy(() => import('./pages/student/StudentIdCardPage')
 const FeeReceiptsPage = lazy(() => import('./pages/student/FeeReceiptsPage'));
 const HallTicketsPage = lazy(() => import('./pages/student/HallTicketsPage'));
 const SchoolBrandingPage = lazy(() => import('./pages/student/SchoolBrandingPage'));
+import SchoolOnlyGuard from './components/layout/SchoolOnlyGuard';
 const LiveClassesPage = lazy(() => import('./pages/minerva/LiveClassesPage').then((m) => ({ default: m.LiveClassesPage })));
 const VideosPage = lazy(() => import('./pages/minerva/VideosPage').then((m) => ({ default: m.VideosPage })));
 
@@ -159,11 +160,32 @@ const TeacherOnly = ({ children }: { children: React.ReactNode }) => {
     return <>{children}</>;
 };
 
+const isErpSchoolLinkedWithAssignment = (u: any): boolean => {
+    if (!u) return false;
+    const isLinked = Boolean(u.permanentBrtsId || u.erpDetails?.schoolId || u.authProvider === 'erp_sso');
+    const hasAssignment = Boolean(
+        u.schoolId ||
+        u.schoolName ||
+        u.erpDetails?.schoolId ||
+        u.erpDetails?.schoolName ||
+        u.classId ||
+        u.className ||
+        u.grade ||
+        u.erpDetails?.classId ||
+        u.erpDetails?.className ||
+        u.erpDetails?.grade
+    );
+    return isLinked && hasAssignment;
+};
+
 // ⏎ ONBOARDING GUARD: Logged-in users who haven't finished onboarding → /onboarding
+// ERP school-linked students with a class/school assigned bypass forced /onboarding.
 const OnboardingGuard = () => {
-    const { onboardingCompleted, loading } = useAuth();
+    const { onboardingCompleted, loading, user } = useAuth();
     if (loading) return <NeuralLoader />;
-    return onboardingCompleted ? <Outlet /> : <Navigate to="/onboarding" replace />;
+    return (onboardingCompleted || isErpSchoolLinkedWithAssignment(user))
+        ? <Outlet />
+        : <Navigate to="/onboarding" replace />;
 };
 
 // ⚡ SMART ROOT: Direct Guest AI Load (ChatGPT / Grok Style)
@@ -174,12 +196,18 @@ const SmartRoot = () => {
 };
 
 // 🚫 PUBLIC-ONLY ROUTE: Already logged-in users should not see login/register.
-// Accessing /auth/login while authenticated → redirected to /dashboard.
+// Exception: allow SSO callback (?code=..., ?token=&user=..., ?error=...) to mount Login
+// so a new SSO login always overwrites any stale active session.
 const PublicOnlyRoute = () => {
-    const { isAuthenticated, loading, onboardingCompleted } = useAuth();
+    const { isAuthenticated, loading, onboardingCompleted, user } = useAuth();
+    const location = useLocation();
+    const params = new URLSearchParams(location.search);
+    const isSsoCallback = params.has('code') || (params.has('token') && params.has('user')) || params.has('error');
     if (loading) return <NeuralLoader />;
-    if (isAuthenticated) {
-        return <Navigate to={onboardingCompleted ? '/dashboard' : '/onboarding'} replace />;
+    if (isAuthenticated && !isSsoCallback) {
+        const erpReady = isErpSchoolLinkedWithAssignment(user);
+        const dest = erpReady ? '/future-education/dashboard' : (onboardingCompleted ? '/dashboard' : '/onboarding');
+        return <Navigate to={dest} replace />;
     }
     return <Outlet />;
 };
@@ -474,12 +502,12 @@ function App() {
                                                             <Route path="teacher/workspace" element={<TeacherOnly><TeacherWorkspacePage /></TeacherOnly>} />
                                                             <Route path="student/workspace" element={<StudentWorkspacePage />} />
                                                             <Route path="student/portal" element={<StudentPortalPage />} />
-                                                            <Route path="student/id-card" element={<StudentIdCardPage />} />
-                                                            <Route path="student/fee-receipts" element={<FeeReceiptsPage />} />
-                                                            <Route path="student/hall-tickets" element={<HallTicketsPage />} />
-                                                            <Route path="student/school-branding" element={<SchoolBrandingPage />} />
-                                                            <Route path="future-education/live-classes" element={<LiveClassesPage />} />
-                                                            <Route path="future-education/videos" element={<VideosPage />} />
+                                                            <Route path="student/id-card" element={<SchoolOnlyGuard studentOnly allowStaff={false}><StudentIdCardPage /></SchoolOnlyGuard>} />
+                                                            <Route path="student/fee-receipts" element={<SchoolOnlyGuard studentOnly allowStaff={false}><FeeReceiptsPage /></SchoolOnlyGuard>} />
+                                                            <Route path="student/hall-tickets" element={<SchoolOnlyGuard studentOnly allowStaff={false}><HallTicketsPage /></SchoolOnlyGuard>} />
+                                                            <Route path="student/school-branding" element={<SchoolOnlyGuard allowStaff><SchoolBrandingPage /></SchoolOnlyGuard>} />
+                                                            <Route path="future-education/live-classes" element={<SchoolOnlyGuard allowStaff><LiveClassesPage /></SchoolOnlyGuard>} />
+                                                            <Route path="future-education/videos" element={<SchoolOnlyGuard allowStaff><VideosPage /></SchoolOnlyGuard>} />
                                                             <Route path="future-education/student-portal" element={<StudentPortalPage />} />
                                                             <Route path="future-education/teacher-workspace" element={<TeacherOnly><TeacherWorkspacePage /></TeacherOnly>} />
                                                             <Route path="future-education/student-workspace" element={<StudentWorkspacePage />} />

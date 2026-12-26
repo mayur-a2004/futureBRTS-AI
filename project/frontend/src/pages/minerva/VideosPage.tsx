@@ -37,12 +37,19 @@ export const VideosPage: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('/api/future-education/videos', {
+      const res = await fetch('/api/integrations/erp/videos', {
         headers: { Authorization: `Bearer ${token}` }
       });
       const body = await res.json();
       if (body.success) {
-        setVideos(body.data || []);
+        const list = (Array.isArray(body.data) ? body.data : []).map((v: any, idx: number) => ({
+          ...v,
+          id: String(v.videoId || v.id || idx),
+          subject: String(v.subjectName || v.subject || v.subjectId || ''),
+          videoUrl: String(v.videoUrl || v.url || ''),
+          provider: String(v.provider || v.kind || 'YOUTUBE').toUpperCase() === 'MP4' ? 'INTERNAL' : 'YOUTUBE',
+        }));
+        setVideos(list);
       } else {
         setError(body.message || t('videos.error'));
       }

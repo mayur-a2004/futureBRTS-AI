@@ -38,6 +38,307 @@ import { toast } from "react-toastify";
 import { motion, AnimatePresence } from "framer-motion";
 import { authApi } from "@/api/auth.api";
 
+const nonEmpty = (...vals: any[]): string => {
+  for (const v of vals) {
+    if (v !== undefined && v !== null) {
+      const s = String(v).trim();
+      if (s !== "") return s;
+    }
+  }
+  return "";
+};
+
+const normalizeSubjectCodes = (rawSubjects: any): string[] => {
+  if (!Array.isArray(rawSubjects)) return [];
+  return rawSubjects
+    .map((item: any) => {
+      if (typeof item === "string") return item.trim();
+      return nonEmpty(item?.subjectName, item?.name, item?.title, item?.subjectCode, item?.code);
+    })
+    .filter(Boolean);
+};
+
+const extractParentField = (parents: any, role: "father" | "mother", field: "name" | "phone" | "occupation"): string => {
+  if (!parents) return "";
+  if (Array.isArray(parents)) {
+    const match = parents.find((p: any) =>
+      String(p?.relation || p?.type || p?.role || "").toLowerCase().includes(role)
+    );
+    if (!match) return "";
+    if (field === "name") return nonEmpty(match.name, match.fullName);
+    if (field === "phone") return nonEmpty(match.phone, match.mobile, match.contactNumber);
+    return nonEmpty(match.occupation, match.profession);
+  }
+  const nested = parents[role] || {};
+  const cap = field.charAt(0).toUpperCase() + field.slice(1);
+  if (field === "phone") {
+    return nonEmpty(parents[`${role}Phone`], parents[`${role}Mobile`], nested.phone, nested.mobile, nested.contactNumber);
+  }
+  return nonEmpty(parents[`${role}${cap}`], nested[field], field === "name" ? nested.fullName : "");
+};
+
+const mapStudentPortalProfileToErp = (raw: any, localErp: any = {}) => {
+  const payload = raw?.data || raw?.profile || raw || {};
+  const identity = payload.identity || {};
+  const student = payload.student || {};
+  const school = payload.school || {};
+  const parents = payload.parents || student.parents || payload.parentDetails || {};
+  const rawAddress =
+    payload.address ??
+    identity.address ??
+    student.address ??
+    (!Array.isArray(parents) ? parents?.residentialAddress : undefined) ??
+    {};
+  const address = rawAddress && typeof rawAddress === "object" ? rawAddress : {};
+  const addressString = typeof rawAddress === "string" ? rawAddress : "";
+  const transport = payload.transport || student.transport || {};
+
+  const localParents = localErp.parentDetails || {};
+  const localAddr = localParents.residentialAddress || {};
+  const localSubjects: string[] = Array.isArray(localErp.aiLearningContext?.enrolledSubjectCodes)
+    ? localErp.aiLearningContext.enrolledSubjectCodes
+    : [];
+  const liveSubjects =
+    [
+      payload.enrolledSubjects,
+      payload.subjects,
+      student.enrolledSubjects,
+      student.subjects,
+      payload.aiLearningContext?.enrolledSubjectCodes
+    ]
+      .map(normalizeSubjectCodes)
+      .find((arr) => arr.length > 0) || [];
+  const localDocs: any[] = Array.isArray(localErp.documents) ? localErp.documents : [];
+  const liveDocs: any[] =
+    [payload.documents, student.documents, identity.documents].find(
+      (arr) => Array.isArray(arr) && arr.length > 0
+    ) || [];
+
+  const mergedParentDetails = {
+    ...localParents,
+    fatherName: nonEmpty(
+      extractParentField(parents, "father", "name"),
+      payload.fatherName,
+      student.fatherName,
+      localParents.fatherName
+    ),
+    fatherPhone: nonEmpty(
+      extractParentField(parents, "father", "phone"),
+      payload.fatherPhone,
+      payload.fatherMobile,
+      student.fatherPhone,
+      student.fatherMobile,
+      localParents.fatherPhone
+    ),
+    fatherOccupation: nonEmpty(
+      extractParentField(parents, "father", "occupation"),
+      payload.fatherOccupation,
+      student.fatherOccupation,
+      localParents.fatherOccupation
+    ),
+    motherName: nonEmpty(
+      extractParentField(parents, "mother", "name"),
+      payload.motherName,
+      student.motherName,
+      localParents.motherName
+    ),
+    motherPhone: nonEmpty(
+      extractParentField(parents, "mother", "phone"),
+      payload.motherPhone,
+      payload.motherMobile,
+      student.motherPhone,
+      student.motherMobile,
+      localParents.motherPhone
+    ),
+    motherOccupation: nonEmpty(
+      extractParentField(parents, "mother", "occupation"),
+      payload.motherOccupation,
+      student.motherOccupation,
+      localParents.motherOccupation
+    ),
+    primaryEmail: nonEmpty(
+      !Array.isArray(parents) ? parents.primaryEmail || parents.email : "",
+      payload.primaryEmail,
+      payload.parentEmail,
+      identity.email,
+      payload.email,
+      localParents.primaryEmail
+    ),
+    primaryEmergencyPhone: nonEmpty(
+      !Array.isArray(parents) ? parents.primaryEmergencyPhone || parents.emergencyPhone : "",
+      payload.primaryEmergencyPhone,
+      payload.emergencyPhone,
+      payload.emergencyContact,
+      student.parentPhone,
+      payload.parentPhone,
+      identity.phone,
+      localParents.primaryEmergencyPhone
+    ),
+    residentialAddress: {
+      ...localAddr,
+      street: nonEmpty(
+        address.street,
+        address.line1,
+        address.addressLine1,
+        address.fullAddress,
+        addressString,
+        payload.street,
+        payload.addressLine1,
+        localAddr.street
+      ),
+      city: nonEmpty(address.city, student.city, identity.city, payload.city, localAddr.city),
+      state: nonEmpty(address.state, student.state, identity.state, payload.state, localAddr.state),
+      postalCode: nonEmpty(
+        address.postalCode,
+        address.pincode,
+        address.zip,
+        student.postalCode,
+        student.pincode,
+        payload.postalCode,
+        payload.pincode,
+        payload.zip,
+        localAddr.postalCode
+      )
+    }
+  };
+
+  const optHostelRaw =
+    transport.optHostel ?? transport.hostel ?? student.optHostel ?? payload.optHostel;
+
+  // Never fallback rollNumber into grNumber / admissionNumber
+  const resolvedGrNumber = nonEmpty(
+    student.grNumber,
+    student.grNo,
+    student.admissionNumber,
+    student.admissionNo,
+    identity.grNumber,
+    identity.grNo,
+    identity.admissionNumber,
+    identity.admissionNo,
+    payload.grNumber,
+    payload.grNo,
+    payload.admissionNumber,
+    payload.admissionNo,
+    localErp.grNumber,
+    localErp.grNo,
+    localErp.admissionNumber,
+    localErp.admissionNo
+  );
+
+  const resolvedAcademicYear = nonEmpty(
+    student.academicYearId,
+    student.academicYear,
+    school.academicYear,
+    school.academicYearId,
+    payload.academicYearId,
+    payload.academicYear,
+    localErp.academicYearId,
+    localErp.academicYear
+  );
+
+  const resolvedAadhaarMasked = nonEmpty(
+    identity.aadhaarNumberMasked,
+    identity.aadhaarMasked,
+    student.aadhaarNumberMasked,
+    student.aadhaarMasked,
+    payload.aadhaarNumberMasked,
+    payload.aadhaarMasked,
+    localErp.aadhaarNumberMasked,
+    localErp.aadhaarMasked
+  );
+
+  const resolvedPen = nonEmpty(
+    student.penNumber,
+    student.pen,
+    identity.penNumber,
+    identity.pen,
+    payload.penNumber,
+    payload.pen,
+    localErp.penNumber,
+    localErp.pen
+  );
+
+  return {
+    ...localErp,
+    fullName: nonEmpty(identity.fullName, student.fullName, payload.fullName, payload.name, localErp.fullName),
+    studentId: nonEmpty(student.studentId, student.officialStudentId, payload.studentId, payload.officialStudentId, localErp.studentId),
+    permanentBrtsId: nonEmpty(student.permanentBrtsId, identity.permanentBrtsId, payload.permanentBrtsId, localErp.permanentBrtsId),
+    grNumber: resolvedGrNumber,
+    admissionNumber: resolvedGrNumber,
+    rollNumber: nonEmpty(student.rollNumber, student.rollNo, school.rollNumber, payload.rollNumber, payload.rollNo, localErp.rollNumber),
+    currentClassId: nonEmpty(
+      student.className,
+      student.standard,
+      student.currentClassId,
+      school.className,
+      school.standard,
+      payload.className,
+      payload.standard,
+      payload.currentClassId,
+      localErp.currentClassId
+    ),
+    currentSectionId: nonEmpty(
+      student.sectionName,
+      student.section,
+      student.currentSectionId,
+      school.sectionName,
+      school.section,
+      payload.sectionName,
+      payload.section,
+      payload.currentSectionId,
+      localErp.currentSectionId
+    ),
+    board: nonEmpty(student.board, school.board, payload.board, localErp.board),
+    medium: nonEmpty(student.medium, school.medium, payload.medium, localErp.medium),
+    stream: nonEmpty(student.stream, school.stream, payload.stream, localErp.stream),
+    schoolName: nonEmpty(student.schoolName, school.name, school.schoolName, payload.schoolName, localErp.schoolName),
+    bloodGroup: nonEmpty(student.bloodGroup, identity.bloodGroup, payload.bloodGroup, localErp.bloodGroup),
+    dateOfBirth: nonEmpty(
+      identity.dob,
+      identity.dateOfBirth,
+      student.dob,
+      student.dateOfBirth,
+      payload.dob,
+      payload.dateOfBirth,
+      localErp.dateOfBirth,
+      localErp.dob
+    ),
+    gender: nonEmpty(identity.gender, student.gender, payload.gender, localErp.gender),
+    category: nonEmpty(student.category, identity.category, payload.category, localErp.category),
+    nationality: nonEmpty(identity.nationality, student.nationality, payload.nationality, localErp.nationality),
+    house: nonEmpty(student.house, identity.house, payload.house, localErp.house),
+    academicYear: resolvedAcademicYear,
+    academicYearId: resolvedAcademicYear,
+    admissionType: nonEmpty(student.admissionType, payload.admissionType, localErp.admissionType),
+    lifecycleStatus: nonEmpty(student.lifecycleStatus, student.status, payload.lifecycleStatus, payload.status, localErp.lifecycleStatus),
+    aadhaarMasked: resolvedAadhaarMasked,
+    aadhaarNumberMasked: resolvedAadhaarMasked,
+    pen: resolvedPen,
+    penNumber: resolvedPen,
+    biometricCardId: nonEmpty(student.biometricCardId, identity.biometricCardId, payload.biometricCardId, localErp.biometricCardId),
+    busRouteId: nonEmpty(
+      transport.busRouteId,
+      transport.routeId,
+      transport.routeName,
+      transport.routeNumber,
+      student.busRouteId,
+      student.routeName,
+      payload.busRouteId,
+      payload.routeName,
+      localErp.busRouteId
+    ),
+    optHostel: typeof optHostelRaw === "boolean" ? optHostelRaw : localErp.optHostel,
+    attendancePercent: student.attendancePercent ?? payload.attendance?.percent ?? payload.attendancePercent ?? localErp.attendancePercent,
+    lastStatus: nonEmpty(student.lastStatus, payload.attendance?.lastStatus, payload.lastStatus, localErp.lastStatus),
+    parentDetails: mergedParentDetails,
+    aiLearningContext: {
+      ...(localErp.aiLearningContext || {}),
+      enrolledSubjectCodes: liveSubjects.length > 0 ? liveSubjects : localSubjects
+    },
+    documents: liveDocs.length > 0 ? liveDocs : localDocs
+  };
+};
+
 export default function Profile() {
   const { user, setUser, token } = useAuth();
   const [activeTab, setActiveTab] = useState<"personal" | "academic" | "parents" | "address" | "documents">("personal");
@@ -54,8 +355,12 @@ export default function Profile() {
   const provider = String(user?.provider || '');
   const schoolLinked = Boolean(user?.permanentBrtsId || user?.erpDetails?.studentId);
 
+  // Live ERP student portal overlay (never overwrites non-empty local values with blanks)
+  const [erpLive, setErpLive] = useState<any>(null);
+
   // Fallback data resolver between user top-level & erpDetails
-  const erp = user?.erpDetails || {};
+  const baseErp = user?.erpDetails || {};
+  const erp = erpLive ? { ...baseErp, ...erpLive } : baseErp;
 
   // Form State for Bi-directional Editing
   const [formData, setFormData] = useState({
@@ -96,48 +401,75 @@ export default function Profile() {
     optHostel: false
   });
 
-  // Hydrate form data when user or erpDetails change
+  // Fetch live ERP student portal profile when school-linked
+  const fetchLiveStudentPortalProfile = async (localErpSnapshot?: any) => {
+    if (!token || !schoolLinked || isStaff) return;
+    try {
+      const resp = await fetch("/api/v1/student-portal/profile", {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!resp.ok) return;
+      const json = await resp.json();
+      if (json && (json.success !== false)) {
+        const mapped = mapStudentPortalProfileToErp(json, localErpSnapshot ?? user?.erpDetails ?? {});
+        setErpLive(mapped);
+      }
+    } catch (err) {
+      console.warn("Could not hydrate live student portal profile:", err);
+    }
+  };
+
+  useEffect(() => {
+    if (!schoolLinked || !token || isStaff) return;
+    fetchLiveStudentPortalProfile(user?.erpDetails || {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [schoolLinked, token, isStaff, user?.permanentBrtsId, user?.erpDetails?.studentId]);
+
+  // Hydrate form data when user or live ERP details change (without overwriting non-empty local values with blanks)
   useEffect(() => {
     if (user) {
-      const e = user.erpDetails || {};
+      const localE = user.erpDetails || {};
+      const e = erpLive ? { ...localE, ...erpLive } : localE;
       const p = e.parentDetails || user.parentDetails || {};
+      const localP = localE.parentDetails || user.parentDetails || {};
       const addr = p.residentialAddress || {};
+      const localAddr = localP.residentialAddress || {};
 
       setFormData({
-        fullName: e.fullName || user.fullName || `${user.firstName || ""} ${user.lastName || ""}`.trim(),
-        gender: e.gender || "",
-        dateOfBirth: e.dateOfBirth ? e.dateOfBirth.split("T")[0] : "",
-        bloodGroup: e.bloodGroup || "",
-        category: e.category || "",
-        nationality: e.nationality || "",
-        house: e.house || "",
+        fullName: nonEmpty(e.fullName, localE.fullName, user.fullName, `${user.firstName || ""} ${user.lastName || ""}`.trim()),
+        gender: nonEmpty(e.gender, localE.gender),
+        dateOfBirth: nonEmpty(e.dateOfBirth, localE.dateOfBirth).split("T")[0] || "",
+        bloodGroup: nonEmpty(e.bloodGroup, localE.bloodGroup),
+        category: nonEmpty(e.category, localE.category),
+        nationality: nonEmpty(e.nationality, localE.nationality),
+        house: nonEmpty(e.house, localE.house),
 
-        standard: e.currentClassId || user.standard || "",
-        section: e.currentSectionId || user.section || "",
-        rollNumber: String(e.rollNumber || user.rollNumber || ""),
-        board: e.board || user.board || "",
-        medium: e.medium || user.medium || "",
-        stream: e.stream || user.stream || "",
-        schoolName: e.schoolName || user.schoolName || "",
+        standard: nonEmpty(e.currentClassId, localE.currentClassId, user.standard),
+        section: nonEmpty(e.currentSectionId, localE.currentSectionId, user.section),
+        rollNumber: nonEmpty(e.rollNumber, localE.rollNumber, user.rollNumber),
+        board: nonEmpty(e.board, localE.board, user.board),
+        medium: nonEmpty(e.medium, localE.medium, user.medium),
+        stream: nonEmpty(e.stream, localE.stream, user.stream),
+        schoolName: nonEmpty(e.schoolName, localE.schoolName, user.schoolName),
 
-        fatherName: p.fatherName || "",
-        fatherPhone: p.fatherPhone || p.parentPhone || "",
-        fatherOccupation: p.fatherOccupation || "",
-        motherName: p.motherName || "",
-        motherPhone: p.motherPhone || "",
-        motherOccupation: p.motherOccupation || "",
-        primaryEmail: p.primaryEmail || user.email || "",
-        primaryEmergencyPhone: p.primaryEmergencyPhone || p.fatherPhone || "",
+        fatherName: nonEmpty(p.fatherName, localP.fatherName),
+        fatherPhone: nonEmpty(p.fatherPhone, p.parentPhone, localP.fatherPhone, localP.parentPhone),
+        fatherOccupation: nonEmpty(p.fatherOccupation, localP.fatherOccupation),
+        motherName: nonEmpty(p.motherName, localP.motherName),
+        motherPhone: nonEmpty(p.motherPhone, localP.motherPhone),
+        motherOccupation: nonEmpty(p.motherOccupation, localP.motherOccupation),
+        primaryEmail: nonEmpty(p.primaryEmail, localP.primaryEmail, user.email),
+        primaryEmergencyPhone: nonEmpty(p.primaryEmergencyPhone, p.fatherPhone, localP.primaryEmergencyPhone, localP.fatherPhone),
 
-        street: addr.street || "",
-        city: addr.city || user.city || "",
-        state: addr.state || "",
-        postalCode: addr.postalCode || "",
-        busRouteId: e.busRouteId || "",
-        optHostel: !!e.optHostel
+        street: nonEmpty(addr.street, localAddr.street),
+        city: nonEmpty(addr.city, localAddr.city, user.city),
+        state: nonEmpty(addr.state, localAddr.state),
+        postalCode: nonEmpty(addr.postalCode, localAddr.postalCode),
+        busRouteId: nonEmpty(e.busRouteId, localE.busRouteId),
+        optHostel: typeof e.optHostel === "boolean" ? e.optHostel : !!localE.optHostel
       });
     }
-  }, [user]);
+  }, [user, erpLive]);
 
   // Handle Input Changes in Edit Mode
   const handleChange = (field: string, value: any) => {
@@ -218,6 +550,9 @@ export default function Profile() {
       const res = await authApi.getMe(token);
       if (res && res.success && res.user) {
         setUser(res.user);
+        if (schoolLinked && !isStaff) {
+          await fetchLiveStudentPortalProfile(res.user.erpDetails || {});
+        }
         toast.info("🔄 Live student registration data refreshed from ERP.");
       }
     } catch (e) {
@@ -277,7 +612,7 @@ export default function Profile() {
                 <span data-testid="profile-erp-link" className={`inline-flex items-center gap-1 text-[10px] px-2.5 py-0.5 rounded-full border font-bold ${erp.studentId || schoolLinked ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-white/5 text-gray-400 border-white/10'}`}>
                   {isStaff
                     ? `STAFF PROFILE • ${provider === 'erp_sso' ? `LINKED TO ${schoolName || 'SCHOOL'}` : 'SCHOOL SSO'}`
-                    : erp.studentId
+                    : schoolLinked || erp.studentId
                     ? 'LINKED TO YOUR SCHOOL'
                     : 'NOT LINKED TO A SCHOOL'}
                 </span>
@@ -378,7 +713,7 @@ export default function Profile() {
                 </p>
               ) : (
                 <p className="text-xs text-gray-400 font-medium">
-                  Official Student ID: <span className="text-indigo-400 font-bold">{erp.studentId || "—"}</span> • Permanent BRTS ID: <span className="text-gray-300 font-mono">{erp.permanentBrtsId || "—"}</span>
+                  Official Student ID: <span className="text-indigo-400 font-bold">{erp.studentId || "—"}</span> • Permanent BRTS ID: <span className="text-gray-300 font-mono">{erp.permanentBrtsId || user?.permanentBrtsId || "—"}</span>
                 </p>
               )}
               <div className="flex flex-wrap items-center gap-2 text-xs text-gray-300 pt-1">
@@ -401,7 +736,7 @@ export default function Profile() {
                     </span>
                     <span className="inline-flex items-center gap-1.5 bg-white/5 px-3 py-1 rounded-lg border border-white/5 font-semibold">
                       <Award size={14} className="text-purple-400" />
-                      GR: {erp.admissionNumber || formData.rollNumber}
+                      GR: {nonEmpty(erp.grNumber, erp.grNo, erp.admissionNumber, erp.admissionNo) || "—"}
                     </span>
                     <span className="inline-flex items-center gap-1.5 bg-white/5 px-3 py-1 rounded-lg border border-white/5 font-semibold">
                       <BookOpen size={14} className="text-blue-400" />

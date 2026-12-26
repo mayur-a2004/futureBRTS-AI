@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { studentClassOf, teacherClassKeysOf, orgIdOf } from '../../utils/myClass';
 import { minervaApi } from '../../api/minerva.api';
-import { ChevronLeft, BookOpen, Plus, Sparkles, Compass, X, Trash2, GraduationCap, Globe, Layers, Calendar, FileText } from 'lucide-react';
+import { studentPortalApi } from '../../api/studentPortal.api';
+import { ChevronLeft, BookOpen, Plus, Sparkles, Compass, X, Trash2, GraduationCap, Globe, Layers, Calendar, FileText, ExternalLink } from 'lucide-react';
 import axios from 'axios';
 import { BOARDS, INDIAN_LANGUAGES } from './MinervaQuizBattlePage';
 import { SchoolContextBar } from '../../components/education/SchoolContextBar';
@@ -133,6 +134,8 @@ export const MinervaRoadmapsPage: React.FC = () => {
     const [modalTab, setModalTab] = useState<'school' | 'custom'>('school');
 
     const [teacherRoadmapChapters, setTeacherRoadmapChapters] = useState<any[]>([]);
+    const [erpRoadmapChapters, setErpRoadmapChapters] = useState<any[]>([]);
+    const [erpMaterials, setErpMaterials] = useState<any[]>([]);
 
     // The class from the student's own account (or the teacher's first class); '' when none is linked.
     const [selectedClass, setSelectedClass] = useState(() => studentClassOf(user).key || teacherClassKeysOf(user)[0] || '');
@@ -230,6 +233,51 @@ export const MinervaRoadmapsPage: React.FC = () => {
                 : { data: { assignments: [] } };
             if (roadmapRes.data && roadmapRes.data.assignments) {
                 setTeacherRoadmapChapters(roadmapRes.data.assignments);
+            }
+            const isSchoolLinked = Boolean(user?.permanentBrtsId || user?.erpDetails?.schoolId);
+            if (isSchoolLinked) {
+                const [erpRoadmapSettled, erpMaterialsSettled] = await Promise.allSettled([
+                    studentPortalApi.schoolRoadmap(),
+                    studentPortalApi.materials(),
+                ]);
+                if (erpRoadmapSettled.status === 'fulfilled' && erpRoadmapSettled.value?.success && erpRoadmapSettled.value.data != null) {
+                    const raw = erpRoadmapSettled.value.data;
+                    const list = Array.isArray(raw)
+                        ? raw
+                        : Array.isArray(raw.chapters) ? raw.chapters
+                        : Array.isArray(raw.roadmap) ? raw.roadmap
+                        : Array.isArray(raw.syllabus) ? raw.syllabus
+                        : Array.isArray(raw.items) ? raw.items
+                        : Array.isArray(raw.assignments) ? raw.assignments
+                        : [];
+                    setErpRoadmapChapters(list.map((item: any, idx: number) => ({
+                        ...item,
+                        title: item?.title || item?.chapterTitle || item?.chapterName || item?.name || `Chapter ${idx + 1}`,
+                        subject: item?.subject || item?.subjectName || '',
+                        status: String(item?.status || item?.completionStatus || 'PENDING').toUpperCase(),
+                        subtopics: Array.isArray(item?.subtopics)
+                            ? item.subtopics
+                            : Array.isArray(item?.topics) ? item.topics
+                            : item?.description ? [String(item.description)] : [],
+                        duration: item?.duration || item?.estimatedDuration || item?.targetDate || '',
+                        fileUrl: item?.fileUrl || item?.pdfUrl || item?.url || item?.link || '',
+                        source: 'ERP',
+                    })));
+                }
+                if (erpMaterialsSettled.status === 'fulfilled' && erpMaterialsSettled.value?.success && erpMaterialsSettled.value.data != null) {
+                    const rawMat: any = erpMaterialsSettled.value.data;
+                    const matList = Array.isArray(rawMat)
+                        ? rawMat
+                        : Array.isArray(rawMat.materials) ? rawMat.materials
+                        : Array.isArray(rawMat.items) ? rawMat.items
+                        : Array.isArray(rawMat.notes) ? rawMat.notes
+                        : Array.isArray(rawMat.files) ? rawMat.files
+                        : [];
+                    setErpMaterials(matList);
+                }
+            } else {
+                setErpRoadmapChapters([]);
+                setErpMaterials([]);
             }
         } catch (err) {
             console.error('Error loading courses:', err);
@@ -443,6 +491,8 @@ export const MinervaRoadmapsPage: React.FC = () => {
         }
     };
 
+    const combinedOfficialChapters = [...teacherRoadmapChapters, ...erpRoadmapChapters];
+
     return (
         <div className="min-h-screen bg-[#05030a] text-white p-4 sm:p-8 font-inter relative overflow-y-auto pb-28">
             {/* Background Glow Effect */}
@@ -503,7 +553,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
                         </span>
                     </div>
 
-                    {teacherRoadmapChapters.length === 0 ? (
+                    {combinedOfficialChapters.length === 0 ? (
                         <div className="p-10 text-center bg-[#0B0915]/50 border border-dashed border-white/10 rounded-3xl space-y-3 shadow-inner">
                             <BookOpen size={36} className="text-indigo-400/50 mx-auto" />
                             <h3 className="text-sm font-bold text-white">{t('bt.no.official.class.curriculum.roadmap.published.yet')}</h3>
@@ -513,7 +563,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
                         </div>
                     ) : (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            {teacherRoadmapChapters.map((ch, idx) => (
+                            {combinedOfficialChapters.map((ch, idx) => (
                                 <div 
                                     key={idx} 
                                     onClick={() => { setSelectedChapterDetail(ch); setViewPdfDocument(false); }}
@@ -525,6 +575,11 @@ export const MinervaRoadmapsPage: React.FC = () => {
                                                 Chapter #{idx + 1} • <span className="underline group-hover:text-indigo-300">{t('bt.click.to.open.pdf.notes')}</span>
                                             </span>
                                             <h3 className="text-sm font-black text-white group-hover:text-indigo-200 transition-colors">{ch.title}</h3>
+                                            {ch.subject && (
+                                                <span className="inline-block mt-1 px-2 py-0.5 rounded-lg bg-indigo-500/15 text-indigo-300 border border-indigo-500/20 text-[10px] font-bold">
+                                                    {ch.subject}
+                                                </span>
+                                            )}
                                         </div>
 
                                         {ch.status === 'COMPLETED' ? (
@@ -556,15 +611,98 @@ export const MinervaRoadmapsPage: React.FC = () => {
 
                                     <div className="pt-2 border-t border-white/5 flex items-center justify-between text-[11px] text-gray-400 font-mono">
                                         <span>Duration: {ch.duration || '6 Lectures'}</span>
+                                        {ch.fileUrl ? (
+                                            <a
+                                                href={ch.fileUrl}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                onClick={(e) => e.stopPropagation()}
+                                                className="text-emerald-400 hover:text-emerald-300 font-bold flex items-center gap-1"
+                                            >
+                                                <ExternalLink size={12} /> Open Official File
+                                            </a>
+                                        ) : (
                                         <span className="text-indigo-400 font-bold flex items-center gap-1">
                                             <FileText size={12} /> Open Chapter PDF & Notes →
                                         </span>
+                                        )}
                                     </div>
                                 </div>
                             ))}
                         </div>
                     )}
                 </div>
+
+                {erpMaterials.length > 0 && (
+                    <div className="mb-10 space-y-4">
+                        <div className="flex items-center justify-between">
+                            <div>
+                                <h2 className="text-base font-black text-white flex items-center gap-2">
+                                    <FileText size={18} className="text-emerald-400" /> School Study Materials &amp; Notes
+                                </h2>
+                                <p className="text-xs text-gray-400 mt-0.5">Official study materials, handouts, and PDF notes published by your school.</p>
+                            </div>
+                            <span className="px-3 py-1 bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-xs font-bold rounded-xl font-mono">
+                                {erpMaterials.length} {erpMaterials.length === 1 ? 'File' : 'Files'}
+                            </span>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                            {erpMaterials.map((mat: any, mIdx: number) => {
+                                const matUrl = mat?.fileUrl || mat?.pdfUrl || mat?.url || mat?.downloadUrl || mat?.link || '';
+                                const matTitle = mat?.title || mat?.name || mat?.fileName || `Study Material #${mIdx + 1}`;
+                                const matSubject = mat?.subject || mat?.subjectName || '';
+                                const matChapter = mat?.chapter || mat?.chapterTitle || '';
+                                const matType = mat?.type || mat?.fileType || (matUrl.toLowerCase().includes('.pdf') ? 'PDF' : '');
+                                const matDate = mat?.uploadedAt || mat?.createdAt || mat?.publishedAt || '';
+                                return (
+                                    <div
+                                        key={mat?.id || mat?._id || mIdx}
+                                        className="p-5 rounded-3xl bg-[#0B0915]/80 border border-white/10 hover:border-emerald-500/40 transition-all flex flex-col justify-between gap-3 shadow-xl"
+                                    >
+                                        <div className="space-y-2">
+                                            <div className="flex items-center justify-between gap-2">
+                                                {matSubject ? (
+                                                    <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/20 text-[10px] font-bold">
+                                                        {matSubject}
+                                                    </span>
+                                                ) : <span />}
+                                                {matType && (
+                                                    <span className="px-2 py-0.5 rounded-lg bg-white/5 text-gray-300 border border-white/10 text-[9px] font-black uppercase tracking-wider">
+                                                        {matType}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <h3 className="text-sm font-black text-white leading-snug">{matTitle}</h3>
+                                            {matChapter && (
+                                                <p className="text-[11px] text-indigo-300 font-medium">{matChapter}</p>
+                                            )}
+                                            {mat?.description && (
+                                                <p className="text-xs text-gray-400 line-clamp-2">{mat.description}</p>
+                                            )}
+                                        </div>
+                                        <div className="pt-2 border-t border-white/5 flex items-center justify-between gap-2 text-[11px]">
+                                            <span className="text-gray-500 font-mono truncate">
+                                                {matDate ? new Date(matDate).toLocaleDateString() : 'School ERP'}
+                                            </span>
+                                            {matUrl ? (
+                                                <a
+                                                    href={matUrl}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="px-3 py-1.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white font-bold flex items-center gap-1.5 transition-all shrink-0"
+                                                >
+                                                    <ExternalLink size={12} /> Open / Download
+                                                </a>
+                                            ) : (
+                                                <span className="text-gray-500 font-mono">No file link</span>
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
 
                 <div className="mb-4">
                     <h2 className="text-sm font-black text-gray-400 uppercase tracking-wider">{t('bt.additional.self.study.courses')}</h2>

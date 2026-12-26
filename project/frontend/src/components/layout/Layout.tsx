@@ -1,6 +1,7 @@
 import { Outlet, Link, useLocation, useNavigate } from "react-router-dom"
-import { LayoutDashboard, FileSpreadsheet, Zap, LogOut, Clock, Menu, MessageSquare, Map, CheckSquare, Edit2, Check, MoreHorizontal, Trash2, Share2, Pin, Archive, FolderInput, Sparkles, PanelLeftClose, PanelLeftOpen, Settings, User, UserRound, ChevronRight, ShieldCheck, FileText, GraduationCap, Award, Swords, Sun, Moon, Monitor, Smartphone, Tablet, RotateCcw, Search, Receipt, Ticket, School } from "lucide-react"
+import { LayoutDashboard, FileSpreadsheet, Zap, LogOut, Clock, Menu, MessageSquare, Map, CheckSquare, Edit2, Check, MoreHorizontal, Trash2, Share2, Pin, Archive, FolderInput, Sparkles, PanelLeftClose, PanelLeftOpen, Settings, User, UserRound, ChevronRight, ShieldCheck, FileText, GraduationCap, Award, Swords, Sun, Moon, Monitor, Smartphone, Tablet, RotateCcw, Search, Receipt, Ticket, School, Video, PlayCircle } from "lucide-react"
 import { useAuth } from "@/context/AuthContext"
+import { isUserSchoolLinked, isUserSchoolStaff } from "@/components/layout/SchoolOnlyGuard"
 import { useI18n } from "@/i18n"
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import TokenWall from "@/components/economy/TokenWall";
@@ -88,7 +89,7 @@ export default function Layout() {
         };
     }, [isAuthenticated, token]);
 
-    const isFutureEd = location.pathname.toLowerCase().startsWith('/future-education');
+    const isFutureEd = location.pathname.toLowerCase().startsWith('/future-education') || location.pathname.toLowerCase().startsWith('/student/');
     const isMinervaMain = location.pathname.toLowerCase() === '/future-education' || location.pathname.toLowerCase() === '/future-education/';
     const isFullHeight = ['/builder', '/roadmap', '/today-task'].includes(location.pathname.toLowerCase()) || isFutureEd;
 
@@ -445,7 +446,21 @@ export default function Layout() {
         setEditTitle(session.title);
     };
 
+    useEffect(() => {
+        if (!isAuthenticated || !token) {
+            setSessions([]);
+            setFutureEdSessions([]);
+            setFutureEdStats(null);
+            setFutureEdCourses([]);
+        }
+    }, [isAuthenticated, token]);
+
     const handleLogout = () => {
+        setIsSettingsOpen(false);
+        setSessions([]);
+        setFutureEdSessions([]);
+        setFutureEdStats(null);
+        setFutureEdCourses([]);
         logout();
         navigate("/");
     };
@@ -463,35 +478,51 @@ export default function Layout() {
         closeMobileMenu();
     };
 
-    const navItems = isFutureEd ? [
-        { name: t('nav.studentDashboard'), path: "/future-education/dashboard", icon: <LayoutDashboard size={20} /> },
-        { name: t('nav.tutorChat'), path: "/future-education", icon: <MessageSquare size={20} /> },
-        { name: t('nav.studyRoadmaps'), path: "/future-education/roadmaps", icon: <Map size={20} /> },
-        { name: t('nav.studyTasks'), path: "/future-education/tasks", icon: <CheckSquare size={20} /> },
-        { name: t('nav.timetableRoutine'), path: "/future-education/timetable", icon: <Clock size={20} /> },
-        { name: t('nav.quizBattle'), path: "/future-education/quiz-battle", icon: <Swords size={20} /> },
-        { name: t('nav.eBuilder'), path: "/future-education/builder", icon: <Zap size={20} /> },
-        { name: t('nav.practiceExams'), path: "/future-education/exams", icon: <FileText size={20} /> },
-        { name: t('nav.academicResults'), path: "/future-education/results", icon: <Award size={20} /> },
-        { name: 'Student ID Card', path: "/student/id-card", icon: <UserRound size={20} /> },
-        { name: 'Fee Receipts', path: "/student/fee-receipts", icon: <Receipt size={20} /> },
-        { name: 'Hall Tickets', path: "/student/hall-tickets", icon: <Ticket size={20} /> },
-        { name: 'School Branding', path: "/student/school-branding", icon: <School size={20} /> },
-        { name: t('nav.teacherParentHub'), path: "/future-education/teacher-dashboard", icon: <GraduationCap size={20} /> },
-        { name: 'Check Exam Answers', path: "/future-education/exam-review", icon: <CheckSquare size={20} /> },
-        { name: t('nav.exitStudentOs'), path: "/dashboard", icon: <LogOut size={20} /> },
-    ].filter(item => {
-        if (item.path === "/future-education/teacher-dashboard" || item.path === "/future-education/exam-review") {
-            return user?.role === 'TEACHER' || user?.role === 'teacher' || user?.isTeacher;
+    const isSchoolLinked = isUserSchoolLinked(user);
+    const isSchoolStaff = isUserSchoolStaff(user);
+    const rawFeatures = (user as any)?.enabledFeatures;
+    const isFeatureOn = (key: string): boolean => {
+        if (!rawFeatures) return true;
+        if (Array.isArray(rawFeatures)) {
+            if (rawFeatures.length === 0) return true;
+            return rawFeatures.includes(key);
+        }
+        if (typeof rawFeatures === 'object') {
+            if (Object.keys(rawFeatures).length === 0) return true;
+            return rawFeatures[key] !== false;
         }
         return true;
-    }) : [
-        { name: t('nav.dashboard'), path: "/dashboard", icon: <LayoutDashboard size={20} /> },
-        { name: t('nav.futureEducation'), path: "/future-education", icon: <GraduationCap size={20} /> },
-        { name: t('nav.builder'), path: "/builder", icon: <Zap size={20} /> },
-        { name: 'Lead Finder', path: "/leads", icon: <Search size={20} /> },
-        { name: 'Data Cleaner', path: "/data-cleaner", icon: <FileSpreadsheet size={20} /> },
-    ];
+    };
+
+    const navItems = isFutureEd ? [
+        { name: t('nav.studentDashboard'), path: "/future-education/dashboard", icon: <LayoutDashboard size={20} />, show: true },
+        { name: t('nav.tutorChat'), path: "/future-education", icon: <MessageSquare size={20} />, show: true },
+        { name: t('nav.studyRoadmaps'), path: "/future-education/roadmaps", icon: <Map size={20} />, show: true },
+        { name: t('nav.studyTasks'), path: "/future-education/tasks", icon: <CheckSquare size={20} />, show: true },
+        { name: t('nav.timetableRoutine'), path: "/future-education/timetable", icon: <Clock size={20} />, show: isSchoolLinked && !isSchoolStaff },
+        { name: 'Live Classes', path: "/future-education/live-classes", icon: <Video size={20} />, show: isSchoolLinked && isFeatureOn('live_classes') },
+        { name: 'Video Library', path: "/future-education/videos", icon: <PlayCircle size={20} />, show: isSchoolLinked && isFeatureOn('video_library') },
+        { name: t('nav.quizBattle'), path: "/future-education/quiz-battle", icon: <Swords size={20} />, show: true },
+        { name: t('nav.eBuilder'), path: "/future-education/builder", icon: <Zap size={20} />, show: true },
+        { name: t('nav.practiceExams'), path: "/future-education/exams", icon: <FileText size={20} />, show: true },
+        { name: t('nav.academicResults'), path: "/future-education/results", icon: <Award size={20} />, show: !isSchoolStaff },
+        // School-linked STUDENT items only (hidden for normal direct users and staff)
+        { name: 'Student ID Card', path: "/student/id-card", icon: <UserRound size={20} />, show: isSchoolLinked && !isSchoolStaff },
+        { name: 'Fee Receipts', path: "/student/fee-receipts", icon: <Receipt size={20} />, show: isSchoolLinked && !isSchoolStaff && isFeatureOn('fee_collection') },
+        { name: 'Hall Tickets', path: "/student/hall-tickets", icon: <Ticket size={20} />, show: isSchoolLinked && !isSchoolStaff && isFeatureOn('exam_schedule') },
+        // School branding for both school-linked students and staff
+        { name: 'School Branding', path: "/student/school-branding", icon: <School size={20} />, show: isSchoolLinked },
+        // School-linked STAFF items only
+        { name: t('nav.teacherParentHub'), path: "/future-education/teacher-dashboard", icon: <GraduationCap size={20} />, show: isSchoolStaff },
+        { name: 'Check Exam Answers', path: "/future-education/exam-review", icon: <CheckSquare size={20} />, show: isSchoolStaff },
+        { name: t('nav.exitStudentOs'), path: "/dashboard", icon: <LogOut size={20} />, show: true },
+    ].filter((item) => item.show).map(({ show, ...rest }) => rest) : [
+        { name: t('nav.dashboard'), path: "/dashboard", icon: <LayoutDashboard size={20} />, show: true },
+        { name: t('nav.futureEducation'), path: "/future-education", icon: <GraduationCap size={20} />, show: true },
+        { name: t('nav.builder'), path: "/builder", icon: <Zap size={20} />, show: true },
+        { name: 'Lead Finder', path: "/leads", icon: <Search size={20} />, show: !(isSchoolLinked && !isSchoolStaff) },
+        { name: 'Data Cleaner', path: "/data-cleaner", icon: <FileSpreadsheet size={20} />, show: !(isSchoolLinked && !isSchoolStaff) },
+    ].filter((item) => item.show).map(({ show, ...rest }) => rest);
 
     if (!isFutureEd && user?.role === 'admin') {
         navItems.push({ name: t('nav.genesisAdmin'), path: "/admin", icon: <ShieldCheck size={20} className="text-orange-400" /> });
@@ -612,7 +643,7 @@ export default function Layout() {
                                 className="w-full py-1.5 bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/30 rounded-xl text-[10px] font-bold text-indigo-300 transition-all flex items-center justify-center gap-1 active:scale-95 truncate px-2"
                                 title="Change School or City Registration in Settings"
                             >
-                                🏫 {user?.schoolName ? `${user.schoolName} (${user.city || 'City'})` : 'Edit School Registration'}
+                                🏫 {user?.schoolName ? (user.city ? `${user.schoolName} (${user.city})` : user.schoolName) : 'Connect School Account'}
                             </button>
                         </div>
                     )}
@@ -909,6 +940,8 @@ export default function Layout() {
                                 case "Fee Receipts": return "Receipts";
                                 case "Hall Tickets": return "Tickets";
                                 case "School Branding": return "Branding";
+            case "Live Classes": return "Live";
+            case "Video Library": return "Videos";
                                 default: return name;
                             }
                         };
