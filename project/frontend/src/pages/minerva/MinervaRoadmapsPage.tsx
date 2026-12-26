@@ -572,7 +572,7 @@ export const MinervaRoadmapsPage: React.FC = () => {
                                     <div className="flex items-start justify-between">
                                         <div className="space-y-0.5">
                                             <span className="text-[9px] font-black text-indigo-400 uppercase tracking-widest block flex items-center gap-1">
-                                                Chapter #{idx + 1} • <span className="underline group-hover:text-indigo-300">{t('bt.click.to.open.pdf.notes')}</span>
+                                                Item #{idx + 1} • <span className="group-hover:text-indigo-300">{ch.attachmentUrls?.length || ch.fileUrl || ch.pdfUrl ? t('bt.click.to.open.pdf.notes') : 'View details'}</span>
                                             </span>
                                             <h3 className="text-sm font-black text-white group-hover:text-indigo-200 transition-colors">{ch.title}</h3>
                                             {ch.subject && (

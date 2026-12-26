@@ -278,7 +278,7 @@ export default function Login() {
 
             <div className="relative my-6 flex items-center gap-3">
                 <div className="h-px bg-white/[0.05] flex-1"></div>
-                <span className="text-[8px] uppercase tracking-[0.25em] font-black text-gray-700">Encrypted Transition</span>
+                <span className="text-[8px] uppercase tracking-[0.25em] font-black text-gray-700">Or Continue With</span>
                 <div className="h-px bg-white/[0.05] flex-1"></div>
             </div>
 
